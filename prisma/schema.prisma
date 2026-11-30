@@ -343,6 +343,16 @@ model Category {
   slug     String    @unique
   desc     String
   articles Article[]
+  nexboard NexboardCategory?
+}
+
+/// A category MYHitch NexBoard added (its Writer intelligence, plan 13zq): the keywords that file articles under it by their tags.
+/// Its own table, so Lens keeps working before the migration runs (categoryRules.ts reads it only when it is there).
+model NexboardCategory {
+  categoryId String   @id
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  keywords   String[] @default([])
+  createdAt  DateTime @default(now())
 }
 
 model Tag {

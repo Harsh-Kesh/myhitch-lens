@@ -23,6 +23,7 @@ import {
 } from "@/lib/writingCheck";
 import { MAX_EXCERPT_CHARS, suggestTitleAndExcerpt, type TitleExcerptResult } from "@/lib/titleExcerpt";
 import { suggestTags, type TagSuggestionResult } from "@/lib/tagSuggestions";
+import { bestCategory, categoryKeywordMap, categoryNames } from "@/lib/categoryRules";
 import { suggestImageText, type ImageTextResult } from "@/lib/imageText";
 import { isRewriteAction, MAX_INSTRUCTION_CHARS, MAX_REWRITE_CHARS, MIN_INSTRUCTION_CHARS, rewriteText } from "@/lib/rewrite";
 import { pageBreakdown, suggestLayout, type LayoutHints, type PageBreakdown } from "@/lib/layoutHints";
@@ -394,39 +395,10 @@ export async function deleteDraft(articleId: string): Promise<ActionResult> {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const TAG_CATEGORY_MAP: Record<string, string[]> = {
-  "AI": ["artificial intelligence", "machine learning", "deep learning", "nlp", "llm", "neural network", "generative ai", "computer vision", "ai"],
-  "Supply Chain": ["supply chain", "logistics", "warehousing", "fleet", "shipping", "freight", "procurement", "inventory"],
-  "Technology": ["software", "hardware", "cloud", "devops", "cybersecurity", "blockchain", "iot", "api", "technology"],
-  "Business": ["business", "strategy", "management", "startup", "entrepreneurship", "marketing", "leadership"],
-  "Finance": ["finance", "fintech", "banking", "investment", "cryptocurrency", "trading", "economics"],
-  "Healthcare": ["healthcare", "medical", "biotech", "pharma", "clinical", "telemedicine", "health"],
-  "Education": ["education", "e-learning", "academic", "university", "training", "teaching"],
-  "Travel": ["travel", "aviation", "tourism", "hospitality", "saf", "sustainable aviation"],
-  "Lifestyle": ["lifestyle", "wellness", "remote work", "culture", "design", "creative"],
-  "Research": ["research", "scientific", "laboratory", "academic paper", "methodology"],
-  "Community": ["community", "governance", "discussion", "panel", "contributor"],
-};
-
+/** The category from the tags: Lens's keyword lists plus categories added by MYHitch NexBoard (src/lib/categoryRules.ts). */
 async function deriveCategoryFromTags(tagNames: string[]): Promise<string> {
-  const lower = tagNames.map((t) => t.toLowerCase());
-  let bestCategory = "Research";
-  let bestScore = 0;
-
-  for (const [categoryName, keywords] of Object.entries(TAG_CATEGORY_MAP)) {
-    let score = 0;
-    for (const tag of lower) {
-      for (const keyword of keywords) {
-        if (tag.includes(keyword) || keyword.includes(tag)) score++;
-      }
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestCategory = categoryName;
-    }
-  }
-
-  const category = await prisma.category.findFirst({ where: { name: bestCategory } });
+  const bestName = bestCategory(tagNames, await categoryKeywordMap());
+  const category = await prisma.category.findFirst({ where: { name: bestName } });
   if (category) return category.id;
   const fallback = await prisma.category.findFirst();
   return fallback!.id;
@@ -841,7 +813,7 @@ export async function suggestArticleTags(
   if (!slot.ok) return { error: slot.error };
 
   try {
-    return { result: await suggestTags(text, title.slice(0, 300), await listTags()) };
+    return { result: await suggestTags(text, title.slice(0, 300), await listTags(), await categoryNames()) };
   } catch (err) {
     console.error("[suggestArticleTags]", err);
     return { error: err instanceof Error ? err.message : "Suggestions failed. Please try again." };

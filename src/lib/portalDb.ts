@@ -72,7 +72,7 @@ export type PortalStripeAccount = {
 export async function loadPortalProfile(auth0UserId: string): Promise<PortalProfile | null> {
   const { data, error } = await db()
     .from("profiles")
-    .select("id, auth0_user_id, email, email_verified, display_name")
+    .select("id, auth0_user_id, email, email_verified")
     .eq("auth0_user_id", auth0UserId)
     .maybeSingle();
   if (error) throw new PortalDbError(error.message);
@@ -82,7 +82,8 @@ export async function loadPortalProfile(auth0UserId: string): Promise<PortalProf
     auth0UserId: data.auth0_user_id as string,
     email: data.email as string,
     emailVerified: data.email_verified === true,
-    displayName: (data.display_name as string | null) ?? null,
+    // The portal dropped profiles.display_name (the name now comes from the business contact / email).
+    displayName: null,
   };
 }
 
@@ -90,9 +91,9 @@ export async function loadPortalProfile(auth0UserId: string): Promise<PortalProf
 export async function loadPortalBusiness(profileId: string): Promise<PortalBusiness | null> {
   const { data, error } = await db()
     .from("business_profiles")
-    .select(
-      "legal_entity_name, trading_name, abn, review_status, contact_full_name, website, country_of_registration, business_description",
-    )
+    // Only columns that still exist: the portal dropped abn, website and business_description, and
+    // selecting a missing column fails the whole query (which silently skipped the profile autofill).
+    .select("legal_entity_name, trading_name, review_status, contact_full_name, country_of_registration")
     .eq("profile_id", profileId)
     .maybeSingle();
   if (error) throw new PortalDbError(error.message);
@@ -100,12 +101,12 @@ export async function loadPortalBusiness(profileId: string): Promise<PortalBusin
   return {
     legalEntityName: (data.legal_entity_name as string | null) ?? null,
     tradingName: (data.trading_name as string | null) ?? null,
-    abn: (data.abn as string | null) ?? null,
+    abn: null,
     reviewStatus: (data.review_status as string | null) ?? null,
     contactFullName: (data.contact_full_name as string | null) ?? null,
-    website: (data.website as string | null) ?? null,
+    website: null,
     countryOfRegistration: (data.country_of_registration as string | null) ?? null,
-    businessDescription: (data.business_description as string | null) ?? null,
+    businessDescription: null,
   };
 }
 

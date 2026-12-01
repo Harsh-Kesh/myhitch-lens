@@ -17,9 +17,10 @@ describe("parseRange", () => {
     bad(parseRange(q("from=2027-02-29&to=2027-03-01")));
   });
   it("rejects to before from", () => bad(parseRange(q("from=2026-11-30&to=2026-11-29"))));
-  it("allows 400 days and refuses 401", () => {
-    assert.equal(parseRange(q("from=2026-01-01&to=2027-02-04")).ok, true); // 400 days counting both ends
-    bad(parseRange(q("from=2026-01-01&to=2027-02-05")));
+  it("allows 4000 days (NexBoard's all time) and refuses 4001", () => {
+    assert.equal(parseRange(q("from=2024-01-01&to=2026-12-01")).ok, true); // all time, NexBoard plan 13zr
+    assert.equal(parseRange(q("from=2026-01-01&to=2036-12-13")).ok, true); // 4000 days counting both ends
+    bad(parseRange(q("from=2026-01-01&to=2036-12-14")));
   });
 });
 
@@ -32,7 +33,7 @@ describe("parsePeriod", () => {
   it("checks each range on its own", () => {
     bad(parsePeriod(q("from=2026-11-30&to=2026-11-01&prevFrom=2026-10-02&prevTo=2026-10-31")));
     bad(parsePeriod(q("from=2026-11-01&to=2026-11-30&prevFrom=2026-10-31&prevTo=2026-10-02")));
-    bad(parsePeriod(q("from=2026-11-01&to=2026-11-30&prevFrom=2025-01-01&prevTo=2026-10-31")));
+    bad(parsePeriod(q("from=2026-11-01&to=2026-11-30&prevFrom=2015-01-01&prevTo=2026-10-31"))); // the period before is over 4000 days
     bad(parsePeriod(q("from=2026-11-01&to=2026-11-30&prevFrom=2026-10-02&prevTo=2026-02-31")));
   });
 });

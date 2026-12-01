@@ -16,7 +16,7 @@ What MYHitch Lens gives to MYHitch NexBoard. NexBoard reads Lens only through th
 - Versioning: the `contract` value names the exact shape. Adding a field is not breaking; renaming or removing one is, and ships as `_v2`.
 - The article review endpoints (`articles/review-queue`, `POST articles/:id/review`, `POST articles/:id/originality-check`) are older, unchanged, and not part of these contracts. They use the same key.
 
-Date parameters must be real days (`2026-02-30` is refused), `to >= from`, and each range at most 400 days counting both ends.
+Date parameters must be real days (`2026-02-30` is refused), `to >= from`, and each range at most 4000 days counting both ends (raised from 400 for NexBoard's "All time", NexBoard plan 13zr).
 
 ## `GET ping`
 
@@ -30,7 +30,7 @@ Health check, after the key check. Contract `ping_v1`.
 
 Everything on NexBoard's Lens dashboard pages. Contract `lens_dashboard_v1`.
 
-Parameters (all required): `from`, `to` (the period shown, both days included), `prevFrom`, `prevTo` (the period before it, used for comparison). The two ranges may be any length up to 400 days; NexBoard sends two ranges of equal length.
+Parameters (all required): `from`, `to` (the period shown, both days included), `prevFrom`, `prevTo` (the period before it, used for comparison). The two ranges may be any length up to 4000 days; NexBoard sends two ranges of equal length.
 
 Response: `range: { from, to, prevFrom, prevTo }` and `data` with exactly these keys.
 

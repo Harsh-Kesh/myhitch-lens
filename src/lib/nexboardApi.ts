@@ -6,7 +6,8 @@ import { nexboardDenied } from "@/lib/nexboardReview";
  * parameter checks, the response envelope, and one log line per call. Routes under /api/nexboard/ping, dashboard and magazine use it.
  */
 
-export const MAX_DAYS = 400;
+// about eleven years: enough for NexBoard's "All time" (from 1 Jan 2024; NexBoard plan 13zr), while still refusing a nonsense range
+export const MAX_DAYS = 4000;
 export const MAX_IDS = 100;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

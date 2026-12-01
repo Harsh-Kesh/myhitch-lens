@@ -128,24 +128,64 @@ export async function loadPortalStripeAccount(auth0UserId: string): Promise<Port
   };
 }
 
+const VERIFIER_RE = /^[A-Za-z0-9_-]{43,128}$/;
+
 /**
  * Atomically redeem an SSO ticket and return the Auth0 user id it was minted
- * for, or null if it is unknown, expired, already used, or minted for another
- * site. ONE conditional UPDATE … RETURNING: Postgres re-checks the WHERE after
- * taking the row lock, so of N concurrent redemptions exactly one gets a row.
- * Never SELECT-then-UPDATE (that is a replay bug).
+ * for, or null if it is unknown, expired, already used, minted for another
+ * site, or bound to a PKCE challenge that `verifier` does not match.
+ *
+ * ONE conditional UPDATE … RETURNING inside the database (consume_sso_ticket):
+ * of N concurrent redemptions exactly one gets a row, and expiry is judged on
+ * the DATABASE clock rather than this server's. Never SELECT-then-UPDATE (that
+ * is a replay bug).
  */
-export async function consumeTicket(ticket: string): Promise<string | null> {
+export async function consumeTicket(ticket: string, verifier?: string): Promise<string | null> {
+  const tokenHash = createHash("sha256").update(ticket).digest("hex");
+  const challenge =
+    typeof verifier === "string" && VERIFIER_RE.test(verifier)
+      ? createHash("sha256").update(verifier).digest("base64url")
+      : null;
+
+  const { data, error } = await db().rpc("consume_sso_ticket", {
+    p_token_hash: tokenHash,
+    p_audience: TICKET_AUDIENCE, // a ticket minted for Pass can never match
+    p_challenge: challenge,
+  });
+  if (!error) return ((data as { auth0_user_id: string }[] | null)?.[0]?.auth0_user_id as string | undefined) ?? null;
+
+  // PGRST202 = function not found: the portal's sso_hardening migration is not applied yet. Fall back to
+  // the original single conditional UPDATE so sign-in keeps working (no PKCE / DB-clock until it is applied).
+  if (error.code !== "PGRST202") throw new PortalDbError(error.message);
   const now = new Date().toISOString();
-  const { data, error } = await db()
+  const legacy = await db()
     .from("sso_tickets")
     .update({ consumed_at: now })
-    .eq("token_hash", createHash("sha256").update(ticket).digest("hex"))
-    .eq("audience", TICKET_AUDIENCE) // a ticket minted for Pass can never match
+    .eq("token_hash", tokenHash)
+    .eq("audience", TICKET_AUDIENCE)
     .is("consumed_at", null)
     .gt("expires_at", now)
     .select("auth0_user_id")
     .maybeSingle();
-  if (error) throw new PortalDbError(error.message);
-  return (data?.auth0_user_id as string | undefined) ?? null;
+  if (legacy.error) throw new PortalDbError(legacy.error.message);
+  return (legacy.data?.auth0_user_id as string | undefined) ?? null;
+}
+
+/**
+ * Epoch ms of the portal's "signed out everywhere" stamp for this Auth0 user (profiles.sessions_valid_after),
+ * or 0 for none. Fails OPEN: any error (portal unreachable, migration not applied) returns 0 so a portal
+ * outage can never lock everyone out of Lens.
+ */
+export async function portalSessionsValidAfter(auth0UserId: string): Promise<number> {
+  try {
+    const { data, error } = await db()
+      .from("profiles")
+      .select("sessions_valid_after")
+      .eq("auth0_user_id", auth0UserId)
+      .maybeSingle();
+    if (error || !data?.sessions_valid_after) return 0;
+    return Date.parse(data.sessions_valid_after as string) || 0;
+  } catch {
+    return 0;
+  }
 }

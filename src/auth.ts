@@ -4,8 +4,33 @@ import Credentials from "next-auth/providers/credentials";
 
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
-import { consumeTicket } from "@/lib/portalDb";
+import { consumeTicket, portalSessionsValidAfter } from "@/lib/portalDb";
 import { signInPortalUser } from "@/lib/portalSignIn";
+
+/**
+ * Global sign-out: signing out of ANY MYHitch site stamps profiles.sessions_valid_after on the portal; a
+ * Lens session that was signed in before that stamp counts as ended. Cached briefly so it is not a query
+ * per request. Fails OPEN (see portalSessionsValidAfter) - a portal outage must not lock everyone out.
+ */
+const VALID_AFTER_TTL_MS = 20_000;
+const validAfterCache = new Map<string, { at: number; value: number }>();
+
+async function signedOutEverywhereAt(userId: string): Promise<number> {
+  const hit = validAfterCache.get(userId);
+  if (hit && Date.now() - hit.at < VALID_AFTER_TTL_MS) return hit.value;
+  let value = 0;
+  try {
+    const identity = await prisma.platformIdentity.findUnique({
+      where: { userId },
+      select: { myhitchId: true },
+    });
+    if (identity) value = await portalSessionsValidAfter(identity.myhitchId);
+  } catch {
+    value = 0;
+  }
+  validAfterCache.set(userId, { at: Date.now(), value });
+  return value;
+}
 
 /**
  * Full Auth.js (NextAuth v5) instance (Node runtime). Extends the edge-safe
@@ -57,6 +82,18 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
         const row = await prisma.user.findUnique({ where: { id: token.uid }, select: { role: true } });
         if (row) token.role = row.role;
       }
+
+      if (params.user) {
+        token.signedInAt = Date.now(); // a fresh sign-in
+      } else if (token.uid) {
+        // Sessions that predate this claim fall back to their cookie's issue time, once, then it is stable.
+        if (typeof token.signedInAt !== "number") {
+          token.signedInAt = (typeof token.iat === "number" ? token.iat : Math.floor(Date.now() / 1000)) * 1000;
+        }
+        const validAfter = await signedOutEverywhereAt(token.uid);
+        // null ends the session: Auth.js clears the cookie and treats the visitor as signed out.
+        if (validAfter && token.signedInAt < validAfter) return null;
+      }
       return token;
     },
   },
@@ -68,14 +105,14 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
     Credentials({
       id: "portal-sso",
       name: "MYHitch",
-      credentials: { ticket: {}, intent: {} },
+      credentials: { ticket: {}, intent: {}, verifier: {} },
       authorize: async (credentials) => {
         const ticket = String(credentials?.ticket ?? "");
         if (!ticket) return null;
 
         let auth0UserId: string | null;
         try {
-          auth0UserId = await consumeTicket(ticket);
+          auth0UserId = await consumeTicket(ticket, String(credentials?.verifier ?? ""));
         } catch (error) {
           console.error("[sso] ticket redemption failed", {
             error: error instanceof Error ? error.message : String(error),

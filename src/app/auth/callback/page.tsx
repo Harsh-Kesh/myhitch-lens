@@ -5,19 +5,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { completePortalSignIn } from "@/app/auth/actions";
-
-const STATE_KEY = "portal_sso_state";
-const INTENT_KEY = "lens_sso_intent";
-const NEXT_KEY = "lens_sso_next";
+import { restartOnce, takePortalState } from "@/lib/portalSsoState";
 
 /**
  * SSO return leg. Order matters:
  *  1. run once;
- *  2. read ticket/state, and single-read (remove) the stored state + intent;
+ *  2. read ticket/state, and single-read (remove) the stored state + hints
+ *     (kept per browser, not per tab - see lib/portalSsoState.ts);
  *  3. strip the ticket from the address bar and history immediately;
- *  4. refuse unless the returned state equals the one THIS tab stored (blocks
- *     login CSRF), and in that case never call the server;
- *  5. only then redeem the ticket.
+ *  4. refuse unless the returned state equals one THIS browser started (blocks
+ *     login CSRF), and in that case never call the server. Rather than strand
+ *     the person, restart the sign-in once - the portal session is normally
+ *     still alive and returns a fresh ticket at once;
+ *  5. only then redeem the ticket (a failure here also restarts once).
  */
 export default function AuthCallbackPage() {
   const ran = useRef(false);
@@ -31,30 +31,29 @@ export default function AuthCallbackPage() {
     const ticket = params.get("ticket");
     const state = params.get("state");
 
-    let expected: string | null = null;
-    let intent = "";
-    let next = "";
-    try {
-      expected = sessionStorage.getItem(STATE_KEY);
-      intent = sessionStorage.getItem(INTENT_KEY) ?? "";
-      next = sessionStorage.getItem(NEXT_KEY) ?? "";
-      sessionStorage.removeItem(STATE_KEY);
-      sessionStorage.removeItem(INTENT_KEY);
-      sessionStorage.removeItem(NEXT_KEY);
-    } catch {
-      /* storage blocked: expected stays null and the attempt is refused below */
-    }
+    const taken = takePortalState(state);
+    const intent = taken.extras.intent ?? "";
+    const next = taken.extras.next ?? "";
+    // Carried into a restart so the person still lands where they were heading.
+    const relaunch = { role: intent, next };
 
     window.history.replaceState(null, "", "/auth/callback");
 
-    if (!ticket || !state || !expected || expected !== state) {
+    if (!ticket || !state || !taken.ok) {
+      if (restartOnce("/auth/login", relaunch)) return;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off failure path (runs once per visit)
       setError("This sign-in didn't start here. Please start again from the sign-in button.");
       return;
     }
 
-    completePortalSignIn(ticket, intent, next).then((result) => {
-      // Success redirects server-side; only failures come back.
-      if (result?.error) setError(result.error);
+    // The PKCE verifier proves THIS browser started the sign-in (the portal bound the ticket to its hash).
+    completePortalSignIn(ticket, intent, next, taken.verifier).then((result) => {
+      // Success redirects server-side; only failures come back. A spent/expired ticket (e.g. a slow
+      // first compile in dev) is recoverable with one fresh round trip.
+      if (result?.error) {
+        if (restartOnce("/auth/login", relaunch)) return;
+        setError(result.error);
+      }
     });
   }, []);
 

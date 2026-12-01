@@ -19,5 +19,10 @@ declare module "next-auth/jwt" {
   interface JWT {
     uid: string;
     role: UserRole;
+    /**
+     * Epoch ms of the original sign-in. Our own claim because Auth.js re-stamps `iat` every time it
+     * re-issues the cookie, so `iat` cannot say when the person actually signed in.
+     */
+    signedInAt?: number;
   }
 }

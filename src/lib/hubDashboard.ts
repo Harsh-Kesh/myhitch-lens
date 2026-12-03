@@ -8,6 +8,7 @@ import { appealTakedownFor, fileEditorialAppealFor, listAppealsFor } from "@/lib
 import {
   activateFromCheckoutSession,
   BillingError,
+  BillingUnavailableError,
   createPortalUrl,
   hasActivePaidPlan,
   startCheckoutFor,
@@ -94,10 +95,12 @@ export async function activate(ctx: HubCompany, input: { sessionId?: unknown }) 
   try {
     await activateFromCheckoutSession(sessionId, ctx.user.id);
   } catch (error) {
+    if (error instanceof BillingUnavailableError) throw new HubError(503, error.message);
     if (error instanceof BillingError) throw new HubError(400, error.message);
     console.error("[billing] activation failed", error);
+    // 503, never 502/504: the proxy in front of the apps replaces those with its own page.
     throw new HubError(
-      502,
+      503,
       "We couldn't confirm your payment yet. If you were charged, your plan will appear shortly; contact support if it doesn't.",
     );
   }
@@ -109,9 +112,10 @@ export async function portal(ctx: HubCompany) {
   try {
     return await createPortalUrl(ctx.user.id);
   } catch (error) {
+    if (error instanceof BillingUnavailableError) throw new HubError(503, error.message);
     if (error instanceof BillingError) throw new HubError(400, error.message);
     console.error("[billing] portal failed", { error: error instanceof Error ? error.message : String(error) });
-    throw new HubError(502, "We couldn't open billing right now. Please try again shortly.");
+    throw new HubError(503, "We couldn't open billing right now. Please try again shortly.");
   }
 }
 
@@ -122,6 +126,7 @@ export async function portal(ctx: HubCompany) {
 /** hubError, plus the in-app billing refusals with their status and extra fields (code, PaymentSheet keys). */
 export function billingError(e: unknown): NextResponse {
   if (e instanceof InAppBillingError) return NextResponse.json({ ...e.extra, error: e.message }, { status: e.status });
+  if (e instanceof BillingUnavailableError) return NextResponse.json({ error: e.message, code: "billing_unavailable" }, { status: 503 });
   if (e instanceof BillingError) return NextResponse.json({ error: e.message }, { status: 400 });
   return hubError(e);
 }

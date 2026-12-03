@@ -2,19 +2,35 @@ import "server-only";
 
 import type Stripe from "stripe";
 
+import { BillingError, BillingUnavailableError } from "@/lib/billingErrors";
 import { ownedOrganizationId } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
+import {
+  activateFromPortalSession,
+  auth0IdFor,
+  createBillingUrlViaPortal,
+  createCheckoutUrlViaPortal,
+  ownPlanKey,
+  setExtraSeatsViaPortal,
+} from "@/lib/portalBilling";
+import { portalIsTestEnvironment, subscriptionsViaPortal, updatePortalSubscription } from "@/lib/portalPayments";
 import { appBaseUrl, getBillingStripe } from "@/lib/stripe";
 import { MAX_EXTRA_SEATS, PLANS, isPlanCode, type BillingInterval, type PlanCode } from "@/lib/plans";
 import { syncVerification } from "@/lib/verification";
 
+export { BillingError, BillingUnavailableError };
+
 /**
- * Lens plan billing on Lens's own Stripe account.
+ * Lens plan billing. Two ways, chosen by SUBSCRIPTIONS_VIA_PORTAL (rollback is unsetting it):
  *
- * The source of truth for what someone owns is Stripe's subscription, read back
- * from Stripe whenever we update our Subscription row (checkout success, webhook).
- * The plan and interval are derived from the subscription's PRICE (its lookup key
- * `lens_<plan>_<interval>`), never from anything the browser sent.
+ *  - "true": through the MYHitch Business Portal (src/lib/portalBilling.ts). Lens holds no Stripe key; the Portal
+ *    owns the customer and the subscription and reports changes by signed callback. The plan comes from the
+ *    subscription's `plan_key` (`<plan>_<interval>`).
+ *  - otherwise: Lens's own Stripe account, as before. The source of truth for what someone owns is Stripe's
+ *    subscription, read back from Stripe whenever we update our Subscription row (checkout success, webhook). The
+ *    plan and interval are derived from the subscription's PRICE (its lookup key `lens_<plan>_<interval>`).
+ *
+ * Either way nothing the browser sends decides what is charged.
  */
 
 export type PaidPlan = Exclude<PlanCode, "free">;
@@ -49,9 +65,6 @@ export function requireStripe(): Stripe {
   if (!stripe) throw new BillingError("Billing isn't set up yet. Please try again later.");
   return stripe;
 }
-
-/** An error whose message is safe to show to the customer. */
-export class BillingError extends Error {}
 
 export async function findPriceId(stripe: Stripe, plan: PaidPlan, interval: BillingInterval): Promise<string> {
   const prices = await stripe.prices.list({ lookup_keys: [priceLookupKey(plan, interval)], active: true, limit: 1 });
@@ -100,7 +113,12 @@ export async function hasActivePaidPlan(userId: string): Promise<boolean> {
  * the flag is left on by mistake. Turn it off (and rely on checkout) to go live.
  */
 export function freePlanSwitchEnabled(): boolean {
-  if ((process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_live_")) return false;
+  if (subscriptionsViaPortal()) {
+    // No Stripe key here to tell test from live, so ask where the Portal is: only a development Portal qualifies.
+    if (!portalIsTestEnvironment()) return false;
+  } else if ((process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_live_")) {
+    return false;
+  }
   return process.env.ALLOW_FREE_PLAN_SWITCH === "true";
 }
 
@@ -117,7 +135,22 @@ export async function switchPlanWithoutPayment(userId: string, plan: PlanCode): 
   // running would keep billing it in the background while the plan says something else,
   // so end it first. This can only run in test mode: freePlanSwitchEnabled() above
   // refuses a live key, so a real customer's subscription is never cancelled here.
-  if (current?.stripeSubscriptionId && (current.status === "active" || current.status === "past_due")) {
+  if (subscriptionsViaPortal()) {
+    // Through the Portal the subscription can only be set to END at the close of its period (no more charges after
+    // that); our row stops pointing at it below, so its later "ended" callback is ignored.
+    const own = await ownPlanKey(userId);
+    if (own && (own.status === "active" || own.status === "past_due")) {
+      const result = await updatePortalSubscription({
+        auth0_user_id: await auth0IdFor(userId),
+        plan_key: own.planKey,
+        action: "cancel",
+      });
+      if (!result.ok && result.code !== "not_found") {
+        console.error("[billing] could not end the test subscription", { code: result.code });
+        throw new BillingError("Couldn't end your current test subscription. Please try again shortly.");
+      }
+    }
+  } else if (current?.stripeSubscriptionId && (current.status === "active" || current.status === "past_due")) {
     const stripe = getBillingStripe();
     if (!stripe) throw new BillingError("Couldn't end your current test subscription. Please try again shortly.");
     try {
@@ -149,6 +182,7 @@ export async function switchPlanWithoutPayment(userId: string, plan: PlanCode): 
 
 /** Create a Stripe Checkout Session for a plan and return its URL. */
 export async function createCheckoutUrl(userId: string, plan: PaidPlan, interval: BillingInterval): Promise<string> {
+  if (subscriptionsViaPortal()) return createCheckoutUrlViaPortal(userId, plan, interval);
   const stripe = requireStripe();
   const [priceId, customer] = await Promise.all([findPriceId(stripe, plan, interval), ensureCustomer(stripe, userId)]);
 
@@ -191,9 +225,11 @@ export async function startCheckoutFor(
     }
     return { url: await createCheckoutUrl(userId, plan, interval) };
   } catch (error) {
+    if (error instanceof BillingUnavailableError) return { error: error.message, status: 503 };
     if (error instanceof BillingError) return { error: error.message, status: 400 };
     console.error("[billing] checkout failed", { error: error instanceof Error ? error.message : String(error) });
-    return { error: "Couldn't start checkout. Please try again shortly.", status: 502 };
+    // 503, never 502/504: the proxy in front of the apps replaces those with its own page.
+    return { error: "Couldn't start checkout. Please try again shortly.", status: 503 };
   }
 }
 
@@ -282,6 +318,7 @@ export async function markSubscriptionEnded(subscription: Stripe.Subscription): 
  * The session must belong to THIS user, and must have produced a paid subscription.
  */
 export async function activateFromCheckoutSession(sessionId: string, userId: string): Promise<PaidPlan> {
+  if (subscriptionsViaPortal()) return activateFromPortalSession(sessionId, userId);
   const stripe = requireStripe();
   const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["subscription"] });
 
@@ -336,6 +373,7 @@ async function portalConfigurationId(stripe: Stripe): Promise<string> {
 
 /** URL of a Stripe Billing Portal session for this customer. */
 export async function createPortalUrl(userId: string): Promise<string> {
+  if (subscriptionsViaPortal()) return createBillingUrlViaPortal(userId);
   const stripe = requireStripe();
   const row = await prisma.subscription.findUnique({ where: { userId }, select: { stripeCustomerId: true } });
   if (!row?.stripeCustomerId) throw new BillingError("You don't have a billing account yet.");
@@ -375,6 +413,10 @@ export async function setExtraSeats(userId: string, count: number): Promise<void
     throw new BillingError(`${members + pending} seats are in use (members and pending invites). Remove some before reducing below ${minimum} extra.`);
   }
 
+  if (subscriptionsViaPortal()) {
+    await setExtraSeatsViaPortal(userId, row.plan, row.interval, count);
+    return;
+  }
   const stripe = requireStripe();
   const seatPriceId = await priceIdByKey(stripe, seatLookupKey(row.interval));
   const subscription = await stripe.subscriptions.retrieve(row.stripeSubscriptionId);

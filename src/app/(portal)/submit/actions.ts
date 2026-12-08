@@ -8,6 +8,7 @@ import { auth } from "@/auth";
 import { startReview } from "@/lib/articleReview";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slug";
+import { deriveCategoryFromTags } from "@/lib/articleCategory";
 import { isLicenseCode } from "@/lib/licenses";
 import { isSuspended } from "@/lib/authGuards";
 import { articleHasVideoOrAudio } from "@/lib/articleMedia";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/writingCheck";
 import { MAX_EXCERPT_CHARS, suggestTitleAndExcerpt, type TitleExcerptResult } from "@/lib/titleExcerpt";
 import { suggestTags, type TagSuggestionResult } from "@/lib/tagSuggestions";
-import { bestCategory, categoryKeywordMap, categoryNames } from "@/lib/categoryRules";
+import { categoryNames } from "@/lib/categoryRules";
 import { suggestImageText, type ImageTextResult } from "@/lib/imageText";
 import { isRewriteAction, MAX_INSTRUCTION_CHARS, MAX_REWRITE_CHARS, MIN_INSTRUCTION_CHARS, rewriteText } from "@/lib/rewrite";
 import { pageBreakdown, suggestLayout, type LayoutHints, type PageBreakdown } from "@/lib/layoutHints";
@@ -394,15 +395,6 @@ export async function deleteDraft(articleId: string): Promise<ActionResult> {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** The category from the tags: Lens's keyword lists plus categories added by MYHitch NexBoard (src/lib/categoryRules.ts). */
-async function deriveCategoryFromTags(tagNames: string[]): Promise<string> {
-  const bestName = bestCategory(tagNames, await categoryKeywordMap());
-  const category = await prisma.category.findFirst({ where: { name: bestName } });
-  if (category) return category.id;
-  const fallback = await prisma.category.findFirst();
-  return fallback!.id;
-}
 
 /** The legal review saved with an article, if it has the expected shape. */
 function storedLegalReview(aiScores: unknown): LegalReview | null {

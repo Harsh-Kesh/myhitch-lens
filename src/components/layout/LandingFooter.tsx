@@ -5,10 +5,8 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import {
-  AppleIcon,
   CheckSquareIcon,
   FacebookIcon,
-  GooglePlayIcon,
   InstagramIcon,
   LinkedInIcon,
   RedditIcon,
@@ -98,10 +96,6 @@ const LEGAL_LINKS = [
 const socialButton =
   "flex size-8 cursor-pointer items-center justify-center rounded-[50%] border border-line bg-transparent text-text-muted transition-all duration-200 hover:border-primary hover:bg-primary-glow hover:text-primary";
 
-/** `.app-download-btn` */
-const appButton =
-  "flex cursor-pointer items-center justify-center rounded-md border border-line bg-transparent px-3 py-1.5 text-text-main transition-all duration-200 hover:border-primary hover:bg-primary-glow";
-
 /** `.footer-bottom-links a` */
 const legalLink =
   "text-text-muted no-underline transition-colors duration-200 hover:text-primary max-[1024px]:py-1.5";
@@ -167,25 +161,6 @@ export function LandingFooter() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] font-semibold text-text-muted">Mobile app</span>
-          <button
-            type="button"
-            onClick={() => alert("App Store - Simulated")}
-            className={appButton}
-          >
-            <AppleIcon className="mr-1.5 size-4" />
-            <span className="text-[11.5px] font-semibold">Apple Store</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => alert("Google Play - Simulated")}
-            className={appButton}
-          >
-            <GooglePlayIcon className="mr-1.5 size-4" />
-            <span className="text-[11.5px] font-semibold">Google Play</span>
-          </button>
-        </div>
       </div>
 
       <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-4 px-5 pt-5 text-xs text-text-muted max-[768px]:flex-col max-[768px]:items-center max-[768px]:text-center">

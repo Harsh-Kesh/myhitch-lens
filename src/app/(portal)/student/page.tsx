@@ -89,7 +89,7 @@ export default async function StudentDashboardPage() {
             {d.deadlines.length === 0 ? (
               <p className="text-[12.5px] text-text-muted">No due dates yet. Your supervisor sets them on each paper.</p>
             ) : (
-              <ul className="grid gap-2.5">
+              <ul className="grid grid-cols-1 gap-2.5">
                 {d.deadlines.slice(0, 5).map((x) => (
                   <li key={x.paperId} className="flex items-start justify-between gap-3 text-[13px]">
                     <Link href={`/research/${x.paperId}`} className="min-w-0 truncate font-semibold text-text-main hover:text-primary">

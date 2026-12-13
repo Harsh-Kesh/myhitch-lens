@@ -331,6 +331,78 @@ export function isSsoConnection(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{1,127}$/.test(v);
 }
 
+// ── Student sign-in ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The levels of study a student may pick on the first-sign-in welcome. */
+export const STUDY_LEVELS = ["Undergraduate", "Honours", "Masters", "PhD", "Other"] as const;
+export type StudyLevel = (typeof STUDY_LEVELS)[number];
+
+export function isStudyLevel(v: unknown): v is StudyLevel {
+  return typeof v === "string" && (STUDY_LEVELS as readonly string[]).includes(v);
+}
+
+/** What the student sign-in step tells someone about the email they typed, before they sign in. */
+export type StudentEmailMatch =
+  | { kind: "invalid" }
+  /** A free mail provider: it only works with an invitation, which this step never reveals. */
+  | { kind: "personal" }
+  /** No open institution has this domain. */
+  | { kind: "none" }
+  /** The institution's access is paused. */
+  | { kind: "paused"; name: string }
+  /** A staff domain: staff sign in the normal way. */
+  | { kind: "staff"; name: string }
+  | { kind: "student"; name: string; slug: string; connection: string | null };
+
+export interface SignInDomain {
+  domain: string;
+  studentDomain: boolean;
+  institution: { name: string; slug: string; status: string; ssoConnection: string | null };
+}
+
+/**
+ * Classify an email for the student sign-in step, from the verified domains it sits under. Says only what a
+ * university's public profile already says (whether a domain is a Lens Academic university's); never whether an
+ * account or an invitation exists for the address.
+ */
+export function classifyStudentEmail(email: string, domains: SignInDomain[]): StudentEmailMatch {
+  const domain = emailDomainOf(email);
+  if (!domain) return { kind: "invalid" };
+  if (isPublicMailDomain(domain)) return { kind: "personal" };
+  const open = domains.filter((d) => d.institution.status === "active" || d.institution.status === "suspended");
+  const match = matchDomain(email, open);
+  if (!match) return { kind: "none" };
+  const inst = match.institution;
+  if (inst.status !== "active") return { kind: "paused", name: inst.name };
+  if (!match.studentDomain) return { kind: "staff", name: inst.name };
+  return { kind: "student", name: inst.name, slug: inst.slug, connection: isSsoConnection(inst.ssoConnection) ? inst.ssoConnection : null };
+}
+
+/**
+ * Emails pasted or uploaded (a CSV) for bulk student invites: split on commas, semicolons, tabs, spaces and new
+ * lines, quotes stripped, lowercase, de-duplicated, at most `max`. Cells that look like an address but aren't one
+ * come back in `invalid`; other cells (names, headers) are ignored.
+ */
+export function parseEmailList(text: string, max = 200): { emails: string[]; invalid: string[]; extra: number } {
+  const seen = new Set<string>();
+  const emails: string[] = [];
+  const invalid: string[] = [];
+  let extra = 0;
+  for (const cell of text.slice(0, 200_000).split(/[\s,;]+/)) {
+    const v = cell.replace(/^["'<(]+|[">)']+$/g, "").trim().toLowerCase();
+    if (!v.includes("@")) continue;
+    if (!/^[^\s@]{1,64}@[^\s@]{4,253}$/.test(v) || !emailDomainOf(v)) {
+      if (invalid.length < 20) invalid.push(v.slice(0, 80));
+      continue;
+    }
+    if (seen.has(v)) continue;
+    seen.add(v);
+    if (emails.length < max) emails.push(v);
+    else extra++;
+  }
+  return { emails, invalid, extra };
+}
+
 // ── Console pages ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The Institution Console's pages and who may open them (the console tabs and the sidebar's Institution menu). */

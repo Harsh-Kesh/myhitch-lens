@@ -3,12 +3,15 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading, StatChip } from "@/components/ui/DashboardKit";
 import { CheckCircleIcon, FileTextIcon, GraduationCapIcon, SparklesIcon } from "@/components/ui/icons";
-import { monthStart, roleCan } from "@/lib/institutionRules";
+import { listDomains, placesInUse } from "@/lib/institutions";
+import { PLAN_LIMITS, monthStart, roleCan } from "@/lib/institutionRules";
 import { prisma } from "@/lib/prisma";
 import { cohortPapers } from "@/lib/research/papers";
+import { listPendingStudents } from "@/lib/studentSignIn";
 
 import { PaperList } from "../../research/PaperList";
 import { requirePage } from "../context";
+import { StudentSignInPanel } from "./StudentSignInPanel";
 import { AllowanceForm, AwardButton } from "./StudentsClient";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +24,15 @@ export default async function InstitutionStudentsPage() {
   const m = await requirePage("view_analytics");
   const instId = m.institution.id;
   const since = monthStart(new Date());
-  const [papers, inst, students, aiUses] = await Promise.all([
+  const [papers, inst, students, aiUses, domains, places, pendingStudents, departments] = await Promise.all([
     cohortPapers(instId),
-    prisma.institution.findUnique({ where: { id: instId }, select: { studentAiAllowance: true } }),
-    prisma.institutionMember.count({ where: { institutionId: instId, role: "student", removedAt: null } }),
+    prisma.institution.findUnique({ where: { id: instId }, select: { studentAiAllowance: true, slug: true, studentsJoinNeedApproval: true } }),
+    prisma.institutionMember.count({ where: { institutionId: instId, role: "student", removedAt: null, pendingApproval: false } }),
     prisma.aiUseLog.count({ where: { createdAt: { gte: since }, user: { institutionMemberships: { some: { institutionId: instId, removedAt: null } } } } }),
+    listDomains(instId),
+    placesInUse(instId),
+    listPendingStudents(instId),
+    prisma.department.findMany({ where: { institutionId: instId }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 300 }),
   ]);
   const inReview = papers.filter((p) => p.status === "in_review").length;
   const scored = papers.filter((p) => p.score !== null);
@@ -35,6 +42,18 @@ export default async function InstitutionStudentsPage() {
 
   return (
     <>
+      <StudentSignInPanel
+        slug={inst?.slug ?? m.institution.slug}
+        places={places}
+        limit={PLAN_LIMITS[m.institution.plan].members}
+        studentDomains={domains.filter((d) => d.studentDomain).map((d) => ({ domain: d.domain, verified: d.verified }))}
+        approval={inst?.studentsJoinNeedApproval ?? false}
+        pending={pendingStudents}
+        departments={departments}
+        canInvite={roleCan(m.role, "manage_members")}
+        canRules={canRules}
+        canDomains={roleCan(m.role, "manage_domains")}
+      />
       <div className="mb-6 grid grid-cols-4 gap-4 max-[1100px]:grid-cols-2 max-[520px]:grid-cols-1">
         <StatChip accent icon={<GraduationCapIcon className="size-4" />} value={students} label="Students" />
         <StatChip icon={<FileTextIcon className="size-4" />} value={papers.length} label="Papers in the Studio" />

@@ -111,7 +111,7 @@ export function MobileMenu() {
 
         <div className="flex w-full flex-col gap-3">
           <Link
-            href="/auth/login?mode=signin"
+            href="/auth/choose"
             onClick={close}
             className={buttonClasses("secondary", "md", "w-full text-center")}
           >

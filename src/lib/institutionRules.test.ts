@@ -6,6 +6,7 @@ import {
   canChangeRole,
   canReviewArticle,
   claimableDomain,
+  classifyStudentEmail,
   coveredByVerified,
   dnsRecordsMatch,
   dnsRecordValue,
@@ -14,11 +15,13 @@ import {
   institutionOpen,
   institutionReadable,
   isSsoConnection,
+  isStudyLevel,
   matchDomain,
   monthKey,
   monthStart,
   myhitchReviewFor,
   needsInstitutionReview,
+  parseEmailList,
   quotaState,
   roleCan,
   slugify,
@@ -186,5 +189,50 @@ describe("single sign-on", () => {
     assert.equal(isSsoConnection("x&evil=1"), false);
     assert.equal(isSsoConnection(null), false);
     assert.equal(isSsoConnection("a".repeat(129)), false);
+  });
+});
+
+describe("student sign-in", () => {
+  const inst = (name: string, slug: string, status = "active", ssoConnection: string | null = null) => ({ name, slug, status, ssoConnection });
+  const domains = [
+    { domain: "zz.edu.au", studentDomain: false, institution: inst("ZZ University", "zz") },
+    { domain: "student.zz.edu.au", studentDomain: true, institution: inst("ZZ University", "zz", "active", "zz-saml") },
+    { domain: "paused.edu.au", studentDomain: true, institution: inst("Paused Uni", "paused", "suspended") },
+    { domain: "gone.edu.au", studentDomain: true, institution: inst("Gone Uni", "gone", "revoked") },
+    { domain: "bad.edu.au", studentDomain: true, institution: inst("Bad Uni", "bad", "active", "has spaces") },
+  ];
+
+  it("finds the university of a student email, with its single sign-on", () => {
+    assert.deepEqual(classifyStudentEmail("Zara@Student.ZZ.edu.au", domains), { kind: "student", name: "ZZ University", slug: "zz", connection: "zz-saml" });
+    assert.deepEqual(classifyStudentEmail("a@lab.student.zz.edu.au", domains), { kind: "student", name: "ZZ University", slug: "zz", connection: "zz-saml" });
+  });
+
+  it("tells staff, paused, unknown, personal and broken emails apart", () => {
+    assert.deepEqual(classifyStudentEmail("lecturer@zz.edu.au", domains), { kind: "staff", name: "ZZ University" });
+    assert.deepEqual(classifyStudentEmail("s@paused.edu.au", domains), { kind: "paused", name: "Paused Uni" });
+    assert.deepEqual(classifyStudentEmail("s@gone.edu.au", domains), { kind: "none" });
+    assert.deepEqual(classifyStudentEmail("s@other.edu.au", domains), { kind: "none" });
+    assert.deepEqual(classifyStudentEmail("zara@gmail.com", domains), { kind: "personal" });
+    assert.deepEqual(classifyStudentEmail("not an email", domains), { kind: "invalid" });
+  });
+
+  it("drops a malformed single sign-on connection", () => {
+    assert.deepEqual(classifyStudentEmail("s@bad.edu.au", domains), { kind: "student", name: "Bad Uni", slug: "bad", connection: null });
+  });
+
+  it("reads pasted and CSV email lists", () => {
+    const csv = 'name,email\n"Kim C","Kim@Student.zz.edu.au"\nJo, jo@gmail.com; kim@student.zz.edu.au\n<sam@zz.edu.au>\tnot@valid\nplain text';
+    const r = parseEmailList(csv);
+    assert.deepEqual(r.emails, ["kim@student.zz.edu.au", "jo@gmail.com", "sam@zz.edu.au"]);
+    assert.deepEqual(r.invalid, ["not@valid"]);
+    assert.equal(r.extra, 0);
+    const many = Array.from({ length: 5 }, (_, i) => `s${i}@zz.edu.au`).join("\n");
+    assert.deepEqual(parseEmailList(many, 3), { emails: ["s0@zz.edu.au", "s1@zz.edu.au", "s2@zz.edu.au"], invalid: [], extra: 2 });
+  });
+
+  it("knows the levels of study", () => {
+    assert.equal(isStudyLevel("Honours"), true);
+    assert.equal(isStudyLevel("honours"), false);
+    assert.equal(isStudyLevel(3), false);
   });
 });

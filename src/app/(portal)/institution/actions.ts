@@ -29,6 +29,7 @@ import { isInstitutionRole, roleCan, type InstitutionAbility } from "@/lib/insti
 import { checkQuotaAlerts, decideInstitutionReview } from "@/lib/academicSubmission";
 import { startReview } from "@/lib/articleReview";
 import { closeAsMember, openTicket, replyAsMember } from "@/lib/institutionSupport";
+import { approveStudent, declineStudent, inviteStudents, setStudentJoinApproval, type BulkInviteResult } from "@/lib/studentSignIn";
 
 /**
  * The Institution Console's actions. Every one re-checks who is asking: the signed-in account's institution membership
@@ -203,4 +204,33 @@ export async function closeSupportTicket(ticketId: string): Promise<ActionResult
   const m = await member("support");
   if ("error" in m) return m;
   return done(await closeAsMember(m, str(ticketId, 100)));
+}
+
+// ── Students: sign-in, approval, bulk invites ─────────────────────────────────────────────────────────────────────
+
+export async function approvePendingStudent(memberId: string): Promise<ActionResult> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  return done(await approveStudent(m, str(memberId, 100)));
+}
+
+export async function declinePendingStudent(memberId: string): Promise<ActionResult> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  return done(await declineStudent(m, str(memberId, 100)));
+}
+
+export async function saveStudentJoinApproval(on: boolean): Promise<ActionResult> {
+  const m = await member("manage_rules");
+  if ("error" in m) return m;
+  return done(await setStudentJoinApproval(m, on === true));
+}
+
+export async function inviteStudentList(text: string, departmentId: string | null): Promise<({ ok: true } & BulkInviteResult) | { error: string }> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  const r = await inviteStudents(m, str(text, 200_000), departmentId ? str(departmentId, 100) : null);
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/institution", "layout");
+  return { ok: true, sent: r.sent, skipped: r.skipped, invalid: r.invalid, extra: r.extra };
 }

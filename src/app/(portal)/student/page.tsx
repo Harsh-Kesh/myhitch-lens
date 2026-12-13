@@ -9,9 +9,11 @@ import { dashCard, dashHeading, StatChip } from "@/components/ui/DashboardKit";
 import { CalendarIcon, FileTextIcon, SparklesIcon, StarBurstIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
+import { resolveMembership } from "@/lib/institutions";
 import { STAGE_LABEL, STAGE_STEPS, STAGE_TONE, stageStep } from "@/lib/research/dashboardRules";
 import { sendDueReminders } from "@/lib/research/papers";
 import { studentDashboard, studentMembership, type DashPaper, type TodoItem } from "@/lib/research/studentDashboard";
+import { studentOnboarded } from "@/lib/studentSignIn";
 
 import { StudentBadge } from "../research/StudentBadge";
 import { fmtDate, scoreTone } from "../research/tones";
@@ -31,7 +33,10 @@ export default async function StudentDashboardPage() {
   if (!session?.user?.id) redirect("/auth/login");
   const userId = session.user.id;
   const membership = await studentMembership(userId);
-  if (!membership) redirect("/research");
+  // Not a student (yet): members of a university who aren't students keep the Research Studio; anyone else goes to
+  // the student welcome, which says whether they're waiting for approval, invited, or not matched to a university.
+  if (!membership) redirect((await resolveMembership(userId)) ? "/research" : "/student/welcome");
+  if (!(await studentOnboarded(membership.memberId))) redirect("/student/welcome");
 
   const d = await studentDashboard(userId, membership);
   after(() => sendDueReminders().catch((err) => console.error("[student dashboard] reminders failed", err)));

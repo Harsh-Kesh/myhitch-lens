@@ -20,11 +20,14 @@ async function signedOutEverywhereAt(userId: string): Promise<number> {
   if (hit && Date.now() - hit.at < VALID_AFTER_TTL_MS) return hit.value;
   let value = 0;
   try {
-    const identity = await prisma.platformIdentity.findUnique({
-      where: { userId },
-      select: { myhitchId: true },
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { platformIdentity: { select: { myhitchId: true } } },
     });
-    if (identity) value = await portalSessionsValidAfter(identity.myhitchId);
+    // The session's user no longer exists (deleted, or the session was issued against another database):
+    // end it, so the visitor signs in again instead of every save failing on a missing user.
+    if (!user) value = Number.MAX_SAFE_INTEGER;
+    else if (user.platformIdentity) value = await portalSessionsValidAfter(user.platformIdentity.myhitchId);
   } catch {
     value = 0;
   }

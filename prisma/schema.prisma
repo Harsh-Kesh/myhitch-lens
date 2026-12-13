@@ -235,6 +235,15 @@ model User {
   institutionReviews          Article[]                  @relation("InstitutionReviewer")
   researchContactsSent        ResearchContact[]          @relation("ResearchContactFrom")
   researchContactsReceived    ResearchContact[]          @relation("ResearchContactTo")
+  researchPapers              ResearchPaper[]            @relation("ResearchPaperOwner")
+  paperMemberships            PaperMember[]
+  paperComments               PaperComment[]
+  aiUses                      AiUseLog[]
+  peerReviewsGiven            PeerReview[]
+  reviewCircles               ReviewCircleMember[]
+  eventEntries                StudentEventEntry[]
+  mentorRequestsSent          MentorRequest[]            @relation("MentorRequestFrom")
+  mentorRequestsReceived      MentorRequest[]            @relation("MentorRequestTo")
 
   @@index([role])
 }
@@ -254,6 +263,10 @@ model Profile {
   /// ORCID iD (0000-0002-1825-0097), checked with its checksum. orcidVerifiedAt is set only when it came from ORCID sign-in.
   orcidId         String?
   orcidVerifiedAt DateTime?
+  /// Student Research Studio: the public portfolio page (/students/{username}) is shown only when this is on.
+  portfolioPublic Boolean  @default(false)
+  /// Free text for the portfolio and CV, e.g. "BSc Computer Science, Uni of Example, 2024-2027".
+  education       String?
   updatedAt DateTime @updatedAt
 }
 
@@ -469,6 +482,7 @@ model Article {
   exchangeOpportunities ExchangeOpportunity[]
   nexboardReview NexboardReview?
   researchContacts ResearchContact[]
+  researchPaper  ResearchPaper?
 
   @@index([status, lane])
   @@index([format, status, publishedAt])
@@ -1122,6 +1136,8 @@ model Institution {
   recheckDueAt         DateTime?
   /// Quota alerts already sent, by "metric:YYYY-MM", so each goes once a month.
   alertsSent           Json?
+  /// Student Research Studio: AI uses (assistant + paper health AI checks) each student gets a month; staff get double.
+  studentAiAllowance   Int                    @default(40)
   /// Phase 5: the consortium it belongs to, and the single sign-on connection the MYHitch portal offers its people
   /// (an Auth0 connection name such as "uni-edu-au-saml"; set by NexBoard once the connection exists).
   consortiumId     String?
@@ -1140,6 +1156,10 @@ model Institution {
   departments Department[]
   articles    Article[]
   tickets     SupportTicket[]
+  researchPapers ResearchPaper[]
+  reviewCircles  ReviewCircle[]
+  studentEvents  StudentEvent[]
+  mentorRequests MentorRequest[]
   invoices    InstitutionInvoice[]
   researchContacts ResearchContact[]
 
@@ -1178,6 +1198,9 @@ model InstitutionMember {
   department    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   /// "owner_invite" | "invite" | "domain"
   joinedVia     String
+  /// Student Research Studio: staff who offer to mentor students, and on what.
+  mentor        Boolean         @default(false)
+  mentorTopics  String[]        @default([])
   /// Set when an admin removed them: they are no longer a member, and joining by domain won't add them back.
   removedAt     DateTime?
   createdAt     DateTime        @default(now())
@@ -1313,4 +1336,288 @@ model ResearchContact {
   @@index([articleId])
   @@index([institutionId, createdAt])
   @@index([fromUserId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Student Research Studio
+// ---------------------------------------------------------------------------
+
+/// A research paper a student (or any member) writes in the Research Studio. Sent to publishing as an Article draft.
+model ResearchPaper {
+  id             String       @id @default(cuid())
+  ownerId        String
+  owner          User         @relation("ResearchPaperOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  /// The owner's institution when the paper was started (supervisors and the cohort view come from it).
+  institutionId  String?
+  institution    Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  title          String
+  /// Template id (lib/research/templates.ts), e.g. "imrad".
+  paperType      String
+  abstract       String       @default("")
+  keywords       String[]     @default([])
+  /// [{ id, heading, html }] in the template's order.
+  sections       Json
+  /// [{ id, kind: "figure" | "table", label, caption, imageUrl?, rows? }]
+  figures        Json         @default("[]")
+  /// apa | harvard | mla | ieee | chicago | vancouver
+  citationStyle  String       @default("apa")
+  /// A licence code from lib/licenses.ts.
+  license        String       @default("cc_by")
+  /// Held back from publishing until this date (e.g. a thesis under a patent embargo).
+  embargoUntil   DateTime?
+  /// draft | in_review | approved | sent
+  status         String       @default("draft")
+  /// The student's own words on how AI helped; the tools used are listed from AiUseLog.
+  aiStatement    String?
+  aiDeclaredAt   DateTime?
+  /// Set by a supervisor; reminders go before it.
+  dueAt          DateTime?
+  reminderSentAt DateTime?
+  /// Shared with a peer review circle of the institution.
+  circleId       String?
+  circle         ReviewCircle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
+  /// The Article draft made when it was sent to publishing.
+  articleId      String?      @unique
+  article        Article?     @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  /// e.g. "Best student paper 2026", given by the institution.
+  award          String?
+  awardedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  references    PaperReference[]
+  versions      PaperVersion[]
+  members       PaperMember[]
+  comments      PaperComment[]
+  files         PaperFile[]
+  healthReports PaperHealthReport[]
+  peerReviews   PeerReview[]
+  aiUses        AiUseLog[]
+  eventEntries  StudentEventEntry[]
+
+  @@index([ownerId])
+  @@index([institutionId, status])
+  @@index([circleId])
+}
+
+/// One source in a paper's reference list. `data` is CSL-JSON-like (lib/research/citations.ts).
+model PaperReference {
+  id        String        @id @default(cuid())
+  paperId   String
+  paper     ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  /// The citation key used in the text as [@key].
+  key       String
+  data      Json
+  /// Crossref check of its DOI: found | not_found | error (null: not checked or no DOI).
+  doiStatus String?
+  retracted Boolean       @default(false)
+  checkedAt DateTime?
+  createdAt DateTime      @default(now())
+
+  @@unique([paperId, key])
+}
+
+model PaperVersion {
+  id          String        @id @default(cuid())
+  paperId     String
+  paper       ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  number      Int
+  label       String?
+  /// { title, abstract, keywords, sections, figures, references }
+  snapshot    Json
+  words       Int
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([paperId, number])
+}
+
+/// A co-author (edits) or a supervisor / co-supervisor (comments, sees the health report, sets the due date).
+model PaperMember {
+  id          String        @id @default(cuid())
+  paperId     String
+  paper       ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// coauthor | supervisor | co_supervisor
+  role        String
+  invitedById String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([paperId, userId])
+  @@index([userId])
+}
+
+/// Feedback on a paper: a comment, optionally on quoted text with a suggested edit the author can accept.
+model PaperComment {
+  id           String        @id @default(cuid())
+  paperId      String
+  paper        ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  sectionId    String?
+  quote        String?
+  suggestion   String?
+  body         String
+  /// open | resolved | accepted | declined
+  status       String        @default("open")
+  parentId     String?
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([paperId, createdAt])
+}
+
+/// A supporting file (dataset, questionnaire, appendix, image) attached to a paper.
+model PaperFile {
+  id           String        @id @default(cuid())
+  paperId      String
+  paper        ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  uploadedById String
+  name         String
+  url          String
+  mime         String
+  size         Int
+  createdAt    DateTime      @default(now())
+
+  @@index([paperId])
+}
+
+/// A paper health report. The student and their supervisors see the same one.
+model PaperHealthReport {
+  id                String        @id @default(cuid())
+  paperId           String
+  paper             ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  runById           String
+  /// Readiness, 0-100.
+  score             Int
+  /// [{ id, title, status: pass | warn | fail | info | pending, summary, items: [] }]
+  checks            Json
+  /// Copyleaks similarity: pending | done | failed | unavailable
+  originalityStatus String        @default("unavailable")
+  originalityScore  Float?
+  /// Copyleaks AI-content share, 0-100: a signal for a person to review, never a verdict.
+  aiTextPercent     Float?
+  /// Sent with the Copyleaks scan; the webhook must return it.
+  secret            String
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([paperId, createdAt])
+}
+
+/// Every AI use in the Research Studio: counts against the monthly allowance and fills the AI use declaration.
+model AiUseLog {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paperId   String?
+  paper     ResearchPaper? @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  feature   String
+  createdAt DateTime       @default(now())
+
+  @@index([userId, createdAt])
+  @@index([paperId])
+}
+
+/// A group of students in one institution who review each other's papers.
+model ReviewCircle {
+  id            String               @id @default(cuid())
+  institutionId String
+  institution   Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  name          String
+  createdById   String
+  createdAt     DateTime             @default(now())
+  members       ReviewCircleMember[]
+  papers        ResearchPaper[]
+  reviews       PeerReview[]
+
+  @@index([institutionId])
+}
+
+model ReviewCircleMember {
+  id        String       @id @default(cuid())
+  circleId  String
+  circle    ReviewCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([circleId, userId])
+  @@index([userId])
+}
+
+/// A peer review from a circle member. A review the author marks helpful earns Contributor Score points.
+model PeerReview {
+  id            String        @id @default(cuid())
+  paperId       String
+  paper         ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  reviewerId    String
+  reviewer      User          @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  circleId      String?
+  circle        ReviewCircle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
+  /// { clarity, method, evidence, writing }: 1-5 each
+  scores        Json
+  strengths     String
+  improvements  String
+  helpful       Boolean?
+  pointsAwarded Int           @default(0)
+  createdAt     DateTime      @default(now())
+
+  @@unique([paperId, reviewerId])
+  @@index([reviewerId])
+}
+
+/// A webinar, workshop or challenge for students: from an institution (its members) or from MYHitch (everyone).
+model StudentEvent {
+  id            String              @id @default(cuid())
+  institutionId String?
+  institution   Institution?        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  /// webinar | workshop | challenge
+  kind          String
+  title         String
+  description   String
+  url           String?
+  startsAt      DateTime?
+  /// The closing date of a challenge.
+  endsAt        DateTime?
+  createdById   String
+  createdAt     DateTime            @default(now())
+  entries       StudentEventEntry[]
+
+  @@index([institutionId, startsAt])
+}
+
+/// A student's entry to a challenge, with the paper they entered.
+model StudentEventEntry {
+  id        String         @id @default(cuid())
+  eventId   String
+  event     StudentEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paperId   String?
+  paper     ResearchPaper? @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+
+  @@unique([eventId, userId])
+}
+
+/// A student asking a staff mentor of their institution for guidance.
+model MentorRequest {
+  id            String      @id @default(cuid())
+  institutionId String
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  fromUserId    String
+  fromUser      User        @relation("MentorRequestFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId      String
+  toUser        User        @relation("MentorRequestTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  message       String
+  /// open | accepted | declined
+  status        String      @default("open")
+  createdAt     DateTime    @default(now())
+  answeredAt    DateTime?
+
+  @@index([toUserId, status])
+  @@index([fromUserId])
 }

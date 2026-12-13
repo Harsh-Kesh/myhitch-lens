@@ -112,6 +112,14 @@ const NAV_LINKS: NavLink[] = [
     icon: <BookIcon className={navIcon} />,
     group: "Discover",
   },
+  // Student Research Studio: papers, references, AI research assistant, health report, supervisors
+  {
+    href: "/research",
+    label: "Research Studio",
+    icon: <GraduationCapIcon className={navIcon} />,
+    group: "Write",
+    roles: ["reader", "author"],
+  },
   {
     href: "/submit",
     label: "Write Article",
@@ -222,6 +230,10 @@ const CONSOLE_NAV: Record<string, { icon: ReactNode; group: string }> = {
   "/institution/profile": {
     icon: <FileTextIcon className={navIcon} />,
     group: "Manage",
+  },
+  "/institution/students": {
+    icon: <GraduationCapIcon className={navIcon} />,
+    group: "Insights",
   },
   "/institution/analytics": {
     icon: <BarChartIcon className={navIcon} />,

@@ -348,6 +348,7 @@ export const CONSOLE_TABS: ConsoleTab[] = [
   { href: "/institution/domains", label: "Domains", ability: "manage_domains" },
   { href: "/institution/rules", label: "Publishing rules", ability: "manage_rules" },
   { href: "/institution/profile", label: "Profile page", ability: "manage_profile" },
+  { href: "/institution/students", label: "Students", ability: "view_analytics" },
   { href: "/institution/analytics", label: "Analytics", ability: "view_analytics" },
   { href: "/institution/plan", label: "Plan & billing", ability: "view_analytics" },
   { href: "/institution/support", label: "Help & support", ability: "support" },

@@ -85,6 +85,17 @@ enum ArticleDestination {
   exchange_hub
 }
 
+/**
+ * How an article is published. `magazine` (the original flow) is placed in the monthly MYHitch Lens issue
+ * on the pages its author's plan allows. `standalone` is an Independent Article Exchange article: it has its
+ * own page and URL, goes through the same AI, legal, originality and editorial checks, and never enters the
+ * magazine (no pages, no page limit).
+ */
+enum ArticleFormat {
+  magazine
+  standalone
+}
+
 enum ExchangeOpportunityType {
   sponsorship
   advertising
@@ -371,6 +382,11 @@ model Article {
   contentType String // Blog | News | Report | Research Paper
   status      ArticleStatus @default(draft)
   destination ArticleDestination @default(main_app)
+  format      ArticleFormat @default(magazine)
+  /// Standalone articles: the template preset the author started from (lib/articleTemplates.ts). Null for magazine articles.
+  template    String?
+  /// BCP 47 language tag of the article text, e.g. "en".
+  language    String        @default("en")
   lane        PublishLane   @default(public)
   isPremium   Boolean       @default(false)
   verified    Boolean       @default(false)
@@ -420,6 +436,7 @@ model Article {
   nexboardReview NexboardReview?
 
   @@index([status, lane])
+  @@index([format, status, publishedAt])
   @@index([categoryId])
   @@index([authorId])
   @@index([authorId, submittedAt])

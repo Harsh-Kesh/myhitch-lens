@@ -23,6 +23,7 @@ import type { ArticleDetail } from "@/lib/articles";
 import type { OwnershipInfo } from "@/lib/marketplace";
 import { licenseShort } from "@/lib/licenses";
 import { PromoteTools } from "./PromoteTools";
+import { StandaloneArticle } from "./StandaloneArticle";
 import { postComment, recordArticleShare, recordArticleView, reportCopyright, toggleBookmark, toggleFollow, toggleLike } from "./actions";
 
 const AUDIO_DURATION_SECONDS = 154;
@@ -228,17 +229,22 @@ export function ArticleView({
           author saw in their submit-flow preview, minus the masthead logo
           (already shown throughout the app's own chrome) but keeping the
           watermark. */}
-      <MagazinePage
-        title={article.title}
-        content={article.content}
-        author={article.author}
-        category={article.category}
-        articleId={article.id}
-        showMasthead={false}
-        allowIssueBrowsing={false}
-      />
+      {article.format === "standalone" ? (
+        // A standalone article (Independent Article Exchange) is a web article on its own page, never a magazine page.
+        <StandaloneArticle article={article} pending={isPending} onLike={runLike} onBookmark={runBookmark} onShare={runShare} />
+      ) : (
+        <MagazinePage
+          title={article.title}
+          content={article.content}
+          author={article.author}
+          category={article.category}
+          articleId={article.id}
+          showMasthead={false}
+          allowIssueBrowsing={false}
+        />
+      )}
 
-      <div className="mx-auto mt-6 max-w-[600px] rounded-xl border border-line bg-bg-secondary p-6 max-[640px]:p-5">
+      <div className={cn("mx-auto mt-6 rounded-xl border border-line bg-bg-secondary p-6 max-[640px]:p-5", article.format === "standalone" ? "max-w-[720px]" : "max-w-[600px]")}>
         <div className="mb-6 flex flex-wrap items-center gap-y-3 rounded-lg border border-line bg-bg-primary px-[18px] py-3 max-[480px]:px-4">
           <div className="mr-3 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-text-inverse">
             {article.author.charAt(0)}
@@ -317,7 +323,7 @@ export function ArticleView({
           </button>
         </div>
 
-        <div>
+        <div id="discussion" className="scroll-mt-20">
           <h3 className="mb-4 font-heading text-base leading-[1.25] font-bold text-text-main">Discussion ({article.comments.length})</h3>
           {article.isOwnArticle ? (
             <p className="mb-6 rounded-lg border border-line bg-bg-primary p-3 text-center text-[12.5px] text-text-muted">

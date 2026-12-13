@@ -147,7 +147,10 @@ export default async function AuthorDashboardPage() {
                     : "border-line bg-bg-secondary hover:border-primary",
                 )}
               >
-                <Link href={`/submit?draft=${draft.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3">
+                <Link
+                  href={`${draft.format === "standalone" ? "/submit/standalone" : "/submit"}?draft=${draft.id}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3"
+                >
                   {draft.status === "changes_requested" ? (
                     <svg className="size-4 shrink-0 text-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                   ) : (
@@ -156,7 +159,7 @@ export default async function AuthorDashboardPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-text-main">{draft.title}</p>
                     <p className={cn("text-[11px]", draft.status === "changes_requested" ? "font-semibold text-warning" : "text-text-muted")}>
-                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString()}
+                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : draft.format === "standalone" ? "Standalone draft" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString()}
                     </p>
                   </div>
                 </Link>
@@ -206,7 +209,12 @@ export default async function AuthorDashboardPage() {
               <div className="col-[1/-1]">
                 <EmptyState
                   text="You haven't published any articles yet."
-                  cta={<Link href="/submit" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write your first article</Link>}
+                  cta={
+                    <span className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                      <Link href="/submit" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write your first article</Link>
+                      <Link href="/submit/standalone" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write a standalone article</Link>
+                    </span>
+                  }
                 />
               </div>
             ) : (

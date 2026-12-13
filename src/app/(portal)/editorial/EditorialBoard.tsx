@@ -16,13 +16,16 @@ import {
   UsersIcon,
 } from "@/components/ui/icons";
 import { RichContentRenderer, ArticlePreviewModal } from "@/components/ui/RichEditor";
+import { StandalonePreviewModal } from "../article/StandalonePreviewModal";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
 import type { ReviewQueueItem } from "@/lib/articles";
 import { approveAndPublish, rejectSubmission, requestRevisions } from "./actions";
 
 const EDITORS = ["Editor Sarah Vance", "Assoc. Editor Alex Rostova", "Mod Team Auto"];
-const DEFAULT_SCHEDULE = "2026-07-21T10:00";
+// Blank = publish now. (It used to default to a fixed 21 July 2026, which backdated every approval that
+// didn't change it, and so also filed it under the wrong month's magazine issue.)
+const DEFAULT_SCHEDULE = "";
 
 const queueItem = "cursor-pointer rounded-lg border p-4 transition-all duration-200";
 const checkItem = "flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs";
@@ -61,7 +64,7 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
 
   function doApprove(id: string) {
     startTransition(async () => {
-      await approveAndPublish(id, scheduleDate);
+      await approveAndPublish(id, scheduleDate || undefined);
       reset();
       router.refresh();
       alert("Approved and published successfully.");
@@ -161,6 +164,11 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
               >
                 {selected.destination === "exchange_hub" ? "Destination: Exchange Hub" : "Destination: MYHitch Main App"}
               </span>
+              {selected.format === "standalone" && (
+                <span className="ml-2 inline-flex items-center rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-bold text-success">
+                  Standalone article · not in the magazine
+                </span>
+              )}
             </div>
 
             {/* Article body — full-width reading area */}
@@ -296,6 +304,7 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
                 <div className="mb-5">
                   <label htmlFor="pubScheduleDate" className={formLabel}>Schedule Publication</label>
                   <input id="pubScheduleDate" type="datetime-local" className={formControlSm} value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} />
+                  <p className="mt-1 text-[11px] text-text-muted">Leave blank to publish now.</p>
                 </div>
               )}
 
@@ -321,8 +330,23 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
           </div>
         </div>
 
-        {/* Preview modal */}
-        {showPreview && (
+        {/* Preview modal: a standalone article as its own page, a magazine article as its magazine page */}
+        {showPreview && selected.format === "standalone" && (
+          <StandalonePreviewModal
+            title={selected.title}
+            content={selected.content}
+            excerpt={selected.summary}
+            author={selected.author}
+            authorVerified={selected.authorVerified}
+            category={selected.category}
+            template={selected.template}
+            language={selected.language}
+            wordCount={wordsOf(selected.content)}
+            viewerIsAuthor={false}
+            onClose={() => setShowPreview(false)}
+          />
+        )}
+        {showPreview && selected.format !== "standalone" && (
           <ArticlePreviewModal
             title={selected.title}
             content={selected.content}
@@ -406,6 +430,11 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
                       Exchange Hub
                     </span>
                   )}
+                  {item.format === "standalone" && (
+                    <span className="inline-flex rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success uppercase">
+                      Standalone
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
@@ -422,5 +451,19 @@ function isRichContent(content: string): boolean {
     return parsed && typeof parsed === "object" && parsed.type === "doc";
   } catch {
     return false;
+  }
+}
+
+/** Words in an article's editor JSON, for the standalone preview's reading time. */
+function wordsOf(content: string): number {
+  const text = (node: unknown): string => {
+    if (!node || typeof node !== "object") return "";
+    const n = node as { text?: string; content?: unknown[] };
+    return (n.text ?? "") + " " + (n.content ?? []).map(text).join(" ");
+  };
+  try {
+    return text(JSON.parse(content)).split(/\s+/).filter(Boolean).length;
+  } catch {
+    return content.split(/\s+/).filter(Boolean).length;
   }
 }

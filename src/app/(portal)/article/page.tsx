@@ -23,6 +23,29 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   if (!article) return {};
 
   const title = article.seo?.title || article.title;
+  if (article.format === "standalone") {
+    // A standalone article has its own page: one canonical address (by slug) and searchable metadata,
+    // falling back to its subtitle when the author saved no search description.
+    const description = article.seo?.description || article.summary || undefined;
+    const base = process.env.AUTH_URL?.replace(/\/$/, "");
+    const canonical = base ? `${base}/article?id=${encodeURIComponent(article.slug)}` : undefined;
+    return {
+      title,
+      ...(description ? { description } : {}),
+      ...(article.seo?.keywords.length ? { keywords: article.seo.keywords } : {}),
+      ...(canonical ? { alternates: { canonical } } : {}),
+      authors: [{ name: article.author }],
+      openGraph: {
+        title,
+        ...(description ? { description } : {}),
+        type: "article",
+        ...(canonical ? { url: canonical } : {}),
+        ...(article.publishedAt ? { publishedTime: article.publishedAt } : {}),
+        authors: [article.author],
+        section: article.category,
+      },
+    };
+  }
   return {
     title,
     ...(article.seo?.description ? { description: article.seo.description } : {}),

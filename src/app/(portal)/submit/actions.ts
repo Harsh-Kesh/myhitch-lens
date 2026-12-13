@@ -39,7 +39,8 @@ import {
   reviewContent,
   type ChecklistItem,
 } from "@/lib/preSubmitCheck";
-import type { ArticleDestination, Prisma } from "@prisma/client";
+import { isLanguageCode, isTemplateId, templateContent, templateOf } from "@/lib/articleTemplates";
+import type { ArticleDestination, ArticleFormat, Prisma } from "@prisma/client";
 
 export type ActionResult = { error: string } | undefined;
 
@@ -65,28 +66,51 @@ async function checkNotSuspended(userId: string): Promise<{ error: string } | un
   return undefined;
 }
 
-/** Create a new blank draft and return its id. */
-export async function createDraft(): Promise<{ id: string } | { error: string }> {
+/**
+ * Create a new draft and return its id. With no options it is a blank magazine article (the original flow).
+ * A standalone article (Independent Article Exchange) may start from a template, whose default blocks
+ * become the draft's content; `content` is the editor's current text when the author typed before saving.
+ */
+export async function createDraft(options?: {
+  format?: ArticleFormat;
+  template?: string | null;
+  content?: string;
+}): Promise<{ id: string } | { error: string }> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
   if (suspendedError) return suspendedError;
   const slug = `draft-${Date.now().toString(36)}`;
+
+  const format: ArticleFormat = options?.format === "standalone" ? "standalone" : "magazine";
+  const template = format === "standalone" && isTemplateId(options?.template) ? options.template : null;
+  if (options?.content !== undefined && articleHasVideoOrAudio(options.content) && !(await getEntitlements(session.user.id)).videoEmbeds) {
+    return { error: upgradeMessage("Video and audio embedding isn't included in your plan. Remove the video or audio clips to keep saving.") };
+  }
+  const content = options?.content ?? (template ? templateContent(template) : "{}");
 
   const article = await prisma.article.create({
     data: {
       slug,
       title: "",
       summary: "",
-      content: "{}",
-      contentType: "Blog",
+      content,
+      contentType: templateOf(template)?.contentType ?? "Blog",
       status: "draft",
       lane: "public",
+      format,
+      template,
       authorId: session.user.id,
       categoryId: (await prisma.category.findFirst())!.id,
     },
   });
 
   return { id: article.id };
+}
+
+/** Categories an author can file a standalone article under, for the category picker. */
+export async function listCategories(): Promise<{ id: string; name: string }[]> {
+  await requireAuthorSession();
+  return prisma.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
 }
 
 /** Auto-save draft content. Called on debounced editor changes. */
@@ -137,6 +161,10 @@ export async function submitForReview(input: {
   license: string;
   rightsAttested: boolean;
   destination: ArticleDestination;
+  /** Standalone articles only: the category the author chose (magazine articles take theirs from their tags). */
+  categoryId?: string;
+  /** Standalone articles only: the article's language code (lib/articleTemplates.ts). */
+  language?: string;
   /** Author-written (or AI-suggested, then edited) excerpt. Blank falls back to the start of the article. */
   summary?: string;
   /** Optional search title / description / keywords, stored with the article. */
@@ -165,7 +193,7 @@ export async function submitForReview(input: {
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
-    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true },
+    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true, format: true },
   });
   if (!article) return { error: "Article not found." };
   if (article.authorId !== session.user.id) return { error: "Not your article." };
@@ -173,6 +201,18 @@ export async function submitForReview(input: {
     return { error: "Article cannot be submitted in its current state." };
   }
   if (!article.title.trim()) return { error: "Please add a title before submitting." };
+
+  // A standalone article is filed under the category its author chose, in the language they chose.
+  const standalone = article.format === "standalone";
+  let chosenCategoryId: string | null = null;
+  if (standalone) {
+    const category = input.categoryId
+      ? await prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } })
+      : null;
+    if (!category) return { error: "Choose a category for your article." };
+    chosenCategoryId = category.id;
+    if (!isLanguageCode(input.language)) return { error: "Choose the language your article is written in." };
+  }
 
   // Plan limits. Sponsored articles go through the Exchange Hub; and a first
   // submission counts against the monthly allowance (a resubmission after
@@ -205,9 +245,10 @@ export async function submitForReview(input: {
   }
   const words = contentText.trim().split(/\s+/).length;
 
-  // Each plan gives an approved article a fixed number of magazine pages (Free: 2).
+  // Each plan gives an approved article a fixed number of magazine pages (Free: 2). A standalone article
+  // never goes into the magazine, so it has no page limit.
   const pages = pagesNeeded(contentText);
-  if (pages > entitlements.maxPagesPerArticle) {
+  if (!standalone && pages > entitlements.maxPagesPerArticle) {
     return {
       error: upgradeMessage(
         `This article runs to ${pages} magazine pages, but your plan includes up to ${entitlements.maxPagesPerArticle} per article. Shorten it to submit.`,
@@ -247,7 +288,7 @@ export async function submitForReview(input: {
     tagIds.push(tag.id);
   }
 
-  const bestCategory = await deriveCategoryFromTags(input.tagNames);
+  const bestCategory = chosenCategoryId ?? (await deriveCategoryFromTags(input.tagNames));
   const customSummary = (input.summary ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_EXCERPT_CHARS);
   // Search metadata lives in the article's aiScores JSON (no schema change). Keep an earlier value when
   // the author didn't touch it on a resubmission.
@@ -267,6 +308,7 @@ export async function submitForReview(input: {
       license: input.license,
       rightsAttested: true,
       destination: input.destination,
+      ...(standalone ? { language: input.language } : {}),
       summary: customSummary || `${contentText.slice(0, 140)}${contentText.length > 140 ? "…" : ""}`,
       tags: {
         deleteMany: {},
@@ -344,6 +386,10 @@ export async function loadDraft(articleId: string) {
       status: true,
       license: true,
       destination: true,
+      format: true,
+      template: true,
+      language: true,
+      categoryId: true,
       authorId: true,
       aiScores: true,
       tags: { include: { tag: true } },
@@ -364,6 +410,10 @@ export async function loadDraft(articleId: string) {
     status: article.status,
     license: article.license,
     destination: article.destination,
+    format: article.format,
+    template: article.template,
+    language: article.language,
+    categoryId: article.categoryId,
     tags: article.tags.map((t) => t.tag.name),
     seo: storedSeo(article.aiScores),
     revisionNotes: article.revisions
@@ -457,6 +507,8 @@ export async function runPreSubmitChecklist(input: {
   excerpt: string;
   tagCount: number;
   rightsAttested: boolean;
+  /** Standalone articles: the category chosen in the submit panel. */
+  categoryId?: string;
 }): Promise<{ error: string } | { items: ChecklistItem[] }> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
@@ -539,17 +591,33 @@ export async function runPreSubmitChecklist(input: {
   );
 
   const entitlements = await getEntitlements(userId);
-  const pages = pagesNeeded(text);
-  items.push(
-    pages > entitlements.maxPagesPerArticle
-      ? {
-          id: "pages",
-          status: "fail",
-          label: "Too long for your plan",
-          detail: `Runs to ${pages} magazine pages; your plan includes up to ${entitlements.maxPagesPerArticle}. Shorten it or upgrade.`,
-        }
-      : { id: "pages", status: "pass", label: `Fits your plan (${pages} of ${entitlements.maxPagesPerArticle} magazine pages)` },
-  );
+  const saved = input.articleId
+    ? await prisma.article.findFirst({ where: { id: input.articleId, authorId: userId }, select: { format: true } })
+    : null;
+  if (saved?.format === "standalone") {
+    // A standalone article has its own page and never enters the magazine: no page limit, but a category.
+    items.push({ id: "pages", status: "pass", label: "Standalone article: no magazine page limit" });
+    const category = input.categoryId
+      ? await prisma.category.findUnique({ where: { id: input.categoryId }, select: { name: true } })
+      : null;
+    items.push(
+      category
+        ? { id: "category", status: "pass", label: `Category: ${category.name}` }
+        : { id: "category", status: "fail", label: "Choose a category", detail: "Pick the category your article belongs to in the panel below." },
+    );
+  } else {
+    const pages = pagesNeeded(text);
+    items.push(
+      pages > entitlements.maxPagesPerArticle
+        ? {
+            id: "pages",
+            status: "fail",
+            label: "Too long for your plan",
+            detail: `Runs to ${pages} magazine pages; your plan includes up to ${entitlements.maxPagesPerArticle}. Shorten it or upgrade.`,
+          }
+        : { id: "pages", status: "pass", label: `Fits your plan (${pages} of ${entitlements.maxPagesPerArticle} magazine pages)` },
+    );
+  }
   if (articleHasVideoOrAudio(input.content) && !entitlements.videoEmbeds) {
     items.push({
       id: "media",

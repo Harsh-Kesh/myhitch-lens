@@ -15,6 +15,7 @@ import {
   type RefData,
   type StoredReference,
 } from "./citations";
+import { guideForChecks, nextStepFor, percentDone, portfolioChecklist, stageOf, stageStep, type NextStepInput } from "./dashboardRules";
 import { citationsCheck, figuresCheck, readinessScore, statementsCheck, structureCheck, type HealthCheck } from "./health";
 import { latexToMathml } from "./math";
 import { countWords, renderPaper, sanitizeSectionHtml, sectionWords, type PaperDoc } from "./render";
@@ -266,5 +267,59 @@ describe("reference lookups", () => {
     assert.equal(doiFromUrl("https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0123456"), "10.1371/journal.pone.0123456");
     assert.equal(doiFromUrl("https://example.com/blog/post"), undefined);
     assert.equal(doiFromUrl("https://example.com/%E0%A4%A"), undefined);
+  });
+});
+
+describe("student dashboard rules", () => {
+  it("places a paper on its way to publication", () => {
+    assert.equal(stageOf("draft", null, false), "draft");
+    assert.equal(stageOf("draft", null, true), "returned");
+    assert.equal(stageOf("in_review", null, false), "with_supervisor");
+    assert.equal(stageOf("approved", null, false), "approved");
+    assert.equal(stageOf("sent", "draft", false), "submitting");
+    assert.equal(stageOf("sent", "institution_review", false), "university_review");
+    assert.equal(stageOf("sent", "in_review", false), "lens_review");
+    assert.equal(stageOf("sent", "scheduled", false), "lens_review");
+    assert.equal(stageOf("sent", "changes_requested", false), "changes");
+    assert.equal(stageOf("sent", "published", false), "published");
+    assert.equal(stageOf("sent", "rejected", false), "rejected");
+    assert.equal(stageOf("sent", null, false), "draft", "sent without an article (deleted) falls back");
+    assert.equal(stageStep("draft"), 0);
+    assert.equal(stageStep("with_supervisor"), 1);
+    assert.equal(stageStep("university_review"), 2);
+    assert.equal(stageStep("lens_review"), 3);
+    assert.equal(stageStep("published"), 4);
+  });
+
+  it("picks one next step in the right order", () => {
+    const base: NextStepInput = { stage: "draft", words: 900, emptyRequired: [], references: 6, openFeedback: 0, hasSupervisor: true, hasDeclaration: true, freshScore: 85 };
+    assert.equal(nextStepFor({ ...base, words: 0, emptyRequired: ["Introduction"] }).label, "Start writing");
+    assert.equal(nextStepFor({ ...base, openFeedback: 2 }).tab, "feedback");
+    assert.equal(nextStepFor({ ...base, emptyRequired: ["Methods", "Results"] }).label, "Write: Methods");
+    assert.equal(nextStepFor({ ...base, references: 0 }).tab, "references");
+    assert.equal(nextStepFor({ ...base, freshScore: null }).tab, "health");
+    assert.equal(nextStepFor({ ...base, freshScore: 45 }).label, "Fix the health report issues");
+    assert.equal(nextStepFor({ ...base, hasDeclaration: false }).tab, "integrity");
+    assert.equal(nextStepFor({ ...base, hasSupervisor: false }).tab, "people");
+    assert.equal(nextStepFor(base).label, "Send to your supervisor");
+    assert.equal(nextStepFor({ ...base, stage: "returned" }).tab, "feedback");
+    assert.equal(nextStepFor({ ...base, stage: "approved" }).tab, "publish");
+    assert.equal(nextStepFor({ ...base, stage: "changes" }).inStudio, false);
+    assert.equal(nextStepFor({ ...base, stage: "submitting" }).inStudio, false);
+  });
+
+  it("suggests the guide for the weakest check", () => {
+    assert.equal(guideForChecks([]), "research-question");
+    assert.equal(guideForChecks([{ id: "structure", status: "warn" }, { id: "citations", status: "fail" }]), "referencing", "a failure beats a warning");
+    assert.equal(guideForChecks([{ id: "statements", status: "warn" }]), "ethics");
+    assert.equal(guideForChecks([{ id: "readiness", status: "fail" }, { id: "methods", status: "pass" }]), "feedback");
+  });
+
+  it("measures the portfolio", () => {
+    const empty = portfolioChecklist({ avatarUrl: null, bio: " ", education: null, skills: [], orcidId: null, portfolioPublic: false, publications: 0 });
+    assert.equal(percentDone(empty), 0);
+    const full = portfolioChecklist({ avatarUrl: "/uploads/a.png", bio: "Marine science", education: "BSc", skills: ["reefs"], orcidId: "0000-0002-1825-0097", portfolioPublic: true, publications: 1 });
+    assert.equal(percentDone(full), 100);
+    assert.equal(full.length, 7);
   });
 });

@@ -61,15 +61,25 @@ interface NavLink {
   needsExchange?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
+  /** A university's students: "only" shows the link just to them, "hide" hides it from them (their access comes through the university). */
+  students?: "only" | "hide";
 }
 
 const NAV_LINKS: NavLink[] = [
+  {
+    href: "/student",
+    label: "Student Dashboard",
+    icon: <GraduationCapIcon className={navIcon} />,
+    group: "Dashboard",
+    students: "only",
+  },
   {
     href: "/reader-dashboard",
     label: "Reader Dashboard",
     icon: <UsersIcon className={navIcon} />,
     group: "Dashboard",
     roles: ["reader"],
+    students: "hide",
   },
   {
     href: "/author-dashboard",
@@ -77,6 +87,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <UsersIcon className={navIcon} />,
     group: "Dashboard",
     roles: ["author"],
+    students: "hide",
   },
   {
     href: "/company",
@@ -149,6 +160,7 @@ const NAV_LINKS: NavLink[] = [
     group: "Write",
     roles: ["author", "admin"],
     needsExchange: true,
+    students: "hide",
   },
   {
     href: "/editorial",
@@ -461,7 +473,9 @@ export function PortalShell({
   }, [pathname, showInstitution]);
 
   const presentation = ROLE_PRESENTATION[role];
-  const home = HOME[role];
+  // A university's student: the Student Dashboard is their home, and nothing is sold to them here.
+  const isStudent = institution?.role === "student";
+  const home = isStudent ? { href: "/student", label: "Student" } : HOME[role];
   const visibleLinks: NavLink[] = inInstitution
     ? consoleTabsFor(institution?.role ?? null).map((t) => ({
         href: t.href,
@@ -475,7 +489,8 @@ export function PortalShell({
         (link) =>
           (!link.roles || link.roles.includes(role)) &&
           (!link.needsExchange || showExchange) &&
-          (!link.needsAcademic || showAcademic),
+          (!link.needsAcademic || showAcademic) &&
+          (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),
       );
   const groups: { title: string; links: NavLink[] }[] = [];
   for (const link of visibleLinks) {
@@ -487,7 +502,9 @@ export function PortalShell({
     ? institution?.role
       ? `${ROLE_LABELS[institution.role]} · ${institution.name}`
       : "Institution invitation"
-    : presentation.badge;
+    : isStudent
+      ? `Student · ${institution?.name ?? ""}`
+      : presentation.badge;
 
   // collapsed applies on desktop only; the phone drawer always shows labels
   const narrow = collapsed && !isDrawerOpen;

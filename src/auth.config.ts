@@ -30,6 +30,7 @@ const PORTAL_PREFIXES = [
   "/lens-academic",
   "/institution",
   "/research",
+  "/student",
   "/research-print",
 ];
 

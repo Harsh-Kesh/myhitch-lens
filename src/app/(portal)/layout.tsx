@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
-import { AppSidebar } from "@/components/layout/AppSidebar";
+import { PortalShell } from "@/components/layout/AppSidebar";
 import { SessionSync } from "@/components/providers/SessionSync";
 import { auth } from "@/auth";
 import { notCompanyArticle } from "@/lib/companyArticles";
@@ -35,9 +35,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   ]);
 
   return (
-    <div className="fixed inset-0 z-1000 flex h-screen overflow-hidden bg-bg-primary max-[768px]:relative max-[768px]:h-auto max-[768px]:flex-col max-[768px]:overflow-visible">
+    <>
       <SessionSync role={role} name={name} />
-      <AppSidebar
+      <PortalShell
         role={role}
         showExchange={showExchange}
         showAcademic={academic.enabled}
@@ -48,10 +48,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         pendingReviewCount={pendingReviewCount}
         notifications={notifications}
         unreadCount={unreadCount}
-      />
-      <main className="min-w-0 flex-1 overflow-y-auto bg-bg-primary px-10 py-8 max-[1200px]:px-6 max-[768px]:h-auto max-[768px]:overflow-y-visible max-[768px]:p-5 max-[480px]:px-4 max-[480px]:py-5">
+      >
         {children}
-      </main>
-    </div>
+      </PortalShell>
+    </>
   );
 }

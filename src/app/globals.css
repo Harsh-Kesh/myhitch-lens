@@ -55,6 +55,8 @@
 
   /* Elevation */
   --shadow-card: var(--card-shadow);
+  --color-canvas: var(--dash-canvas);
+  --color-primary-deep: var(--primary-deep);
 
   /* Keyframe-backed animations ported from the original stylesheet */
   --animate-fade-in: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -82,6 +84,10 @@
     --primary-color: #2da4df;
     --primary-hover: #1e8fc6;
     --primary-glow: rgba(45, 164, 223, 0.15);
+    /* Darker shade of the primary for filled dashboard cards and their bubble shapes. */
+    --primary-deep: #1a7fb4;
+    /* The portal's content canvas (dashboard layout): a light tint of the primary, so white cards stand off it. */
+    --dash-canvas: #eef4f9;
 
     --accent-color: #2da4df;
     --success-color: #059669;

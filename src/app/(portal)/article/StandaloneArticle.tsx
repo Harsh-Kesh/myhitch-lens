@@ -127,7 +127,8 @@ export function StandaloneArticle({
       <div className={cn("mt-5 text-[15.5px] leading-[1.7]", reader, view && "tpl-body")}>
         {parts.segments.map((segment, i) =>
           segment.boxed ? (
-            <div key={i} className="tpl-box">
+            // the read-only editor paints its own white card (a utility class); inside a box the tint shows through
+            <div key={i} className="tpl-box [&>div]:bg-transparent!">
               <RichContentRenderer content={segment.content} />
             </div>
           ) : (

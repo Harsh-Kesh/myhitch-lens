@@ -38,6 +38,8 @@ export interface WorkspaceProps {
   reportHistory: { id: string; score: number; createdAt: string }[];
   aiConfigured: boolean;
   originalityConfigured: boolean;
+  /** ?tab= from the link (the student dashboard links straight to feedback, the health report or publishing). */
+  initialTab?: string;
 }
 
 /** The parts of the paper the editor changes and autosaves. */
@@ -87,7 +89,7 @@ export function Workspace(props: WorkspaceProps) {
     if (isPeer || view.peerReviews.length || view.circleId) t.push("peer");
     return t;
   }, [can, editable, isPeer, view.status, view.peerReviews.length, view.circleId]);
-  const [tab, setTab] = useState<TabId>(isPeer ? "peer" : "write");
+  const [tab, setTab] = useState<TabId>(() => (props.initialTab && tabs.includes(props.initialTab as TabId) ? (props.initialTab as TabId) : isPeer ? "peer" : "write"));
 
   // ---- the editable document, autosaved ----
   const [doc, setDoc] = useState<LocalDoc>({ title: view.title, abstract: view.abstract, keywords: view.keywords, sections: view.sections, figures: view.figures });

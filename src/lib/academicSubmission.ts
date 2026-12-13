@@ -27,6 +27,8 @@ export interface AcademicChoice {
   open: boolean;
   /** true when this author's articles go to a department editor first */
   needsReview: boolean;
+  /** Students publish only through their university: the choice is fixed on. */
+  required: boolean;
   departments: { id: string; name: string }[];
   departmentId: string | null;
 }
@@ -40,6 +42,7 @@ export async function academicChoiceFor(userId: string): Promise<AcademicChoice 
     institutionName: m.institution.name,
     open: institutionOpen(m.institution.status),
     needsReview: needsInstitutionReview(m.role, m.institution),
+    required: m.role === "student",
     departments,
     departmentId: m.departmentId,
   };
@@ -63,13 +66,22 @@ export async function planAcademicSubmission(
   article: { submittedAt: Date | null },
   choice: { departmentId: string | null } | null | undefined,
 ): Promise<AcademicPlan> {
+  const m = await resolveMembership(userId);
+  // A university's students publish through it: their submissions are managed from the university's account.
+  if (!choice && m?.role === "student") choice = { departmentId: null };
   if (!choice) {
     return { data: { institutionId: null, departmentId: null, academicOnly: false, myhitchReview: null }, institutionReview: false, institutionId: null };
   }
-  const m = await resolveMembership(userId);
   if (!m) return { error: "You're not a member of an institution on Lens Academic, so this can't be published through one." };
   const inst = m.institution;
-  if (!institutionOpen(inst.status)) return { error: `${inst.name} isn't accepting submissions on Lens Academic right now.` };
+  if (!institutionOpen(inst.status)) {
+    return {
+      error:
+        m.role === "student"
+          ? `${inst.name} isn't accepting submissions on Lens Academic right now. Students publish through their university, so this has to wait until it reopens.`
+          : `${inst.name} isn't accepting submissions on Lens Academic right now.`,
+    };
+  }
 
   const departmentId = choice.departmentId ?? m.departmentId;
   if (departmentId && !(await prisma.department.findFirst({ where: { id: departmentId, institutionId: inst.id }, select: { id: true } }))) {

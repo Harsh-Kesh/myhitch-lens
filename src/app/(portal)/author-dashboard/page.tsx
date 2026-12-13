@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { dashCard, dashHeading, EmptyState, StatChip } from "@/components/ui/DashboardKit";
@@ -9,6 +10,7 @@ import { getMyVerification } from "@/lib/verification";
 import { getNextIssueSummary } from "@/lib/magazine";
 import { formatPageRange } from "@/lib/magazineLayout";
 import { cn } from "@/lib/cn";
+import { studentMembership } from "@/lib/research/studentDashboard";
 import { VerificationStatus } from "./VerificationPanel";
 import { RemovedArticles } from "./RemovedArticles";
 import { DeleteDraftButton } from "./DeleteDraftButton";
@@ -28,6 +30,8 @@ function tierLabel(tier: string | null): string {
 
 export default async function AuthorDashboardPage() {
   const session = await auth();
+  // A university's students work from the Student Dashboard: their access and allowance come through the university.
+  if (session?.user?.id && (await studentMembership(session.user.id))) redirect("/student");
   const name = session?.user?.name ?? "Author";
   const space = await getAuthorSpace(session!.user.id);
   const verification = await getMyVerification(session!.user.id);

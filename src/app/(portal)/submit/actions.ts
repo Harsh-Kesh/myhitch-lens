@@ -14,6 +14,7 @@ import { isLicenseCode } from "@/lib/licenses";
 import { isSuspended } from "@/lib/authGuards";
 import { articleHasVideoOrAudio } from "@/lib/articleMedia";
 import { getEntitlements, getSubmissionAllowance, upgradeMessage } from "@/lib/entitlements";
+import { studentMembership } from "@/lib/research/studentDashboard";
 import { pagesNeeded } from "@/lib/magazinePagination";
 import { isEligibleToSubmit } from "@/lib/verification";
 import { takeAiSlot } from "@/lib/aiClient";
@@ -256,7 +257,8 @@ export async function submitForReview(input: {
   if (input.destination === "exchange_hub" && !entitlements.sponsoredArticles) {
     return { error: upgradeMessage("Sponsored articles through the Exchange Hub aren't included in your plan.") };
   }
-  if (article.submittedAt === null) {
+  // A university's students submit on the university's allowance (checked with its plan below), not a personal plan's.
+  if (article.submittedAt === null && !(await studentMembership(session.user.id))) {
     const allowance = await getSubmissionAllowance(session.user.id);
     if (!allowance.allowed) {
       return {
@@ -407,13 +409,18 @@ export async function getMyProfileSummary(): Promise<MyPlanSummary> {
     where: { id: session.user.id },
     select: { displayName: true, isVerified: true },
   });
-  const [entitlements, allowance] = await Promise.all([getEntitlements(session.user.id), getSubmissionAllowance(session.user.id)]);
+  const [entitlements, allowance, student] = await Promise.all([
+    getEntitlements(session.user.id),
+    getSubmissionAllowance(session.user.id),
+    studentMembership(session.user.id),
+  ]);
   return {
     name: user?.displayName ?? session.user.name ?? "Author",
     verified: user?.isVerified ?? false,
     canSponsor: entitlements.sponsoredArticles,
     canEmbedMedia: entitlements.videoEmbeds,
-    allowance: { limit: allowance.limit, used: allowance.used, allowed: allowance.allowed },
+    // Students submit on their university's allowance, so their personal plan's limit doesn't apply.
+    allowance: student ? { limit: null, used: allowance.used, allowed: true } : { limit: allowance.limit, used: allowance.used, allowed: allowance.allowed },
     academic: await academicChoiceFor(session.user.id).catch(() => null),
   };
 }
@@ -711,7 +718,7 @@ export async function runPreSubmitChecklist(input: {
     });
     alreadySubmitted = Boolean(article && article.authorId === userId && article.submittedAt !== null);
   }
-  if (!alreadySubmitted) {
+  if (!alreadySubmitted && !(await studentMembership(userId))) {
     const allowance = await getSubmissionAllowance(userId);
     if (!allowance.allowed) {
       items.push({

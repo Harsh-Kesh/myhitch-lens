@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { dashCard, dashHeading, EmptyState, StatChip } from "@/components/ui/DashboardKit";
@@ -8,12 +9,15 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { getReaderSpace } from "@/lib/dashboard";
 import { cn } from "@/lib/cn";
+import { studentMembership } from "@/lib/research/studentDashboard";
 import { RemoveBookmarkButton, UnfollowButton } from "./RowActions";
 
 const NOTIFICATION_DOT: Record<string, string> = { publish: "bg-primary", system: "bg-accent" };
 
 export default async function ReaderDashboardPage() {
   const session = await auth();
+  // A university's students work from the Student Dashboard.
+  if (session?.user?.id && (await studentMembership(session.user.id))) redirect("/student");
   const name = session?.user?.name ?? "Reader";
   const { saved, followed, notifications } = await getReaderSpace(session!.user.id);
 

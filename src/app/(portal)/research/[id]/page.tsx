@@ -16,8 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Paper · Research Studio" };
 
 /** The paper workspace: writing, references, AI assistant, health report, supervision, publishing. */
-export default async function PaperPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function PaperPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const session = await auth();
   if (!session?.user?.id) redirect("/auth/login");
   const userId = session.user.id;
@@ -43,6 +43,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
       reportHistory={history}
       aiConfigured={Boolean(process.env.ANTHROPIC_API_KEY)}
       originalityConfigured={copyleaksConfigured()}
+      initialTab={typeof query.tab === "string" ? query.tab : undefined}
     />
   );
 }

@@ -255,7 +255,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
   // Lens Academic: publish through the author's institution (on by default when they belong to an active one).
   const [throughInstitutionChoice, setThroughInstitution] = useState<boolean | null>(null);
   const [academicDept, setAcademicDept] = useState("");
-  const throughInstitution = !!profile.academic?.open && (throughInstitutionChoice ?? true);
+  const throughInstitution = !!profile.academic?.open && (profile.academic.required || (throughInstitutionChoice ?? true));
   useEffect(() => {
     if (standalone) listCategories().then(setCategories);
   }, [standalone]);
@@ -1519,6 +1519,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
                       <input
                         type="checkbox"
                         checked={throughInstitution}
+                        disabled={profile.academic.required}
                         onChange={(e) => setThroughInstitution(e.target.checked)}
                         className="mt-0.5 size-4 accent-primary"
                       />
@@ -1528,6 +1529,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
                           {profile.academic.needsReview
                             ? "A department editor at your institution approves it first, then it goes through Lens's checks."
                             : "It carries your institution's name and goes to the Lens Academic feed."}
+                          {profile.academic.required && " As a student, you publish through your university."}
                         </span>
                       </span>
                     </label>
@@ -1549,8 +1551,9 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
                   </>
                 ) : (
                   <p className="text-[11px] text-text-muted">
-                    {profile.academic.institutionName} isn&apos;t accepting submissions on Lens Academic right now, so this
-                    article is submitted as your own.
+                    {profile.academic.required
+                      ? `${profile.academic.institutionName} isn't accepting submissions on Lens Academic right now. Students publish through their university, so submitting has to wait until it reopens.`
+                      : `${profile.academic.institutionName} isn't accepting submissions on Lens Academic right now, so this article is submitted as your own.`}
                   </p>
                 )}
               </div>

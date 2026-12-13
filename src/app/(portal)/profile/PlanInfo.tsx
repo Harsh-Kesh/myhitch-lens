@@ -7,6 +7,7 @@ import { freePlanSwitchEnabled, hasActivePaidPlan } from "@/lib/billing";
 import { getPlan, getSubmissionAllowance } from "@/lib/entitlements";
 import { PLAN_BENEFITS } from "@/lib/planBenefits";
 import { prisma } from "@/lib/prisma";
+import { studentMembership } from "@/lib/research/studentDashboard";
 
 /**
  * My Profile: the user's current plan, this month's submission usage, what the plan
@@ -14,6 +15,22 @@ import { prisma } from "@/lib/prisma";
  * to sit on the Author dashboard, unchanged in design.
  */
 export async function PlanInfo({ userId }: { userId: string }) {
+  // A university's students have no package of their own: access, AI allowance and submissions come through it.
+  const student = await studentMembership(userId);
+  if (student) {
+    return (
+      <div className={dashCard + " mt-6"}>
+        <h3 className={dashHeading}>Your access: through {student.institution.name}</h3>
+        <p className="text-[13px] leading-relaxed text-text-muted">
+          As a student of {student.institution.name}, your Research Studio access, monthly AI allowance and submissions come through your university.
+          There&apos;s no plan to buy. Your papers are published through the university, which reviews them first when its rules ask for it.
+        </p>
+        <Link href="/student" className={buttonClasses("secondary", "sm") + " mt-4"}>
+          Student Dashboard
+        </Link>
+      </div>
+    );
+  }
   const [plan, allowance, ownsPaid, own] = await Promise.all([
     getPlan(userId),
     getSubmissionAllowance(userId),

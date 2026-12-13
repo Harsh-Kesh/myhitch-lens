@@ -10,7 +10,7 @@ import { formControl, formLabel } from "@/components/ui/Form";
 import { cn } from "@/lib/cn";
 import type { PendingStudent } from "@/lib/studentSignIn";
 
-import { approvePendingStudent, declinePendingStudent, inviteStudentList, saveStudentJoinApproval } from "../actions";
+import { approvePendingStudent, createStudentAccountList, declinePendingStudent, inviteStudentList, saveStudentJoinApproval } from "../actions";
 
 type Run = { pending: boolean; error: string | null; notice: string | null; run: (fn: () => Promise<{ error: string } | object>, ok?: string) => void };
 
@@ -56,6 +56,7 @@ export function StudentSignInPanel({
   canInvite,
   canRules,
   canDomains,
+  accountsOn,
 }: {
   slug: string;
   places: number;
@@ -67,6 +68,8 @@ export function StudentSignInPanel({
   canInvite: boolean;
   canRules: boolean;
   canDomains: boolean;
+  /** The portal can create accounts (lib/portalAccounts.ts). */
+  accountsOn: boolean;
 }) {
   const [origin, setOrigin] = useState("");
   // The site's own address, known only in the browser (so the link matches dev, pre-production and live).
@@ -142,7 +145,7 @@ export function StudentSignInPanel({
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {canInvite ? <BulkInvite departments={departments} /> : null}
+          {canInvite ? <BulkInvite departments={departments} accountsOn={accountsOn} /> : null}
           <PendingList pending={pending} canEdit={canInvite} />
         </div>
       </div>
@@ -174,13 +177,19 @@ function ApprovalSwitch({ on, canEdit }: { on: boolean; canEdit: boolean }) {
   );
 }
 
-function BulkInvite({ departments }: { departments: { id: string; name: string }[] }) {
+type Listed = { email: string; reason: string };
+type BulkResult =
+  | { kind: "invite"; sent: number; skipped: Listed[]; invalid: string[]; extra: number }
+  | { kind: "accounts"; emailed: number; existing: number; notCreated: Listed[]; skipped: Listed[]; invalid: string[]; extra: number };
+
+function BulkInvite({ departments, accountsOn }: { departments: { id: string; name: string }[]; accountsOn: boolean }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [dept, setDept] = useState("");
   const [pending, start] = useTransition();
+  const [busy, setBusy] = useState<"invite" | "accounts" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ sent: number; skipped: { email: string; reason: string }[]; invalid: string[]; extra: number } | null>(null);
+  const [result, setResult] = useState<BulkResult | null>(null);
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -193,25 +202,42 @@ function BulkInvite({ departments }: { departments: { id: string; name: string }
     void file.text().then((t) => setText((prev) => (prev.trim() ? `${prev.trim()}\n${t}` : t)));
   };
 
+  const send = (kind: "invite" | "accounts") => {
+    setError(null);
+    setResult(null);
+    setBusy(kind);
+    start(async () => {
+      try {
+        if (kind === "invite") {
+          const r = await inviteStudentList(text, dept || null);
+          if ("error" in r) setError(r.error);
+          else {
+            setResult({ kind, sent: r.sent, skipped: r.skipped, invalid: r.invalid, extra: r.extra });
+            if (r.sent) setText("");
+            router.refresh();
+          }
+        } else {
+          const r = await createStudentAccountList(text, dept || null);
+          if ("error" in r) setError(r.error);
+          else {
+            setResult({ kind, emailed: r.emailed, existing: r.existing, notCreated: r.notCreated, skipped: r.skipped, invalid: r.invalid, extra: r.extra });
+            if (r.emailed + r.existing) setText("");
+            router.refresh();
+          }
+        }
+      } catch {
+        setError("Something went wrong. Please try again.");
+      } finally {
+        setBusy(null);
+      }
+    });
+  };
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        setError(null);
-        setResult(null);
-        start(async () => {
-          try {
-            const r = await inviteStudentList(text, dept || null);
-            if ("error" in r) setError(r.error);
-            else {
-              setResult(r);
-              if (r.sent) setText("");
-              router.refresh();
-            }
-          } catch {
-            setError("Something went wrong. Please try again.");
-          }
-        });
+        send("invite");
       }}
     >
       <label htmlFor="bulk-emails" className={formLabel}>
@@ -219,6 +245,7 @@ function BulkInvite({ departments }: { departments: { id: string; name: string }
       </label>
       <p className="mb-2 text-[12.5px] text-text-muted">
         For students without a student email, or a whole class at once. One per line or separated by commas; up to 200 at a time.
+        {accountsOn ? " Create accounts also makes each MYHitch login and emails the student a link to set their own password." : ""}
       </p>
       <textarea
         id="bulk-emails"
@@ -244,33 +271,62 @@ function BulkInvite({ departments }: { departments: { id: string; name: string }
           <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={onFile} className="sr-only" />
         </label>
         <span className="flex-1" />
+        {accountsOn ? (
+          <Button size="sm" type="button" variant="secondary" disabled={pending || !text.trim()} onClick={() => send("accounts")}>
+            {busy === "accounts" ? "Creating…" : "Create accounts"}
+          </Button>
+        ) : null}
         <Button size="sm" type="submit" disabled={pending || !text.trim()}>
-          {pending ? "Sending…" : "Send invites"}
+          {busy === "invite" ? "Sending…" : "Send invites"}
         </Button>
       </div>
       {error ? <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p> : null}
       {result ? (
         <div role="status" className="mt-2 text-[13px] text-text-main">
-          <p className="text-success">
-            {result.sent} invitation{result.sent === 1 ? "" : "s"} sent. They join when they sign in as a student.
-          </p>
-          {result.skipped.length ? (
-            <details className="mt-1">
-              <summary className="cursor-pointer text-warning">{result.skipped.length} not sent</summary>
-              <ul className="mt-1 list-disc pl-5 text-[12.5px] text-text-muted">
-                {result.skipped.slice(0, 50).map((s) => (
-                  <li key={s.email}>
-                    {s.email}: {s.reason}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
+          {result.kind === "invite" ? (
+            <p className="text-success">
+              {result.sent} invitation{result.sent === 1 ? "" : "s"} sent. They join when they sign in as a student.
+            </p>
+          ) : (
+            <>
+              {result.emailed ? (
+                <p className="text-success">
+                  {result.emailed} student{result.emailed === 1 ? "" : "s"} emailed a link to set their password.
+                </p>
+              ) : null}
+              {result.existing ? (
+                <p className="mt-1 text-[12.5px] text-text-muted">
+                  {result.existing} already had a MYHitch login: invited instead. They join when they sign in as a student.
+                </p>
+              ) : null}
+              <Listing title="invited, but no account made" items={result.notCreated} note="They can still sign up themselves as a student." />
+            </>
+          )}
+          <Listing title="not sent" items={result.skipped} />
           {result.invalid.length ? <p className="mt-1 text-[12.5px] text-text-muted">Not email addresses: {result.invalid.join(", ")}</p> : null}
           {result.extra ? <p className="mt-1 text-[12.5px] text-text-muted">{result.extra} more were left out; send them in the next batch.</p> : null}
         </div>
       ) : null}
     </form>
+  );
+}
+
+function Listing({ title, items, note }: { title: string; items: Listed[]; note?: string }) {
+  if (!items.length) return null;
+  return (
+    <details className="mt-1">
+      <summary className="cursor-pointer text-warning">
+        {items.length} {title}
+      </summary>
+      {note ? <p className="mt-1 text-[12.5px] text-text-muted">{note}</p> : null}
+      <ul className="mt-1 list-disc pl-5 text-[12.5px] text-text-muted">
+        {items.slice(0, 50).map((s) => (
+          <li key={s.email}>
+            {s.email}: {s.reason}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

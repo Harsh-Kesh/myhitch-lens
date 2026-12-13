@@ -5,13 +5,14 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { auth } from "@/auth";
-import { FileTextIcon, GraduationCapIcon } from "@/components/ui/icons";
+import { BriefcaseIcon, FileTextIcon, GraduationCapIcon, UsersIcon } from "@/components/ui/icons";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 /**
- * The Sign In button's page: students go to the student email step, everyone else to the MYHitch login exactly as
- * before. Automatic redirects to /auth/login (expired sessions, protected pages, retries) don't pass through here.
+ * The Sign In button's page: one door per role. Students go to the student email step; the others go to the MYHitch
+ * login with their `flow` (lib/signInFlow.ts), so only a business gets the portal's full sign-up. Automatic
+ * redirects to /auth/login (expired sessions, protected pages, retries) don't pass through here.
  */
 export default async function ChooseSignInPage() {
   const session = await auth();
@@ -35,13 +36,25 @@ export default async function ChooseSignInPage() {
           text="Sign in with your student email. Your university gives you access."
         />
         <Choice
-          href="/auth/login?mode=signin"
+          href="/auth/login?mode=signin&flow=author"
           icon={<FileTextIcon className="size-6" />}
-          title="Author, reader or business"
-          text="Sign in with your MYHitch account, as before."
+          title="Author or reader"
+          text="Write, publish and read on Lens. A quick sign-up: no business details."
+        />
+        <Choice
+          href="/auth/login?mode=signin&flow=member&next=/institution"
+          icon={<UsersIcon className="size-6" />}
+          title="University staff"
+          text="Owners, admins, editors and staff. Opens your Institution Console."
+        />
+        <Choice
+          href="/auth/login?mode=signin&flow=business"
+          icon={<BriefcaseIcon className="size-6" />}
+          title="Business"
+          text="A company account. Sign-up asks for your business details and a package."
         />
         <p className="text-center text-[12.5px] leading-relaxed text-text-muted">
-          University staff sign in the normal way. The Institution Console opens from the Author | Institution switch.
+          One MYHitch login for all of them. Lens never sees your password.
         </p>
       </div>
     </div>

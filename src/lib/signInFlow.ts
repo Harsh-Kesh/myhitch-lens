@@ -11,3 +11,14 @@ export type SignInFlow = (typeof SIGN_IN_FLOWS)[number];
 export function signInFlow(value: string | null | undefined): SignInFlow | null {
   return typeof value === "string" && (SIGN_IN_FLOWS as readonly string[]).includes(value) ? (value as SignInFlow) : null;
 }
+
+/**
+ * Where /auth/landing sends a person who has just signed in. A door they chose wins: student goes to the student pages,
+ * and the other doors keep their role's usual home. With no door (for example, coming back from the email-verification
+ * link, which starts a fresh sign-in), a student still goes to the student pages.
+ */
+export function landingPath(flow: SignInFlow | null, isStudent: boolean, roleHome: string): string {
+  if (flow === "student") return "/student";
+  if (flow) return roleHome;
+  return isStudent ? "/student" : roleHome;
+}

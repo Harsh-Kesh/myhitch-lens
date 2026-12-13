@@ -167,7 +167,7 @@ function NotFound({ email, personal, onBack }: { email: string; personal: boolea
         title="Ask your university to add you"
         text="Already on Lens Academic? Your lecturer or library can invite you. Not yet? Share Lens Academic with them."
       />
-      <Option href="/auth/login?mode=signin" title="Continue as an author instead" text="Use Lens on your own. You can join your university later; your papers come with you." />
+      <Option href="/auth/login?mode=signin&flow=author" title="Continue as an author instead" text="Use Lens on your own. You can join your university later; your papers come with you." />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { completePortalSignIn } from "@/app/auth/actions";
 import { restartOnce, takePortalState } from "@/lib/portalSsoState";
+import { signInFlow } from "@/lib/signInFlow";
 
 /**
  * SSO return leg. Order matters:
@@ -34,8 +35,11 @@ export default function AuthCallbackPage() {
     const taken = takePortalState(state);
     const intent = taken.extras.intent ?? "";
     const next = taken.extras.next ?? "";
+    const flow = signInFlow(taken.extras.flow) ?? "";
     // Carried into a restart so the person still lands where they were heading.
-    const relaunch = { role: intent, next };
+    const relaunch = { role: intent, next, flow };
+    // No page to go back to: /auth/landing picks one, knowing which sign-in door was chosen.
+    const destination = next || (flow ? `/auth/landing?flow=${flow}` : "");
 
     window.history.replaceState(null, "", "/auth/callback");
 
@@ -47,7 +51,7 @@ export default function AuthCallbackPage() {
     }
 
     // The PKCE verifier proves THIS browser started the sign-in (the portal bound the ticket to its hash).
-    completePortalSignIn(ticket, intent, next, taken.verifier).then((result) => {
+    completePortalSignIn(ticket, intent, destination, taken.verifier).then((result) => {
       // Success redirects server-side; only failures come back. A spent/expired ticket (e.g. a slow
       // first compile in dev) is recoverable with one fresh round trip.
       if (result?.error) {

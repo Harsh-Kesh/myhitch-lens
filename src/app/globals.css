@@ -548,10 +548,6 @@
     background: var(--tpl-box);
     padding: 0.4em 1.25em 0.6em;
   }
-  /* the read-only editor paints its own card; inside a box the tint shows through */
-  .tpl-look .tpl-box > div {
-    background: transparent;
-  }
   .tpl-look .tpl-box .tiptap > h2:first-child {
     margin-top: 0.6em;
   }

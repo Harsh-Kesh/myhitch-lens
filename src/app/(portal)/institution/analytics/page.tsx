@@ -63,7 +63,7 @@ export default async function InstitutionAnalyticsPage() {
           <h3 className={cn(dashHeading, "mt-5")}>Repository export</h3>
           <p className="mb-3 text-[13px] text-text-muted">
             Every published article, academic-only ones included, in Dublin Core for your university repository. Public articles can also be
-            harvested over OAI-PMH at <code className="text-[12px]">/api/oai</code> (set: your institution&apos;s slug).
+            harvested over OAI-PMH at <code className="rounded bg-canvas px-1 py-0.5 text-[12px]">/api/oai</code> (set: your institution&apos;s slug).
           </p>
           <div className="flex flex-wrap gap-2">
             <Link href="/institution/analytics/repository?format=xml" className={buttonClasses("secondary", "sm")} prefetch={false}>

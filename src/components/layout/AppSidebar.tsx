@@ -5,43 +5,54 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { buttonClasses } from "@/components/ui/Button";
 import {
   ArrowLeftIcon,
   BarChartIcon,
   BookIcon,
   BriefcaseIcon,
+  CheckSquareIcon,
   CloseIcon,
   ColumnsIcon,
+  CreditCardIcon,
+  FileTextIcon,
   FolderIcon,
   GlobeIcon,
   GraduationCapIcon,
-  CreditCardIcon,
-  FileTextIcon,
+  MailIcon,
   MenuIcon,
   PencilIcon,
   PowerIcon,
+  SearchCircleIcon,
   SettingsIcon,
   ShieldIcon,
   UsersIcon,
-  CheckSquareIcon,
-  MailIcon,
 } from "@/components/ui/icons";
 import { useLensValue } from "@/hooks/useLensValue";
 import { getUserName, getUserRole, ROLE_NAMES } from "@/lib/lensStore";
 import { logoutUser } from "@/app/auth/actions";
 import { cn } from "@/lib/cn";
-import { consoleTabsFor, ROLE_LABELS, type InstitutionRoleName } from "@/lib/institutionRules";
+import {
+  consoleTabsFor,
+  ROLE_LABELS,
+  type InstitutionRoleName,
+} from "@/lib/institutionRules";
 import type { UserRole } from "@/lib/types";
 import type { NotificationView } from "@/lib/notifications";
 import { NotificationBell } from "./NotificationBell";
 
-const navIcon = "size-4 shrink-0";
+/*
+ * The portal shell: sidebar, top bar and the content canvas. Its look follows the Berry admin design (MIT, CodedThemes:
+ * a white sidebar with grouped menus, an 80px top bar, the page on a rounded tinted canvas), in the Lens theme.
+ */
+
+const navIcon = "size-[18px] shrink-0";
 
 interface NavLink {
   href: string;
   label: string;
   icon: ReactNode;
+  /** The sidebar section the link sits in. */
+  group: string;
   /** Roles allowed to see the link; omit for "everyone". */
   roles?: UserRole[];
   /** Renders the editorial queue counter badge. */
@@ -57,35 +68,55 @@ const NAV_LINKS: NavLink[] = [
     href: "/reader-dashboard",
     label: "Reader Dashboard",
     icon: <UsersIcon className={navIcon} />,
+    group: "Dashboard",
     roles: ["reader"],
   },
   {
     href: "/author-dashboard",
     label: "Author Dashboard",
     icon: <UsersIcon className={navIcon} />,
+    group: "Dashboard",
     roles: ["author"],
   },
   {
     href: "/company",
     label: "Company Dashboard",
     icon: <BriefcaseIcon className={navIcon} />,
+    group: "Dashboard",
     roles: ["corporate"],
   },
-  { href: "/explore", label: "Search Articles", icon: <BookIcon className={navIcon} /> },
-  { href: "/categories", label: "Categories", icon: <FolderIcon className={navIcon} /> },
+  {
+    href: "/explore",
+    label: "Search Articles",
+    icon: <BookIcon className={navIcon} />,
+    group: "Discover",
+  },
+  {
+    href: "/categories",
+    label: "Categories",
+    icon: <FolderIcon className={navIcon} />,
+    group: "Discover",
+  },
   // on request: only for accounts whose university MYHitch NexBoard approved
   {
     href: "/lens-academic",
     label: "Lens Academic",
     icon: <GraduationCapIcon className={navIcon} />,
+    group: "Discover",
     needsAcademic: true,
   },
   // the designed monthly issues, laid out in NexBoard's Magazine studio
-  { href: "/issues", label: "Magazine", icon: <BookIcon className={navIcon} /> },
+  {
+    href: "/issues",
+    label: "Magazine",
+    icon: <BookIcon className={navIcon} />,
+    group: "Discover",
+  },
   {
     href: "/submit",
     label: "Write Article",
     icon: <PencilIcon className={navIcon} />,
+    group: "Write",
     roles: ["author"],
   },
   // Independent Article Exchange: an article on its own page, never placed in the magazine
@@ -93,18 +124,29 @@ const NAV_LINKS: NavLink[] = [
     href: "/submit/standalone",
     label: "Standalone Article",
     icon: <PencilIcon className={navIcon} />,
+    group: "Write",
     roles: ["author"],
   },
   {
     href: "/submit-article",
     label: "Submit Article",
     icon: <PencilIcon className={navIcon} />,
+    group: "Write",
     roles: ["author"],
+  },
+  {
+    href: "/exchange",
+    label: "Exchange Hub",
+    icon: <BriefcaseIcon className={navIcon} />,
+    group: "Write",
+    roles: ["author", "admin"],
+    needsExchange: true,
   },
   {
     href: "/editorial",
     label: "Editorial Queue",
     icon: <ColumnsIcon className={navIcon} />,
+    group: "Editorial",
     roles: ["editor", "admin"],
     showQueueCount: true,
   },
@@ -112,54 +154,87 @@ const NAV_LINKS: NavLink[] = [
     href: "/trust-safety",
     label: "Trust & Safety",
     icon: <ShieldIcon className={navIcon} />,
+    group: "Editorial",
     roles: ["editor", "admin"],
   },
   {
     href: "/magazine",
     label: "Magazine Curation",
     icon: <BookIcon className={navIcon} />,
+    group: "Editorial",
     roles: ["editor", "admin"],
-  },
-  {
-    href: "/exchange",
-    label: "Exchange Hub",
-    icon: <BriefcaseIcon className={navIcon} />,
-    roles: ["author", "admin"],
-    needsExchange: true,
   },
   {
     href: "/analytics",
     label: "Analytics Hub",
     icon: <BarChartIcon className={navIcon} />,
+    group: "Insights",
     roles: ["author", "editor", "admin", "corporate"],
-  },
-  {
-    href: "/governance",
-    label: "Governance Center",
-    icon: <ShieldIcon className={navIcon} />,
-    roles: ["reader", "author"],
   },
   {
     href: "/integrations",
     label: "Integrations API",
     icon: <PowerIcon className={navIcon} />,
+    group: "Insights",
     roles: ["editor", "admin"],
   },
-  { href: "/profile", label: "My Profile", icon: <SettingsIcon className={navIcon} /> },
+  {
+    href: "/governance",
+    label: "Governance Center",
+    icon: <ShieldIcon className={navIcon} />,
+    group: "Account",
+    roles: ["reader", "author"],
+  },
+  {
+    href: "/profile",
+    label: "My Profile",
+    icon: <SettingsIcon className={navIcon} />,
+    group: "Account",
+  },
 ];
 
-/** Icons for the Institution Console's pages in the sidebar's Institution menu. */
-const CONSOLE_ICONS: Record<string, ReactNode> = {
-  "/institution": <ColumnsIcon className={navIcon} />,
-  "/institution/review": <CheckSquareIcon className={navIcon} />,
-  "/institution/members": <UsersIcon className={navIcon} />,
-  "/institution/departments": <FolderIcon className={navIcon} />,
-  "/institution/domains": <GlobeIcon className={navIcon} />,
-  "/institution/rules": <ShieldIcon className={navIcon} />,
-  "/institution/profile": <FileTextIcon className={navIcon} />,
-  "/institution/analytics": <BarChartIcon className={navIcon} />,
-  "/institution/plan": <CreditCardIcon className={navIcon} />,
-  "/institution/support": <MailIcon className={navIcon} />,
+/** Icons and sections for the Institution Console's pages in the sidebar's Institution menu. */
+const CONSOLE_NAV: Record<string, { icon: ReactNode; group: string }> = {
+  "/institution": {
+    icon: <ColumnsIcon className={navIcon} />,
+    group: "Institution",
+  },
+  "/institution/review": {
+    icon: <CheckSquareIcon className={navIcon} />,
+    group: "Institution",
+  },
+  "/institution/members": {
+    icon: <UsersIcon className={navIcon} />,
+    group: "Manage",
+  },
+  "/institution/departments": {
+    icon: <FolderIcon className={navIcon} />,
+    group: "Manage",
+  },
+  "/institution/domains": {
+    icon: <GlobeIcon className={navIcon} />,
+    group: "Manage",
+  },
+  "/institution/rules": {
+    icon: <ShieldIcon className={navIcon} />,
+    group: "Manage",
+  },
+  "/institution/profile": {
+    icon: <FileTextIcon className={navIcon} />,
+    group: "Manage",
+  },
+  "/institution/analytics": {
+    icon: <BarChartIcon className={navIcon} />,
+    group: "Insights",
+  },
+  "/institution/plan": {
+    icon: <CreditCardIcon className={navIcon} />,
+    group: "Insights",
+  },
+  "/institution/support": {
+    icon: <MailIcon className={navIcon} />,
+    group: "Help",
+  },
 };
 
 /** Where each account's own workspace starts, and what the switch calls it. */
@@ -171,9 +246,14 @@ const HOME: Record<UserRole, { href: string; label: string }> = {
   admin: { href: "/editorial", label: "Lens" },
 };
 
-const LAST_PAGE_KEY = { own: "lens.workspace.own", institution: "lens.workspace.institution" } as const;
+const LAST_PAGE_KEY = {
+  own: "lens.workspace.own",
+  institution: "lens.workspace.institution",
+} as const;
+const COLLAPSED_KEY = "lens.sidebar.collapsed";
 
-const isInstitutionPath = (p: string) => p === "/institution" || p.startsWith("/institution/");
+const isInstitutionPath = (p: string) =>
+  p === "/institution" || p.startsWith("/institution/");
 
 const ROLE_PRESENTATION: Record<
   UserRole,
@@ -213,18 +293,50 @@ const ROLE_PRESENTATION: Record<
  */
 const MOBILE_QUERY = "not all and (min-width: 768px)";
 
+/** The square tinted icon button of the top bar. */
+const barButton =
+  "size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-lg bg-primary-glow text-primary transition-colors hover:bg-primary hover:text-text-inverse";
+
+function Avatar({
+  url,
+  name,
+  char,
+  bg,
+  size,
+}: {
+  url: string | null;
+  name: string;
+  char: string;
+  bg: string;
+  size: string;
+}) {
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element -- user-uploaded content, may be an external Supabase Storage URL
+    <img
+      src={url}
+      alt={name}
+      className={cn(size, "shrink-0 rounded-full object-cover")}
+    />
+  ) : (
+    <span
+      className={cn(
+        size,
+        "flex shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+      )}
+      style={{ background: bg }}
+    >
+      {char}
+    </span>
+  );
+}
+
 /**
- * `.app-sidebar` - a direct port of `injectSidebarMenu()`, which used to build
- * this markup as an HTML string on every page load. Role and name are seeded
- * from the real session and then read from localStorage after mount so
- * server and client render alike; the pending-review count is always the
- * real, server-fetched value (editor/admin only).
- *
- * On phones and small tablets the column slides in over the workspace instead
- * of stacking above it - nine nav links, the role simulator and the profile
- * widget would otherwise push every view a full screen down the page.
+ * The portal around every signed-in page. Role and name are seeded from the real session and then read from
+ * localStorage after mount, so server and client render alike; the pending-review count is always the real,
+ * server-fetched value (editor/admin only). On phones and small tablets the sidebar slides in over the page.
  */
-export function AppSidebar({
+export function PortalShell({
+  children,
   role: sessionRole,
   showExchange = true,
   showAcademic = false,
@@ -236,6 +348,7 @@ export function AppSidebar({
   notifications = [],
   unreadCount = 0,
 }: {
+  children: ReactNode;
   role: UserRole;
   /** False when the user's plan has no Exchange Hub (sponsored articles). */
   showExchange?: boolean;
@@ -259,7 +372,10 @@ export function AppSidebar({
   // role) so a fresh load/hydration never briefly renders the wrong role's
   // nav before the localStorage sync effect catches up.
   const role = useLensValue(getUserRole, sessionRole);
-  const name = useLensValue(getUserName, sessionName || ROLE_NAMES[sessionRole]);
+  const name = useLensValue(
+    getUserName,
+    sessionName || ROLE_NAMES[sessionRole],
+  );
   const queueCount = pendingReviewCount;
 
   /**
@@ -269,6 +385,27 @@ export function AppSidebar({
    */
   const [openedPath, setOpenedPath] = useState<string | null>(null);
   const isDrawerOpen = openedPath === pathname;
+
+  /** Desktop only: the sidebar narrowed to its icons (the top bar's menu button), remembered on this browser. */
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved preference once after mount
+      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
+    } catch {
+      /* storage blocked: start expanded */
+    }
+  }, []);
+  function toggleCollapsed() {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      } catch {
+        /* storage blocked: the choice lasts for this page only */
+      }
+      return !c;
+    });
+  }
 
   useEffect(() => {
     const query = window.matchMedia(MOBILE_QUERY);
@@ -292,14 +429,20 @@ export function AppSidebar({
    * The switch shows one menu at a time; each side reopens on the page last visited there (this tab only).
    */
   const inInstitution = showInstitution && isInstitutionPath(pathname);
-  const [lastPage, setLastPage] = useState<{ own: string | null; institution: string | null }>({ own: null, institution: null });
+  const [lastPage, setLastPage] = useState<{
+    own: string | null;
+    institution: string | null;
+  }>({ own: null, institution: null });
   useEffect(() => {
     if (!showInstitution) return;
     const side = isInstitutionPath(pathname) ? "institution" : "own";
     try {
       sessionStorage.setItem(LAST_PAGE_KEY[side], pathname);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this tab's storage once per navigation
-      setLastPage({ own: sessionStorage.getItem(LAST_PAGE_KEY.own), institution: sessionStorage.getItem(LAST_PAGE_KEY.institution) });
+      setLastPage({
+        own: sessionStorage.getItem(LAST_PAGE_KEY.own),
+        institution: sessionStorage.getItem(LAST_PAGE_KEY.institution),
+      });
     } catch {
       /* storage blocked: the switch opens each side's first page */
     }
@@ -308,53 +451,39 @@ export function AppSidebar({
   const presentation = ROLE_PRESENTATION[role];
   const home = HOME[role];
   const visibleLinks: NavLink[] = inInstitution
-    ? consoleTabsFor(institution?.role ?? null).map((t) => ({ href: t.href, label: t.label, icon: CONSOLE_ICONS[t.href] ?? <GraduationCapIcon className={navIcon} /> }))
+    ? consoleTabsFor(institution?.role ?? null).map((t) => ({
+        href: t.href,
+        label: t.label,
+        icon: CONSOLE_NAV[t.href]?.icon ?? (
+          <GraduationCapIcon className={navIcon} />
+        ),
+        group: CONSOLE_NAV[t.href]?.group ?? "Institution",
+      }))
     : NAV_LINKS.filter(
-        (link) => (!link.roles || link.roles.includes(role)) && (!link.needsExchange || showExchange) && (!link.needsAcademic || showAcademic),
+        (link) =>
+          (!link.roles || link.roles.includes(role)) &&
+          (!link.needsExchange || showExchange) &&
+          (!link.needsAcademic || showAcademic),
       );
+  const groups: { title: string; links: NavLink[] }[] = [];
+  for (const link of visibleLinks) {
+    const last = groups[groups.length - 1];
+    if (last && last.title === link.group) last.links.push(link);
+    else groups.push({ title: link.group, links: [link] });
+  }
   const badge = inInstitution
     ? institution?.role
       ? `${ROLE_LABELS[institution.role]} · ${institution.name}`
       : "Institution invitation"
     : presentation.badge;
 
-  return (
-    <>
-      {/* Mobile-only workspace bar. It owns the drawer toggle and keeps the
-          brand reachable while the column is off-canvas. */}
-      <div className="sticky top-0 z-40 hidden items-center justify-between gap-3 border-b border-line bg-bg-secondary px-4 py-3 max-[768px]:flex">
-        <Link href="/explore" className="inline-flex items-center">
-          <Image
-            src="/images/logo.png"
-            alt="MYHitch Lens"
-            width={180}
-            height={102}
-            priority
-            className="h-9 w-auto object-contain align-middle"
-          />
-        </Link>
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="truncate text-[13px] font-semibold text-text-muted">
-            {name}
-          </span>
-          <NotificationBell notifications={notifications} unreadCount={unreadCount} />
-          <button
-            type="button"
-            onClick={() => setOpenedPath((open) => (open === pathname ? null : pathname))}
-            aria-label={isDrawerOpen ? "Close workspace menu" : "Open workspace menu"}
-            aria-expanded={isDrawerOpen}
-            className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-bg-tertiary p-2 text-text-main transition-all duration-200 hover:border-line-hover hover:bg-surface-hover"
-          >
-            {isDrawerOpen ? (
-              <CloseIcon className="size-5" />
-            ) : (
-              <MenuIcon className="size-5" />
-            )}
-          </button>
-        </div>
-      </div>
+  // collapsed applies on desktop only; the phone drawer always shows labels
+  const narrow = collapsed && !isDrawerOpen;
+  const hideWhenNarrow = narrow ? "min-[768px]:hidden" : "";
 
-      {/* Scrim */}
+  return (
+    <div className="fixed inset-0 z-1000 flex h-screen overflow-hidden bg-bg-secondary max-[768px]:relative max-[768px]:h-auto max-[768px]:min-h-screen max-[768px]:flex-col max-[768px]:overflow-visible">
+      {/* Scrim behind the phone drawer */}
       <div
         onClick={() => setOpenedPath(null)}
         aria-hidden
@@ -366,121 +495,277 @@ export function AppSidebar({
 
       <aside
         className={cn(
-          "flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-line bg-bg-secondary px-4 py-6",
-          "max-[768px]:fixed max-[768px]:inset-y-0 max-[768px]:left-0 max-[768px]:z-50 max-[768px]:w-[min(300px,85vw)] max-[768px]:shadow-card max-[768px]:transition-transform max-[768px]:duration-300 max-[768px]:ease-[cubic-bezier(0.4,0,0.2,1)]",
+          "flex shrink-0 flex-col overflow-hidden bg-bg-secondary transition-[width] duration-300",
+          narrow ? "w-[88px]" : "w-[268px]",
+          "max-[768px]:fixed max-[768px]:inset-y-0 max-[768px]:left-0 max-[768px]:z-50 max-[768px]:w-[min(290px,85vw)] max-[768px]:shadow-card max-[768px]:transition-transform max-[768px]:duration-300 max-[768px]:ease-[cubic-bezier(0.4,0,0.2,1)]",
           isDrawerOpen
             ? "max-[768px]:translate-x-0"
             : "max-[768px]:-translate-x-full",
         )}
       >
-        <Link
-          href="/explore"
-          className="mb-5 flex cursor-pointer items-center justify-center border-b border-line px-4 pb-4"
-        >
-          <Image
-            src="/images/logo.png"
-            alt="MYHitch Lens"
-            width={200}
-            height={113}
-            priority
-            className="h-12 w-auto object-contain align-middle"
-          />
-        </Link>
+        {/* The logo stays put; only the menu below it scrolls. */}
+        <div className="flex h-[80px] shrink-0 items-center justify-between gap-2 px-5">
+          <Link
+            href="/explore"
+            className="flex min-w-0 items-center"
+            title="MYHitch Lens"
+          >
+            <Image
+              src="/images/logo.png"
+              alt="MYHitch Lens"
+              width={200}
+              height={113}
+              priority
+              className={cn(
+                "w-auto object-contain object-left",
+                narrow ? "h-8 max-w-[56px] min-[768px]:object-center" : "h-11",
+              )}
+            />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpenedPath(null)}
+            aria-label="Close workspace menu"
+            className={cn(barButton, "hidden max-[768px]:inline-flex")}
+          >
+            <CloseIcon className="size-5" />
+          </button>
+        </div>
 
-        {/* `.user-profile-widget` */}
-        <div className="mb-5 flex items-center gap-3 rounded-lg border border-line bg-bg-primary p-3">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- user-uploaded content, may be an external Supabase Storage URL
-            <img src={avatarUrl} alt={name} className="size-9 shrink-0 rounded-full object-cover" />
-          ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 pb-5">
+          {showInstitution && (
             <div
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-base font-bold text-white"
-              style={{ background: presentation.avatarBg }}
+              role="group"
+              aria-label="Workspace"
+              className={cn(
+                "mb-2 grid gap-1 rounded-xl bg-canvas p-1",
+                narrow ? "grid-cols-1" : "grid-cols-2",
+              )}
             >
-              {presentation.avatarChar}
+              {[
+                {
+                  key: "own",
+                  label: home.label,
+                  href: lastPage.own ?? home.href,
+                  active: !inInstitution,
+                  icon: <UsersIcon className="size-3.5" />,
+                },
+                {
+                  key: "institution",
+                  label: "Institution",
+                  href: lastPage.institution ?? "/institution",
+                  active: inInstitution,
+                  icon: <GraduationCapIcon className="size-3.5" />,
+                },
+              ].map((s) => (
+                <Link
+                  key={s.key}
+                  href={s.href}
+                  title={s.label}
+                  aria-current={s.active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[12.5px] font-semibold transition-colors",
+                    s.active
+                      ? "bg-primary text-text-inverse shadow-sm"
+                      : "text-text-muted hover:bg-bg-secondary hover:text-primary",
+                  )}
+                >
+                  {s.icon}
+                  <span className={hideWhenNarrow}>{s.label}</span>
+                </Link>
+              ))}
             </div>
           )}
-          <div className="min-w-0 flex-1">
-            <h5 className="truncate font-heading text-[13.5px] font-semibold text-text-main">
-              {name}
-            </h5>
-            <span className="block truncate text-[10px] font-bold text-primary uppercase" title={badge}>
-              {badge}
-            </span>
-          </div>
-          <NotificationBell notifications={notifications} unreadCount={unreadCount} />
-        </div>
 
-        {showInstitution && (
-          <div role="group" aria-label="Workspace" className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-line bg-bg-primary p-1">
-            {[
-              { key: "own", label: home.label, href: lastPage.own ?? home.href, active: !inInstitution, icon: <UsersIcon className="size-3.5" /> },
-              { key: "institution", label: "Institution", href: lastPage.institution ?? "/institution", active: inInstitution, icon: <GraduationCapIcon className="size-3.5" /> },
-            ].map((s) => (
-              <Link
-                key={s.key}
-                href={s.href}
-                aria-current={s.active ? "page" : undefined}
-                className={cn(
-                  "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-semibold transition-colors",
-                  s.active ? "bg-primary text-text-inverse shadow-sm" : "text-text-muted hover:bg-surface-hover hover:text-text-main",
-                )}
-              >
-                {s.icon}
-                {s.label}
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {/* `.sidebar-nav` */}
-        <nav aria-label={inInstitution ? "Institution Console" : "Lens"} className="flex flex-1 flex-col gap-1">
-          {inInstitution && institution && (
-            <p className="mb-1 truncate px-3.5 text-[11px] font-bold tracking-wide text-text-muted uppercase">{institution.name}</p>
-          )}
-          {visibleLinks.map((link) => {
-            const isActive = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
-                  isActive
-                    ? "border-l-[3px] border-primary bg-primary-glow font-semibold text-text-main"
-                    : "text-text-muted hover:bg-surface-hover hover:text-text-main",
-                )}
-              >
-                {link.icon}
-                <span>{link.label}</span>
-                {link.showQueueCount && queueCount > 0 && (
-                  <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
-                    {queueCount}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* `.sidebar-footer` — account + navigation actions grouped at the bottom */}
-        <div className="mt-auto flex flex-col gap-2 border-t border-line pt-4">
-          <form action={logoutUser}>
-            <button
-              type="submit"
-              className={buttonClasses("secondary", "md", "w-full")}
-            >
-              <PowerIcon className="size-3.5 align-middle" /> Log Out
-            </button>
-          </form>
-          <Link
-            href="/"
-            className="flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium text-text-muted transition-colors hover:text-text-main"
+          {/* Grouped menu, as in the Berry sidebar */}
+          <nav
+            aria-label={inInstitution ? "Institution Console" : "Lens"}
+            className="flex flex-1 flex-col"
           >
-            <ArrowLeftIcon className="size-3.5 align-middle" /> Back to Landing
-          </Link>
+            {inInstitution && institution && (
+              <p
+                className={cn(
+                  "mt-2 truncate px-3 text-[11px] font-bold tracking-wide text-primary uppercase",
+                  hideWhenNarrow,
+                )}
+                title={institution.name}
+              >
+                {institution.name}
+              </p>
+            )}
+            {groups.map((g, i) => (
+              <div
+                key={`${g.title}-${i}`}
+                className={cn(
+                  "flex flex-col gap-1",
+                  i > 0 && "mt-1 border-t border-line/70 pt-1",
+                )}
+              >
+                <p
+                  className={cn(
+                    "px-3 pt-3 pb-1 font-heading text-[13px] font-semibold text-text-main",
+                    hideWhenNarrow,
+                  )}
+                >
+                  {g.title}
+                </p>
+                {g.links.map((link) => {
+                  const isActive = pathname === link.href;
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      title={narrow ? link.label : undefined}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-colors duration-200",
+                        narrow && "min-[768px]:justify-center min-[768px]:px-0",
+                        isActive
+                          ? "bg-primary-glow font-semibold text-primary"
+                          : "font-medium text-text-muted hover:bg-primary-glow/50 hover:text-primary",
+                      )}
+                    >
+                      {link.icon}
+                      <span
+                        className={cn(
+                          "truncate",
+                          narrow && "min-[768px]:sr-only",
+                        )}
+                      >
+                        {link.label}
+                      </span>
+                      {link.showQueueCount && queueCount > 0 && (
+                        <span
+                          className={cn(
+                            "ml-auto rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white",
+                            narrow &&
+                              "min-[768px]:absolute min-[768px]:top-0.5 min-[768px]:right-1 min-[768px]:px-1.5",
+                          )}
+                        >
+                          {queueCount}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {/* Account actions at the bottom */}
+          <div className="mt-6 flex flex-col gap-1 border-t border-line/70 pt-4">
+            <form action={logoutUser}>
+              <button
+                type="submit"
+                title="Log Out"
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium text-text-muted transition-colors hover:bg-[rgba(220,38,38,0.08)] hover:text-danger",
+                  narrow && "min-[768px]:justify-center min-[768px]:px-0",
+                )}
+              >
+                <PowerIcon className={navIcon} />
+                <span className={cn(narrow && "min-[768px]:sr-only")}>
+                  Log Out
+                </span>
+              </button>
+            </form>
+            <Link
+              href="/"
+              title="Back to Landing"
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium text-text-muted transition-colors hover:bg-primary-glow/50 hover:text-primary",
+                narrow && "min-[768px]:justify-center min-[768px]:px-0",
+              )}
+            >
+              <ArrowLeftIcon className="size-4 shrink-0" />
+              <span className={cn(narrow && "min-[768px]:sr-only")}>
+                Back to Landing
+              </span>
+            </Link>
+          </div>
         </div>
       </aside>
-    </>
+
+      <div className="flex min-w-0 flex-1 flex-col max-[768px]:min-h-screen">
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 flex h-[80px] shrink-0 items-center gap-3 bg-bg-secondary px-5 max-[768px]:h-[68px] max-[768px]:border-b max-[768px]:border-line max-[768px]:px-4">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand the menu" : "Collapse the menu"}
+            aria-pressed={collapsed}
+            className={cn(barButton, "inline-flex max-[768px]:hidden")}
+          >
+            <MenuIcon className="size-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setOpenedPath((open) => (open === pathname ? null : pathname))
+            }
+            aria-label={
+              isDrawerOpen ? "Close workspace menu" : "Open workspace menu"
+            }
+            aria-expanded={isDrawerOpen}
+            className={cn(barButton, "hidden max-[768px]:inline-flex")}
+          >
+            <MenuIcon className="size-5" />
+          </button>
+          <Link
+            href="/explore"
+            className="hidden items-center max-[768px]:inline-flex"
+          >
+            <Image
+              src="/images/logo.png"
+              alt="MYHitch Lens"
+              width={180}
+              height={102}
+              className="h-9 w-auto object-contain"
+            />
+          </Link>
+          <Link
+            href="/explore"
+            className="ml-1 flex h-[42px] w-[300px] items-center gap-2.5 rounded-lg border border-line bg-bg-secondary px-3.5 text-[13.5px] text-text-muted transition-colors hover:border-primary hover:text-primary max-[1024px]:w-[220px] max-[768px]:hidden"
+          >
+            <SearchCircleIcon className="size-[18px] shrink-0" />
+            Search articles
+          </Link>
+
+          <div className="ml-auto flex items-center gap-3">
+            <NotificationBell
+              notifications={notifications}
+              unreadCount={unreadCount}
+            />
+            <Link
+              href="/profile"
+              title={`${name} · ${badge}`}
+              className="flex h-[48px] items-center gap-2.5 rounded-full bg-canvas py-1 pr-3 pl-1.5 transition-colors hover:bg-primary-glow max-[480px]:pr-1.5"
+            >
+              <Avatar
+                url={avatarUrl}
+                name={name}
+                char={presentation.avatarChar}
+                bg={presentation.avatarBg}
+                size="size-[36px]"
+              />
+              <span className="min-w-0 leading-tight max-[640px]:hidden">
+                <span className="block max-w-[170px] truncate font-heading text-[13.5px] font-semibold text-text-main">
+                  {name}
+                </span>
+                <span className="block max-w-[170px] truncate text-[10px] font-bold text-primary uppercase">
+                  {badge}
+                </span>
+              </span>
+              <SettingsIcon className="size-[18px] shrink-0 text-primary max-[480px]:hidden" />
+            </Link>
+          </div>
+        </header>
+
+        {/* The page, on the rounded canvas */}
+        <main className="mr-5 mb-5 min-w-0 flex-1 overflow-y-auto rounded-2xl bg-canvas px-8 py-7 max-[1200px]:px-6 max-[768px]:m-0 max-[768px]:overflow-y-visible max-[768px]:rounded-none max-[768px]:p-4 max-[480px]:px-3">
+          {children}
+        </main>
+      </div>
+    </div>
   );
 }

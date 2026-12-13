@@ -85,9 +85,9 @@ export function NotificationBell({
         onClick={toggle}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         aria-expanded={open}
-        className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-bg-tertiary text-text-main transition-colors hover:border-line-hover hover:bg-surface-hover"
+        className="relative inline-flex size-[38px] cursor-pointer items-center justify-center rounded-lg bg-primary-glow text-primary transition-colors hover:bg-primary hover:text-text-inverse"
       >
-        <BellIcon className="size-4" />
+        <BellIcon className="size-[18px]" />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-danger text-[9px] font-bold text-white">
             {unreadCount > 9 ? "9+" : unreadCount}

@@ -1,0 +1,162 @@
+"use client";
+
+import { AcademicSampleCard } from "@/components/academic/AcademicSampleCard";
+import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { ButtonLink } from "@/components/ui/Button";
+import { CheckCircleIcon, GraduationCapIcon, ShieldIcon, SparklesIcon, UsersGroupIcon } from "@/components/ui/icons";
+import { BadgePill, HeroAccent } from "@/components/ui/Primitives";
+import { useGsapReveal } from "@/hooks/useGsapReveal";
+import { ACADEMIC_SAMPLES, SAMPLE_INSTITUTIONS } from "@/lib/academicMock";
+
+const ABOUT = [
+  {
+    icon: GraduationCapIcon,
+    heading: "Built for universities",
+    body: "A home on Lens for faculty research, student theses, conference and working papers, published under your institution's name.",
+  },
+  {
+    icon: ShieldIcon,
+    heading: "The same trusted checks",
+    body: "Every academic article goes through Lens's AI writing review, Copyleaks originality and AI-content scan, legal check and human editorial review.",
+  },
+  {
+    icon: UsersGroupIcon,
+    heading: "Verified by your institution",
+    body: "Access is tied to your university's own email domain, so readers know each author really belongs to the institution.",
+  },
+  {
+    icon: SparklesIcon,
+    heading: "Seen by industry",
+    body: "Researchers can mark work as open to industry, so companies on MYHitch can find it and reach out about partnerships and sponsorship.",
+  },
+];
+
+const STEPS = [
+  { title: "Request access", body: "Someone authorised at the university fills in the request form with the institution's details." },
+  { title: "MYHitch reviews it", body: "Our team checks the institution and the contact on MYHitch NexBoard, usually within a few working days." },
+  { title: "Turned on for your domain", body: "Once approved, Lens Academic opens for every Lens account on your university's email domain." },
+  { title: "Publish and be found", body: "Staff and students publish to the Lens Academic feed, with the usual checks and editorial review." },
+];
+
+const sectionHeading = "font-heading text-[28px] leading-[1.25] font-bold tracking-[-0.5px] text-text-main max-[640px]:text-[23px]";
+
+export default function AcademicPage() {
+  const rootRef = useGsapReveal<HTMLDivElement>([HERO_REVEAL]);
+
+  return (
+    <div ref={rootRef}>
+      <LandingHero
+        image="/images/about_hero.png"
+        badge="Lens Academic · For universities"
+        title={
+          <>
+            Research publishing, <HeroAccent>built for universities</HeroAccent>
+          </>
+        }
+        subtitle="Lens Academic gives universities and research institutions their own verified space on MYHitch Lens. It is available on request: your institution applies, MYHitch approves, and it opens for your staff and students."
+        actions={
+          <>
+            <ButtonLink href="/academic/request">Request access</ButtonLink>
+            <ButtonLink href="#how-it-works" variant="secondary">
+              How it works
+            </ButtonLink>
+          </>
+        }
+      />
+
+      <main className="py-15">
+        <div className="mx-auto flex max-w-[1100px] flex-col gap-20 px-6 max-[640px]:gap-14 max-[480px]:px-5">
+          {/* About */}
+          <section aria-labelledby="academic-about" className="flex flex-col gap-8">
+            <div className="flex max-w-[720px] flex-col gap-3">
+              <BadgePill className="self-start">About Lens Academic</BadgePill>
+              <h2 id="academic-about" className={sectionHeading}>
+                A focused space for academic work
+              </h2>
+              <p className="text-[15.5px] leading-[1.8] text-text-muted">
+                Lens Academic is part of MYHitch Lens, focused on universities. It is not shown to every user: an
+                institution requests it, and once MYHitch approves the request it is turned on for that
+                institution&apos;s people.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-5 max-[768px]:grid-cols-1">
+              {ABOUT.map(({ icon: Icon, heading, body }) => (
+                <div key={heading} className="flex gap-4 rounded-xl border border-line bg-bg-secondary p-6">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-glow text-primary">
+                    <Icon className="size-5" />
+                  </span>
+                  <div>
+                    <h3 className="mb-1.5 font-heading text-base font-bold text-text-main">{heading}</h3>
+                    <p className="text-sm leading-[1.7] text-text-muted">{body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* How access works */}
+          <section id="how-it-works" aria-labelledby="academic-how" className="flex scroll-mt-28 flex-col gap-8">
+            <div className="flex max-w-[720px] flex-col gap-3">
+              <BadgePill className="self-start">How access works</BadgePill>
+              <h2 id="academic-how" className={sectionHeading}>
+                On request, approved by MYHitch
+              </h2>
+            </div>
+            <ol className="grid grid-cols-4 gap-5 max-[1024px]:grid-cols-2 max-[560px]:grid-cols-1">
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="flex flex-col gap-2 rounded-xl border border-line bg-bg-secondary p-6">
+                  <span className="flex size-8 items-center justify-center rounded-full bg-primary font-heading text-sm font-bold text-text-inverse">
+                    {i + 1}
+                  </span>
+                  <h3 className="font-heading text-[15px] font-bold text-text-main">{step.title}</h3>
+                  <p className="text-[13.5px] leading-[1.6] text-text-muted">{step.body}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {/* Feed preview (sample data) */}
+          <section aria-labelledby="academic-feed" className="flex flex-col gap-8">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex max-w-[720px] flex-col gap-3">
+                <BadgePill className="self-start">Feed preview</BadgePill>
+                <h2 id="academic-feed" className={sectionHeading}>
+                  What the Lens Academic feed looks like
+                </h2>
+                <p className="text-sm text-text-muted">
+                  Sample content: the institutions, people and articles below are examples, not real publications.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-5 max-[1024px]:grid-cols-2 max-[640px]:grid-cols-1">
+              {ACADEMIC_SAMPLES.map((item) => (
+                <AcademicSampleCard key={item.id} item={item} />
+              ))}
+            </div>
+            <div className="grid grid-cols-4 gap-4 max-[768px]:grid-cols-2">
+              {SAMPLE_INSTITUTIONS.map((inst) => (
+                <div key={inst.name} className="rounded-xl border border-dashed border-line p-4">
+                  <p className="font-heading text-[14px] font-bold text-text-main">{inst.name}</p>
+                  <p className="text-[12.5px] text-text-muted">
+                    {inst.country} · {inst.articles} articles (sample)
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Call to action */}
+          <section className="flex flex-col items-center gap-4 rounded-2xl border border-primary/30 bg-primary-glow px-8 py-12 text-center max-[640px]:px-5">
+            <CheckCircleIcon className="size-8 text-primary" />
+            <h2 className={sectionHeading}>Bring your university to Lens Academic</h2>
+            <p className="max-w-[620px] text-[15px] leading-[1.7] text-text-muted">
+              Tell us about your institution. We&apos;ll review the request and let you know as soon as Lens Academic is
+              on for your staff and students.
+            </p>
+            <ButtonLink href="/academic/request">Request access</ButtonLink>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

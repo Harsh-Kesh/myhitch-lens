@@ -12,6 +12,8 @@ interface LandingHeroProps {
   badge: ReactNode;
   title: ReactNode;
   subtitle: ReactNode;
+  /** Replaces the default "Get Started Today" / "Contact Support" buttons. */
+  actions?: ReactNode;
 }
 
 /**
@@ -26,6 +28,7 @@ export function LandingHero({
   badge,
   title,
   subtitle,
+  actions,
 }: LandingHeroProps) {
   return (
     <section
@@ -47,10 +50,14 @@ export function LandingHero({
             {subtitle}
           </p>
           <div className="hero-actions flex flex-wrap gap-3 max-[768px]:justify-center">
-            <ButtonLink href="/auth/login?mode=signup">Get Started Today</ButtonLink>
-            <ButtonLink href="/contact" variant="secondary">
-              Contact Support
-            </ButtonLink>
+            {actions ?? (
+              <>
+                <ButtonLink href="/auth/login?mode=signup">Get Started Today</ButtonLink>
+                <ButtonLink href="/contact" variant="secondary">
+                  Contact Support
+                </ButtonLink>
+              </>
+            )}
           </div>
         </div>
       </div>

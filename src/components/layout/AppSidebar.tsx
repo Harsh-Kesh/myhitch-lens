@@ -14,6 +14,7 @@ import {
   CloseIcon,
   ColumnsIcon,
   FolderIcon,
+  GraduationCapIcon,
   MenuIcon,
   PencilIcon,
   PowerIcon,
@@ -41,6 +42,8 @@ interface NavLink {
   showQueueCount?: boolean;
   /** Only shown when the plan includes the Exchange Hub (sponsored articles). */
   needsExchange?: boolean;
+  /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
+  needsAcademic?: boolean;
 }
 
 const NAV_LINKS: NavLink[] = [
@@ -64,6 +67,13 @@ const NAV_LINKS: NavLink[] = [
   },
   { href: "/explore", label: "Search Articles", icon: <BookIcon className={navIcon} /> },
   { href: "/categories", label: "Categories", icon: <FolderIcon className={navIcon} /> },
+  // on request: only for accounts whose university MYHitch NexBoard approved
+  {
+    href: "/lens-academic",
+    label: "Lens Academic",
+    icon: <GraduationCapIcon className={navIcon} />,
+    needsAcademic: true,
+  },
   // the designed monthly issues, laid out in NexBoard's Magazine studio
   { href: "/issues", label: "Magazine", icon: <BookIcon className={navIcon} /> },
   {
@@ -184,6 +194,7 @@ const MOBILE_QUERY = "not all and (min-width: 768px)";
 export function AppSidebar({
   role: sessionRole,
   showExchange = true,
+  showAcademic = false,
   name: sessionName,
   avatarUrl = null,
   pendingReviewCount = 0,
@@ -193,6 +204,8 @@ export function AppSidebar({
   role: UserRole;
   /** False when the user's plan has no Exchange Hub (sponsored articles). */
   showExchange?: boolean;
+  /** True when Lens Academic is on for the account (an approved university request). */
+  showAcademic?: boolean;
   name: string;
   /** Real uploaded profile photo, if the user has set one — see /profile. */
   avatarUrl?: string | null;
@@ -237,7 +250,7 @@ export function AppSidebar({
 
   const presentation = ROLE_PRESENTATION[role];
   const visibleLinks = NAV_LINKS.filter(
-    (link) => (!link.roles || link.roles.includes(role)) && (!link.needsExchange || showExchange),
+    (link) => (!link.roles || link.roles.includes(role)) && (!link.needsExchange || showExchange) && (!link.needsAcademic || showAcademic),
   );
 
   return (

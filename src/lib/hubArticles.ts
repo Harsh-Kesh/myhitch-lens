@@ -4,12 +4,12 @@ import type { Prisma } from "@prisma/client";
 
 import { companyArticleWhere } from "@/lib/companyArticles";
 import { prisma } from "@/lib/prisma";
-import { NOT_REJECTED } from "@/lib/nexboardFilter";
+import { NOT_REJECTED, ON_PUBLIC_LENS } from "@/lib/nexboardFilter";
 import { coverOf, readingOf } from "@/lib/articleBlocks";
 
 /** Published, public articles for the MYHitch app (through the hub). */
 
-const PUBLIC = { status: "published" as const, lane: { in: ["public" as const, "hybrid" as const] }, ...NOT_REJECTED };
+const PUBLIC = { status: "published" as const, lane: { in: ["public" as const, "hybrid" as const] }, ...NOT_REJECTED, ...ON_PUBLIC_LENS };
 
 function readTimeOf(aiScores: unknown): number {
   const min =

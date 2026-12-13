@@ -1,0 +1,737 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+import { resolveTxt } from "node:dns/promises";
+
+import { Prisma, type InstitutionRole } from "@prisma/client";
+
+import { prisma } from "@/lib/prisma";
+import {
+  PLAN_LIMITS,
+  addMonths,
+  canChangeRole,
+  claimableDomain,
+  coveredByVerified,
+  dnsRecordsMatch,
+  domainsAbove,
+  emailProvesDomain,
+  institutionOpen,
+  matchDomain,
+  roleCan,
+  slugify,
+  type InstitutionAbility,
+  type InstitutionRoleName,
+} from "@/lib/institutionRules";
+
+/**
+ * Lens Academic institutions on the server: the workspace NexBoard's approval creates, the owner invite, auto-join by
+ * verified email domain, members, departments and domains. The rules themselves are in lib/institutionRules.ts.
+ */
+
+/** How long an invitation stays open. */
+const INVITE_DAYS = 30;
+/** The domain and owner are re-checked once a year. */
+const RECHECK_MONTHS = 12;
+
+export type Result<T = object> = { ok: false; error: string; status: number } | ({ ok: true } & T);
+const fail = (error: string, status = 400): { ok: false; error: string; status: number } => ({ ok: false, error, status });
+
+function isUniqueViolation(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+}
+
+const token = () => randomBytes(16).toString("hex");
+
+async function uniqueSlug(name: string): Promise<string> {
+  const base = slugify(name);
+  for (let i = 0; i < 20; i++) {
+    const slug = i === 0 ? base : `${base}-${i + 1}`;
+    if (!(await prisma.institution.findUnique({ where: { slug }, select: { id: true } }))) return slug;
+  }
+  return `${base}-${token().slice(0, 6)}`;
+}
+
+async function notify(userIds: string[], text: string) {
+  const ids = [...new Set(userIds)];
+  if (ids.length) await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type: "system", text })) });
+}
+
+/** Owners and admins of an institution (for alerts). */
+export async function institutionManagers(institutionId: string): Promise<string[]> {
+  const rows = await prisma.institutionMember.findMany({
+    where: { institutionId, removedAt: null, role: { in: ["owner", "admin"] } },
+    select: { userId: true },
+  });
+  return rows.map((r) => r.userId);
+}
+
+// ── Created by NexBoard's approval ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Step 4 of the plan: make the institution from an approved request, with its email domain (not yet verified), the
+ * department named on the request, and an Owner invitation for the contact. Running it again for the same request
+ * does nothing new, except that a revoked institution comes back (waiting for its owner again if it has none).
+ */
+export async function createInstitutionFromRequest(requestId: string): Promise<{ id: string; created: boolean } | null> {
+  const request = await prisma.academicAccessRequest.findUnique({
+    where: { id: requestId },
+    include: { institution: { select: { id: true, status: true } } },
+  });
+  if (!request) return null;
+
+  if (request.institution) {
+    if (request.institution.status === "revoked") {
+      const owners = await prisma.institutionMember.count({ where: { institutionId: request.institution.id, role: "owner", removedAt: null } });
+      await prisma.institution.update({
+        where: { id: request.institution.id },
+        data: { status: owners > 0 ? "active" : "pending_owner", statusNote: null },
+      });
+    }
+    return { id: request.institution.id, created: false };
+  }
+
+  const domainTaken = await prisma.institutionDomain.findUnique({ where: { domain: request.emailDomain }, select: { id: true } });
+  let institutionId: string;
+  try {
+    const created = await prisma.institution.create({
+      data: {
+        slug: await uniqueSlug(request.institutionName),
+        name: request.institutionName,
+        type: request.institutionType,
+        website: request.website,
+        country: request.country,
+        requestId: request.id,
+        recheckDueAt: addMonths(new Date(), RECHECK_MONTHS),
+        ...(domainTaken ? {} : { domains: { create: { domain: request.emailDomain, dnsToken: token() } } }),
+        ...(request.department?.trim() ? { departments: { create: { name: request.department.trim().slice(0, 120) } } } : {}),
+        invites: {
+          create: {
+            email: request.contactEmail.trim().toLowerCase(),
+            role: "owner",
+            expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
+          },
+        },
+      },
+      select: { id: true },
+    });
+    institutionId = created.id;
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    const again = await prisma.institution.findUnique({ where: { requestId: request.id }, select: { id: true } });
+    if (!again) throw e;
+    return { id: again.id, created: false };
+  }
+
+  // The invitation is delivered in Lens: to the account that sent the request, and to any account on the contact email.
+  const contact = await prisma.user.findUnique({ where: { email: request.contactEmail.trim().toLowerCase() }, select: { id: true } });
+  await notify(
+    [request.requestedById, contact?.id].filter((v): v is string => Boolean(v)),
+    `${request.institutionName} is approved for Lens Academic. Accept the Owner invitation in the Institution Console to set it up.`,
+  );
+  return { id: institutionId, created: true };
+}
+
+/** NexBoard rejecting a request it had approved revokes its institution. */
+export async function revokeInstitutionOfRequest(requestId: string, note: string | null) {
+  await prisma.institution.updateMany({ where: { requestId, status: { not: "revoked" } }, data: { status: "revoked", statusNote: note } });
+}
+
+// ── Membership ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const INSTITUTION_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  type: true,
+  website: true,
+  country: true,
+  status: true,
+  statusNote: true,
+  trustLevel: true,
+  plan: true,
+  planStartedAt: true,
+  planEndsAt: true,
+  studentsNeedApproval: true,
+  staffNeedApproval: true,
+  showOnPublicLens: true,
+  about: true,
+  logoUrl: true,
+  recheckDueAt: true,
+  consortiumId: true,
+  ssoConnection: true,
+} satisfies Prisma.InstitutionSelect;
+
+export type InstitutionRow = Prisma.InstitutionGetPayload<{ select: typeof INSTITUTION_SELECT }>;
+
+export interface Membership {
+  memberId: string;
+  userId: string;
+  role: InstitutionRoleName;
+  departmentId: string | null;
+  institution: InstitutionRow;
+}
+
+/** The account's current membership, if any (the oldest one that isn't removed or revoked). */
+export async function findMembership(userId: string): Promise<Membership | null> {
+  const m = await prisma.institutionMember.findFirst({
+    where: { userId, removedAt: null, institution: { status: { not: "revoked" } } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, role: true, departmentId: true, institution: { select: INSTITUTION_SELECT } },
+  });
+  return m ? { memberId: m.id, userId, role: m.role, departmentId: m.departmentId, institution: m.institution } : null;
+}
+
+/**
+ * Step 7: anyone signed in with an email on a verified domain of an active institution joins it, as staff (or as a
+ * student on a student domain). Not when they were removed from it, or when the plan has no member places left.
+ */
+export async function autoJoin(userId: string, email: string): Promise<Membership | null> {
+  const above = domainsAbove(email);
+  if (!above.length) return null;
+  const domains = await prisma.institutionDomain.findMany({
+    where: { domain: { in: above }, verifiedAt: { not: null }, institution: { status: "active" } },
+    select: { domain: true, studentDomain: true, institutionId: true, institution: { select: { name: true, plan: true } } },
+  });
+  const match = matchDomain(email, domains);
+  if (!match) return null;
+
+  const existing = await prisma.institutionMember.findUnique({
+    where: { institutionId_userId: { institutionId: match.institutionId, userId } },
+    select: { id: true },
+  });
+  if (existing) return null; // removed earlier: they don't come back by domain
+
+  const limit = PLAN_LIMITS[match.institution.plan].members;
+  if (limit !== null && (await prisma.institutionMember.count({ where: { institutionId: match.institutionId, removedAt: null } })) >= limit) {
+    return null;
+  }
+
+  try {
+    await prisma.institutionMember.create({
+      data: { institutionId: match.institutionId, userId, role: match.studentDomain ? "student" : "staff", joinedVia: "domain" },
+    });
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+  }
+  await notify([userId], `You joined ${match.institution.name} on Lens Academic. Your affiliation now shows on your profile and articles.`);
+  return findMembership(userId);
+}
+
+/** The membership, joining by domain first when the account has none. */
+export async function resolveMembership(userId: string): Promise<Membership | null> {
+  const found = await findMembership(userId);
+  if (found) return found;
+  const email = (await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email;
+  return email ? autoJoin(userId, email) : null;
+}
+
+export function can(m: Membership | null, ability: InstitutionAbility): boolean {
+  return !!m && roleCan(m.role, ability);
+}
+
+// ── Invitations ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface InviteView {
+  id: string;
+  institutionId: string;
+  institutionName: string;
+  role: InstitutionRoleName;
+  email: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+const openInvite = () => ({ acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } });
+
+/** Invitations waiting for this email. */
+export async function invitesForEmail(email: string): Promise<InviteView[]> {
+  const rows = await prisma.institutionInvite.findMany({
+    where: { email: email.trim().toLowerCase(), ...openInvite(), institution: { status: { not: "revoked" } } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, institutionId: true, role: true, email: true, expiresAt: true, createdAt: true, institution: { select: { name: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    institutionId: r.institutionId,
+    institutionName: r.institution.name,
+    role: r.role,
+    email: r.email,
+    expiresAt: r.expiresAt.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+/**
+ * Step 5: accept an invitation. It must be addressed to the signed-in (portal-verified) email. Accepting the Owner
+ * invitation activates the institution, starts the free pilot and verifies every domain the owner's email is on.
+ */
+export async function acceptInvite(userId: string, inviteId: string): Promise<Result<{ institutionId: string }>> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  if (!user) return fail("Account not found.", 404);
+  const invite = await prisma.institutionInvite.findUnique({
+    where: { id: inviteId },
+    include: { institution: { select: { id: true, name: true, status: true, plan: true } } },
+  });
+  if (!invite || invite.email !== user.email.trim().toLowerCase()) return fail("Invitation not found.", 404);
+  if (invite.acceptedAt) return { ok: true, institutionId: invite.institutionId };
+  if (invite.revokedAt || invite.expiresAt <= new Date()) return fail("This invitation has expired or was withdrawn.", 410);
+  const inst = invite.institution;
+  if (inst.status === "revoked") return fail("This institution's access has ended.", 410);
+  if (inst.status === "suspended") return fail("This institution is suspended. New members can join once it is active again.", 409);
+  if (inst.status === "pending_owner" && invite.role !== "owner") return fail("The institution's owner hasn't set it up yet.", 409);
+
+  const current = await prisma.institutionMember.findFirst({
+    where: { userId, removedAt: null, institutionId: { not: inst.id }, institution: { status: { not: "revoked" } } },
+    select: { id: true },
+  });
+  if (current) return fail("You already belong to another institution on Lens Academic.", 409);
+
+  const existing = await prisma.institutionMember.findUnique({
+    where: { institutionId_userId: { institutionId: inst.id, userId } },
+    select: { id: true, removedAt: true },
+  });
+  if (!existing || existing.removedAt) {
+    const limit = PLAN_LIMITS[inst.plan].members;
+    const count = await prisma.institutionMember.count({ where: { institutionId: inst.id, removedAt: null } });
+    if (invite.role !== "owner" && limit !== null && count >= limit) {
+      return fail(`${inst.name} has no member places left on its plan. Ask its admins to free one.`, 409);
+    }
+  }
+
+  const now = new Date();
+  const activating = invite.role === "owner" && inst.status === "pending_owner";
+  const domains = activating
+    ? await prisma.institutionDomain.findMany({ where: { institutionId: inst.id, verifiedAt: null }, select: { id: true, domain: true } })
+    : [];
+  const proven = domains.filter((d) => emailProvesDomain(user.email, d.domain)).map((d) => d.id);
+
+  await prisma.$transaction([
+    prisma.institutionMember.upsert({
+      where: { institutionId_userId: { institutionId: inst.id, userId } },
+      create: { institutionId: inst.id, userId, role: invite.role, departmentId: invite.departmentId, joinedVia: invite.role === "owner" ? "owner_invite" : "invite" },
+      update: { role: invite.role, removedAt: null, ...(invite.departmentId ? { departmentId: invite.departmentId } : {}) },
+    }),
+    prisma.institutionInvite.update({ where: { id: invite.id }, data: { acceptedAt: now } }),
+    ...(activating
+      ? [
+          prisma.institution.update({
+            where: { id: inst.id },
+            data: { status: "active", plan: "pilot", planStartedAt: now, planEndsAt: addMonths(now, PLAN_LIMITS.pilot.months) },
+          }),
+        ]
+      : []),
+    ...(proven.length
+      ? [prisma.institutionDomain.updateMany({ where: { id: { in: proven } }, data: { verifiedAt: now, method: "owner_email" } })]
+      : []),
+  ]);
+  return { ok: true, institutionId: inst.id };
+}
+
+export async function declineInvite(userId: string, inviteId: string): Promise<Result> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  const invite = await prisma.institutionInvite.findUnique({ where: { id: inviteId }, select: { email: true, acceptedAt: true } });
+  if (!user || !invite || invite.email !== user.email.trim().toLowerCase() || invite.acceptedAt) return fail("Invitation not found.", 404);
+  await prisma.institutionInvite.update({ where: { id: inviteId }, data: { revokedAt: new Date() } });
+  return { ok: true };
+}
+
+/** Places taken: members plus open invitations. */
+export async function placesInUse(institutionId: string): Promise<number> {
+  const [members, invites] = await Promise.all([
+    prisma.institutionMember.count({ where: { institutionId, removedAt: null } }),
+    prisma.institutionInvite.count({ where: { institutionId, ...openInvite(), role: { not: "owner" } } }),
+  ]);
+  return members + invites;
+}
+
+export async function inviteMember(
+  actor: Membership,
+  input: { email: string; role: InstitutionRoleName; departmentId: string | null },
+): Promise<Result<{ inviteId: string }>> {
+  if (!institutionOpen(actor.institution.status)) return fail("Invitations are paused while the institution isn't active.", 409);
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]{1,64}@[^\s@]{4,253}$/.test(email)) return fail("Enter a valid email address.");
+  if (!canChangeRole({ userId: actor.userId, role: actor.role }, { userId: "", role: "student" }, input.role)) {
+    return fail("You can't invite someone with that role.", 403);
+  }
+  if (input.departmentId && !(await departmentOf(actor.institution.id, input.departmentId))) return fail("Choose one of your departments.");
+
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (user) {
+    const member = await prisma.institutionMember.findUnique({
+      where: { institutionId_userId: { institutionId: actor.institution.id, userId: user.id } },
+      select: { removedAt: true },
+    });
+    if (member && !member.removedAt) return fail("That person is already a member.", 409);
+  }
+  const pending = await prisma.institutionInvite.findFirst({ where: { institutionId: actor.institution.id, email, ...openInvite() }, select: { id: true } });
+  if (pending) return fail("That email already has an open invitation.", 409);
+
+  const limit = PLAN_LIMITS[actor.institution.plan].members;
+  if (limit !== null && (await placesInUse(actor.institution.id)) >= limit) {
+    return fail(`Your plan includes ${limit} members, and every place is taken or invited.`, 409);
+  }
+
+  const invite = await prisma.institutionInvite.create({
+    data: {
+      institutionId: actor.institution.id,
+      email,
+      role: input.role,
+      departmentId: input.departmentId,
+      invitedById: actor.userId,
+      expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
+    },
+    select: { id: true },
+  });
+  if (user) await notify([user.id], `You're invited to join ${actor.institution.name} on Lens Academic. Accept it in the Institution Console.`);
+  return { ok: true, inviteId: invite.id };
+}
+
+export async function revokeInvite(actor: Membership, inviteId: string): Promise<Result> {
+  if (!can(actor, "manage_members")) return fail("Not allowed.", 403);
+  const res = await prisma.institutionInvite.updateMany({
+    where: { id: inviteId, institutionId: actor.institution.id, acceptedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return res.count ? { ok: true } : fail("Invitation not found.", 404);
+}
+
+// ── Members ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MemberView {
+  id: string;
+  userId: string;
+  displayName: string;
+  username: string;
+  email: string;
+  role: InstitutionRoleName;
+  departmentId: string | null;
+  departmentName: string | null;
+  joinedVia: string;
+  joinedAt: string;
+  articles: number;
+}
+
+export async function listMembers(institutionId: string): Promise<MemberView[]> {
+  const rows = await prisma.institutionMember.findMany({
+    where: { institutionId, removedAt: null },
+    orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      userId: true,
+      role: true,
+      departmentId: true,
+      joinedVia: true,
+      createdAt: true,
+      department: { select: { name: true } },
+      user: { select: { displayName: true, username: true, email: true } },
+    },
+    take: 5000,
+  });
+  const counts = await prisma.article.groupBy({
+    by: ["authorId"],
+    where: { institutionId, authorId: { in: rows.map((r) => r.userId) } },
+    _count: { _all: true },
+  });
+  const byAuthor = new Map(counts.map((c) => [c.authorId, c._count._all]));
+  return rows.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    displayName: r.user.displayName,
+    username: r.user.username,
+    email: r.user.email,
+    role: r.role,
+    departmentId: r.departmentId,
+    departmentName: r.department?.name ?? null,
+    joinedVia: r.joinedVia,
+    joinedAt: r.createdAt.toISOString(),
+    articles: byAuthor.get(r.userId) ?? 0,
+  }));
+}
+
+export async function listInvites(institutionId: string): Promise<InviteView[]> {
+  const rows = await prisma.institutionInvite.findMany({
+    where: { institutionId, ...openInvite() },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, institutionId: true, role: true, email: true, expiresAt: true, createdAt: true, institution: { select: { name: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    institutionId: r.institutionId,
+    institutionName: r.institution.name,
+    role: r.role,
+    email: r.email,
+    expiresAt: r.expiresAt.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+async function memberOf(institutionId: string, memberId: string) {
+  return prisma.institutionMember.findFirst({
+    where: { id: memberId, institutionId, removedAt: null },
+    select: { id: true, userId: true, role: true },
+  });
+}
+
+export async function changeMemberRole(actor: Membership, memberId: string, role: InstitutionRoleName): Promise<Result> {
+  const target = await memberOf(actor.institution.id, memberId);
+  if (!target) return fail("Member not found.", 404);
+  if (!canChangeRole({ userId: actor.userId, role: actor.role }, target, role)) return fail("You can't change this member's role.", 403);
+  await prisma.institutionMember.update({ where: { id: target.id }, data: { role: role as InstitutionRole } });
+  await notify([target.userId], `Your role at ${actor.institution.name} on Lens Academic is now ${role}.`);
+  return { ok: true };
+}
+
+export async function setMemberDepartment(actor: Membership, memberId: string, departmentId: string | null): Promise<Result> {
+  if (!can(actor, "manage_members")) return fail("Not allowed.", 403);
+  const target = await memberOf(actor.institution.id, memberId);
+  if (!target) return fail("Member not found.", 404);
+  if (departmentId && !(await departmentOf(actor.institution.id, departmentId))) return fail("Choose one of your departments.");
+  await prisma.institutionMember.update({ where: { id: target.id }, data: { departmentId } });
+  return { ok: true };
+}
+
+/** Removes a member. They keep their normal Lens account and their articles; joining by domain won't add them back. */
+export async function removeMember(actor: Membership, memberId: string): Promise<Result> {
+  const target = await memberOf(actor.institution.id, memberId);
+  if (!target) return fail("Member not found.", 404);
+  if (!canChangeRole({ userId: actor.userId, role: actor.role }, target, null)) return fail("You can't remove this member.", 403);
+  await prisma.institutionMember.update({ where: { id: target.id }, data: { removedAt: new Date() } });
+  return { ok: true };
+}
+
+// ── Departments ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface DepartmentView {
+  id: string;
+  name: string;
+  members: number;
+  editors: number;
+  articles: number;
+}
+
+async function departmentOf(institutionId: string, departmentId: string) {
+  return prisma.department.findFirst({ where: { id: departmentId, institutionId }, select: { id: true, name: true } });
+}
+
+export async function listDepartments(institutionId: string): Promise<DepartmentView[]> {
+  const rows = await prisma.department.findMany({
+    where: { institutionId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      members: { where: { removedAt: null }, select: { role: true } },
+      _count: { select: { articles: true } },
+    },
+  });
+  return rows.map((d) => ({
+    id: d.id,
+    name: d.name,
+    members: d.members.length,
+    editors: d.members.filter((m) => m.role === "editor").length,
+    articles: d._count.articles,
+  }));
+}
+
+const cleanName = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, 120);
+
+export async function createDepartment(actor: Membership, rawName: string): Promise<Result<{ id: string }>> {
+  if (!can(actor, "manage_departments")) return fail("Not allowed.", 403);
+  const name = cleanName(rawName);
+  if (name.length < 2) return fail("Give the department a name.");
+  const limit = PLAN_LIMITS[actor.institution.plan].departments;
+  if (limit !== null && (await prisma.department.count({ where: { institutionId: actor.institution.id } })) >= limit) {
+    return fail(`Your plan includes ${limit} department${limit === 1 ? "" : "s"}. Upgrade to add more.`, 409);
+  }
+  try {
+    const d = await prisma.department.create({ data: { institutionId: actor.institution.id, name }, select: { id: true } });
+    return { ok: true, id: d.id };
+  } catch (e) {
+    if (isUniqueViolation(e)) return fail("There is already a department with that name.", 409);
+    throw e;
+  }
+}
+
+export async function renameDepartment(actor: Membership, departmentId: string, rawName: string): Promise<Result> {
+  if (!can(actor, "manage_departments")) return fail("Not allowed.", 403);
+  if (!(await departmentOf(actor.institution.id, departmentId))) return fail("Department not found.", 404);
+  const name = cleanName(rawName);
+  if (name.length < 2) return fail("Give the department a name.");
+  try {
+    await prisma.department.update({ where: { id: departmentId }, data: { name } });
+    return { ok: true };
+  } catch (e) {
+    if (isUniqueViolation(e)) return fail("There is already a department with that name.", 409);
+    throw e;
+  }
+}
+
+/** Deletes a department. Its members and articles stay, without a department. */
+export async function deleteDepartment(actor: Membership, departmentId: string): Promise<Result> {
+  if (!can(actor, "manage_departments")) return fail("Not allowed.", 403);
+  const res = await prisma.department.deleteMany({ where: { id: departmentId, institutionId: actor.institution.id } });
+  return res.count ? { ok: true } : fail("Department not found.", 404);
+}
+
+// ── Domains (step 5) ───────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface DomainView {
+  id: string;
+  domain: string;
+  verified: boolean;
+  verifiedAt: string | null;
+  method: string | null;
+  studentDomain: boolean;
+  /** the TXT record to add when verifying by DNS */
+  dnsRecord: string;
+}
+
+export async function listDomains(institutionId: string): Promise<DomainView[]> {
+  const rows = await prisma.institutionDomain.findMany({ where: { institutionId }, orderBy: { createdAt: "asc" } });
+  return rows.map((d) => ({
+    id: d.id,
+    domain: d.domain,
+    verified: !!d.verifiedAt,
+    verifiedAt: d.verifiedAt?.toISOString() ?? null,
+    method: d.method,
+    studentDomain: d.studentDomain,
+    dnsRecord: `myhitch-lens-verification=${d.dnsToken}`,
+  }));
+}
+
+/**
+ * Adds an email domain. It is verified at once when it sits under a domain the institution already verified, or when
+ * the person adding it is signed in with an address exactly on it; otherwise it waits for its DNS record.
+ */
+export async function addDomain(actor: Membership, raw: string, studentDomain: boolean): Promise<Result<{ id: string; verified: boolean }>> {
+  if (!can(actor, "manage_domains")) return fail("Not allowed.", 403);
+  const domain = claimableDomain(raw);
+  if (!domain) return fail("Enter your institution's own email domain, like uni.edu.au. Free mail and shared domains can't be added.");
+  const [user, verified] = await Promise.all([
+    prisma.user.findUnique({ where: { id: actor.userId }, select: { email: true } }),
+    prisma.institutionDomain.findMany({ where: { institutionId: actor.institution.id, verifiedAt: { not: null } }, select: { domain: true } }),
+  ]);
+  const method = coveredByVerified(domain, verified.map((v) => v.domain))
+    ? "parent_domain"
+    : user && emailProvesDomain(user.email, domain)
+      ? "owner_email"
+      : null;
+  try {
+    const d = await prisma.institutionDomain.create({
+      data: { institutionId: actor.institution.id, domain, studentDomain, dnsToken: token(), ...(method ? { verifiedAt: new Date(), method } : {}) },
+      select: { id: true },
+    });
+    return { ok: true, id: d.id, verified: !!method };
+  } catch (e) {
+    if (isUniqueViolation(e)) return fail("That domain is already registered on Lens Academic.", 409);
+    throw e;
+  }
+}
+
+/** Looks the TXT records up. A lookup that fails is treated as "not found yet". */
+export async function lookupTxt(domain: string): Promise<string[][]> {
+  try {
+    return await resolveTxt(domain);
+  } catch {
+    return [];
+  }
+}
+
+export async function verifyDomainByDns(
+  actor: Membership,
+  domainId: string,
+  lookup: (domain: string) => Promise<string[][]> = lookupTxt,
+): Promise<Result<{ verified: boolean }>> {
+  if (!can(actor, "manage_domains")) return fail("Not allowed.", 403);
+  const d = await prisma.institutionDomain.findFirst({ where: { id: domainId, institutionId: actor.institution.id } });
+  if (!d) return fail("Domain not found.", 404);
+  if (d.verifiedAt) return { ok: true, verified: true };
+  if (!dnsRecordsMatch(await lookup(d.domain), d.dnsToken)) return { ok: true, verified: false };
+  await prisma.institutionDomain.update({ where: { id: d.id }, data: { verifiedAt: new Date(), method: "dns" } });
+  return { ok: true, verified: true };
+}
+
+export async function setStudentDomain(actor: Membership, domainId: string, studentDomain: boolean): Promise<Result> {
+  if (!can(actor, "manage_domains")) return fail("Not allowed.", 403);
+  const res = await prisma.institutionDomain.updateMany({ where: { id: domainId, institutionId: actor.institution.id }, data: { studentDomain } });
+  return res.count ? { ok: true } : fail("Domain not found.", 404);
+}
+
+/** Removes a domain; not the last verified one, which would stop everyone joining. Existing members stay. */
+export async function removeDomain(actor: Membership, domainId: string): Promise<Result> {
+  if (!can(actor, "manage_domains")) return fail("Not allowed.", 403);
+  const d = await prisma.institutionDomain.findFirst({ where: { id: domainId, institutionId: actor.institution.id }, select: { id: true, verifiedAt: true } });
+  if (!d) return fail("Domain not found.", 404);
+  if (d.verifiedAt && (await prisma.institutionDomain.count({ where: { institutionId: actor.institution.id, verifiedAt: { not: null } } })) <= 1) {
+    return fail("This is your only verified domain. Verify another one before removing it.", 409);
+  }
+  await prisma.institutionDomain.delete({ where: { id: d.id } });
+  return { ok: true };
+}
+
+// ── Rules and profile (Institution Console) ────────────────────────────────────────────────────────────────────────
+
+export async function updateRules(
+  actor: Membership,
+  rules: { studentsNeedApproval: boolean; staffNeedApproval: boolean; showOnPublicLens: boolean },
+): Promise<Result> {
+  if (!can(actor, "manage_rules")) return fail("Not allowed.", 403);
+  await prisma.institution.update({
+    where: { id: actor.institution.id },
+    data: {
+      studentsNeedApproval: !!rules.studentsNeedApproval,
+      staffNeedApproval: !!rules.staffNeedApproval,
+      showOnPublicLens: !!rules.showOnPublicLens,
+    },
+  });
+  return { ok: true };
+}
+
+const httpsUrl = (raw: string): string | null => {
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+export async function updateProfile(actor: Membership, input: { about: string; logoUrl: string; website: string }): Promise<Result> {
+  if (!can(actor, "manage_profile")) return fail("Not allowed.", 403);
+  const about = input.about.trim().slice(0, 2000) || null;
+  const logoUrl = input.logoUrl.trim() ? httpsUrl(input.logoUrl) : null;
+  if (input.logoUrl.trim() && !logoUrl) return fail("The logo must be an https:// image address.");
+  const website = httpsUrl(/^https?:\/\//i.test(input.website.trim()) ? input.website.trim() : `https://${input.website.trim()}`);
+  if (!website) return fail("Enter the institution's website.");
+  await prisma.institution.update({ where: { id: actor.institution.id }, data: { about, logoUrl, website } });
+  return { ok: true };
+}
+
+// ── Affiliation badge ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface Affiliation {
+  institutionName: string;
+  institutionSlug: string;
+  role: InstitutionRoleName;
+}
+
+/** The institution each account belongs to, for the affiliation badge (not for revoked ones). */
+export async function affiliationsFor(userIds: string[]): Promise<Map<string, Affiliation>> {
+  const ids = [...new Set(userIds)].filter(Boolean);
+  const out = new Map<string, Affiliation>();
+  if (!ids.length) return out;
+  const rows = await prisma.institutionMember.findMany({
+    where: { userId: { in: ids }, removedAt: null, institution: { status: { in: ["active", "suspended"] } } },
+    orderBy: { createdAt: "asc" },
+    select: { userId: true, role: true, institution: { select: { name: true, slug: true } } },
+  });
+  for (const r of rows) {
+    if (!out.has(r.userId)) out.set(r.userId, { institutionName: r.institution.name, institutionSlug: r.institution.slug, role: r.role });
+  }
+  return out;
+}
+
+export async function affiliationOf(userId: string): Promise<Affiliation | null> {
+  return (await affiliationsFor([userId])).get(userId) ?? null;
+}

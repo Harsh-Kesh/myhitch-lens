@@ -64,6 +64,8 @@ enum SubscriptionStatus {
 
 enum ArticleStatus {
   draft
+  /// Lens Academic: waiting for the university's own review (a supervisor or department editor) before Lens's checks.
+  institution_review
   in_review
   changes_requested
   approved
@@ -229,6 +231,10 @@ model User {
   exchangeEvents        ExchangeOpportunityEvent[]
   externalOpportunitiesPosted ExternalOpportunity[]
   academicRequests      AcademicAccessRequest[]
+  institutionMemberships      InstitutionMember[]
+  institutionReviews          Article[]                  @relation("InstitutionReviewer")
+  researchContactsSent        ResearchContact[]          @relation("ResearchContactFrom")
+  researchContactsReceived    ResearchContact[]          @relation("ResearchContactTo")
 
   @@index([role])
 }
@@ -245,6 +251,9 @@ model Profile {
   avatarUrl String?
   country   String?  // drives which tax-id field (if any) applies — e.g. ABN for Australia
   abn       String?  // Australian Business Number; optional, only meaningful when country = Australia
+  /// ORCID iD (0000-0002-1825-0097), checked with its checksum. orcidVerifiedAt is set only when it came from ORCID sign-in.
+  orcidId         String?
+  orcidVerifiedAt DateTime?
   updatedAt DateTime @updatedAt
 }
 
@@ -411,6 +420,26 @@ model Article {
   orgId       String?
   org         Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
 
+  /// Lens Academic: the university the article is published through, and the department it belongs to.
+  /// Null for every other article. Kept when the university leaves: authors own their articles.
+  institutionId           String?
+  institution             Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  departmentId            String?
+  department              Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  /// True when the article shows only in the Lens Academic feed (the university's visibility rule at submission).
+  academicOnly            Boolean      @default(false)
+  /// The university reviewer's last decision on it and their note.
+  institutionReviewedById String?
+  institutionReviewedBy   User?        @relation("InstitutionReviewer", fields: [institutionReviewedById], references: [id], onDelete: SetNull)
+  institutionReviewedAt   DateTime?
+  institutionReviewNote   String?
+  /// How much MYHitch editorial reviews it, from the institution's trust level when its checks passed:
+  /// "full" (new institutions; also a trusted one's spot check), "skipped" (trusted, not sampled) or "audit" (partner).
+  myhitchReview           String?
+  /// Lens Academic: the DOI registered with Crossref, and when the deposit went in.
+  doi            String?   @unique
+  doiDepositedAt DateTime?
+
   likesCount  Int           @default(0)
   viewsCount  Int           @default(0)
   sharesCount Int           @default(0)
@@ -439,6 +468,7 @@ model Article {
   analytics   AnalyticsEvent[]
   exchangeOpportunities ExchangeOpportunity[]
   nexboardReview NexboardReview?
+  researchContacts ResearchContact[]
 
   @@index([status, lane])
   @@index([format, status, publishedAt])
@@ -446,6 +476,8 @@ model Article {
   @@index([authorId])
   @@index([authorId, submittedAt])
   @@index([orgId])
+  @@index([institutionId, status])
+  @@index([departmentId])
 }
 
 model ArticleTag {
@@ -987,6 +1019,8 @@ model AcademicAccessRequest {
   /// the signed-in account that sent it, if any
   requestedById   String?
   requestedBy     User?                 @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  /// The institution created when NexBoard approved this request.
+  institution     Institution?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
@@ -1024,4 +1058,259 @@ model ArticleTemplateVersion {
   receivedAt DateTime        @default(now())
 
   @@unique([templateId, version])
+}
+
+// ── Lens Academic: institutions (docs/Lens_Academic_Process_and_Dashboard_Plan.pdf) ──────────────────────────────────
+
+/// Where a university stands with Lens. pending_owner: approved, waiting for the owner to accept. suspended: new joins
+/// and publishing stop, members still read. revoked: everything stops except the published articles, which stay up.
+enum InstitutionStatus {
+  pending_owner
+  active
+  suspended
+  revoked
+}
+
+/// How much MYHitch editorial reviews the institution's articles (plan section 3).
+enum InstitutionTrust {
+  new
+  trusted
+  partner
+}
+
+enum InstitutionPlan {
+  pilot
+  department
+  institution
+  consortium
+}
+
+/// A person's role inside one institution; separate from User.role, so members keep their normal Lens dashboards.
+enum InstitutionRole {
+  owner
+  admin
+  editor
+  staff
+  student
+}
+
+/// One university (or college or research institute) on Lens Academic. Made from an approved request.
+model Institution {
+  id                   String                 @id @default(cuid())
+  slug                 String                 @unique
+  name                 String
+  type                 String // university | college | research_institute | other
+  website              String
+  country              String
+  status               InstitutionStatus      @default(pending_owner)
+  /// NexBoard's note with the last status change (shown to the owner on a suspension).
+  statusNote           String?
+  trustLevel           InstitutionTrust       @default(new)
+  plan                 InstitutionPlan        @default(pilot)
+  planStartedAt        DateTime?
+  /// When the plan (or the free pilot) ends; renewals are due then.
+  planEndsAt           DateTime?
+  /// Publishing rules, set by the owner and admins.
+  studentsNeedApproval Boolean                @default(true)
+  staffNeedApproval    Boolean                @default(false)
+  /// False: articles stay in the Lens Academic feed. True: they also show on public Lens.
+  showOnPublicLens     Boolean                @default(false)
+  /// The public profile page.
+  about                String?
+  logoUrl              String?
+  /// The yearly re-check of the domain and owner.
+  recheckDueAt         DateTime?
+  /// Quota alerts already sent, by "metric:YYYY-MM", so each goes once a month.
+  alertsSent           Json?
+  /// Phase 5: the consortium it belongs to, and the single sign-on connection the MYHitch portal offers its people
+  /// (an Auth0 connection name such as "uni-edu-au-saml"; set by NexBoard once the connection exists).
+  consortiumId     String?
+  consortium       Consortium? @relation(fields: [consortiumId], references: [id], onDelete: SetNull)
+  ssoConnection    String?
+  /// Stripe customer for its invoices (Lens's own Stripe account).
+  stripeCustomerId String?
+  requestId            String?                @unique
+  request              AcademicAccessRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  domains     InstitutionDomain[]
+  members     InstitutionMember[]
+  invites     InstitutionInvite[]
+  departments Department[]
+  articles    Article[]
+  tickets     SupportTicket[]
+  invoices    InstitutionInvoice[]
+  researchContacts ResearchContact[]
+
+  @@index([status])
+  @@index([consortiumId])
+}
+
+/// An email domain of an institution. Accounts on a verified domain (or a subdomain of it) join automatically.
+model InstitutionDomain {
+  id            String      @id @default(cuid())
+  institutionId String
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  /// lowercase, e.g. "uni.edu.au"
+  domain        String      @unique
+  verifiedAt    DateTime?
+  /// "owner_email" (an owner or admin signed in with an address on it) or "dns" (the TXT record was found)
+  method        String?
+  /// The value the DNS TXT record must hold.
+  dnsToken      String
+  /// Accounts on this domain join as students rather than staff (e.g. "student.uni.edu.au").
+  studentDomain Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+
+  @@index([institutionId])
+}
+
+model InstitutionMember {
+  id            String          @id @default(cuid())
+  institutionId String
+  institution   Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role          InstitutionRole
+  /// Editors review this department's articles; staff and students write for it.
+  departmentId  String?
+  department    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  /// "owner_invite" | "invite" | "domain"
+  joinedVia     String
+  /// Set when an admin removed them: they are no longer a member, and joining by domain won't add them back.
+  removedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([institutionId, userId])
+  @@index([userId])
+  @@index([institutionId, role])
+}
+
+/// An invitation to join an institution, by email. The person accepts it after signing in with that email.
+model InstitutionInvite {
+  id            String          @id @default(cuid())
+  institutionId String
+  institution   Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  /// lowercase
+  email         String
+  role          InstitutionRole
+  departmentId  String?
+  invitedById   String?
+  acceptedAt    DateTime?
+  revokedAt     DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime        @default(now())
+
+  @@index([email])
+  @@index([institutionId])
+}
+
+model Department {
+  id            String              @id @default(cuid())
+  institutionId String
+  institution   Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  name          String
+  createdAt     DateTime            @default(now())
+  members       InstitutionMember[]
+  articles      Article[]
+
+  @@unique([institutionId, name])
+}
+
+/// Several institutions under one agreement (the Consortium plan), with shared reporting.
+model Consortium {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  name         String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  institutions Institution[]
+}
+
+enum SupportTicketStatus {
+  open
+  answered
+  closed
+}
+
+/// An in-app support ticket from an institution, handled by MYHitch staff in NexBoard.
+model SupportTicket {
+  id            String              @id @default(cuid())
+  institutionId String
+  institution   Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  openedById    String?
+  subject       String
+  /// "normal" | "priority" (Institution and Consortium plans)
+  priority      String              @default("normal")
+  status        SupportTicketStatus @default(open)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  messages      SupportMessage[]
+
+  @@index([institutionId, status])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id          String        @id @default(cuid())
+  ticketId    String
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// true when MYHitch staff wrote it (through NexBoard)
+  fromMyhitch Boolean       @default(false)
+  authorId    String?
+  authorName  String
+  body        String
+  createdAt   DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+/// An invoice for an institution's plan, raised by MYHitch staff in NexBoard and (when Stripe is set up) issued by Stripe.
+model InstitutionInvoice {
+  id              String      @id @default(cuid())
+  institutionId   String
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  description     String
+  amountCents     Int
+  /// lowercase ISO 4217, e.g. "aud"
+  currency        String      @default("aud")
+  /// draft | open | paid | void | uncollectible (Stripe's invoice statuses)
+  status          String      @default("draft")
+  stripeInvoiceId String?     @unique
+  number          String?
+  hostedUrl       String?
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  dueAt           DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([institutionId, createdAt])
+}
+
+/// Industry's "contact the researcher" request on an academic article, delivered to the author in Lens.
+model ResearchContact {
+  id            String       @id @default(cuid())
+  articleId     String
+  article       Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  fromUserId    String
+  fromUser      User         @relation("ResearchContactFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId      String
+  toUser        User         @relation("ResearchContactTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  institutionId String?
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  organisation  String?
+  /// partnership | sponsorship | licensing | hiring | other
+  purpose       String
+  message       String
+  readAt        DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([toUserId, createdAt])
+  @@index([articleId])
+  @@index([institutionId, createdAt])
+  @@index([fromUserId, createdAt])
 }

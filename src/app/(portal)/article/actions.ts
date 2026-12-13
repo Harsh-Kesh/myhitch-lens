@@ -191,3 +191,21 @@ export async function postComment(articleId: string, text: string): Promise<{ er
   await syncContributorRank(article.authorId);
   revalidatePath("/article");
 }
+
+/** Lens Academic: ask the author of an academic article about working together (lib/researchContact.ts). */
+export async function contactResearcher(input: {
+  articleId: string;
+  purpose: string;
+  organisation: string;
+  message: string;
+}): Promise<{ error: string } | { ok: true }> {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Please sign in to contact the researcher." };
+  const { createResearchContact } = await import("@/lib/researchContact");
+  return createResearchContact(session.user.id, {
+    articleId: String(input.articleId).slice(0, 100),
+    purpose: input.purpose,
+    organisation: String(input.organisation ?? "").slice(0, 300),
+    message: String(input.message ?? "").slice(0, 4000),
+  });
+}

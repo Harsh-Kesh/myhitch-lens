@@ -14,18 +14,24 @@ import {
   CloseIcon,
   ColumnsIcon,
   FolderIcon,
+  GlobeIcon,
   GraduationCapIcon,
+  CreditCardIcon,
+  FileTextIcon,
   MenuIcon,
   PencilIcon,
   PowerIcon,
   SettingsIcon,
   ShieldIcon,
   UsersIcon,
+  CheckSquareIcon,
+  MailIcon,
 } from "@/components/ui/icons";
 import { useLensValue } from "@/hooks/useLensValue";
 import { getUserName, getUserRole, ROLE_NAMES } from "@/lib/lensStore";
 import { logoutUser } from "@/app/auth/actions";
 import { cn } from "@/lib/cn";
+import { consoleTabsFor, ROLE_LABELS, type InstitutionRoleName } from "@/lib/institutionRules";
 import type { UserRole } from "@/lib/types";
 import type { NotificationView } from "@/lib/notifications";
 import { NotificationBell } from "./NotificationBell";
@@ -142,6 +148,33 @@ const NAV_LINKS: NavLink[] = [
   { href: "/profile", label: "My Profile", icon: <SettingsIcon className={navIcon} /> },
 ];
 
+/** Icons for the Institution Console's pages in the sidebar's Institution menu. */
+const CONSOLE_ICONS: Record<string, ReactNode> = {
+  "/institution": <ColumnsIcon className={navIcon} />,
+  "/institution/review": <CheckSquareIcon className={navIcon} />,
+  "/institution/members": <UsersIcon className={navIcon} />,
+  "/institution/departments": <FolderIcon className={navIcon} />,
+  "/institution/domains": <GlobeIcon className={navIcon} />,
+  "/institution/rules": <ShieldIcon className={navIcon} />,
+  "/institution/profile": <FileTextIcon className={navIcon} />,
+  "/institution/analytics": <BarChartIcon className={navIcon} />,
+  "/institution/plan": <CreditCardIcon className={navIcon} />,
+  "/institution/support": <MailIcon className={navIcon} />,
+};
+
+/** Where each account's own workspace starts, and what the switch calls it. */
+const HOME: Record<UserRole, { href: string; label: string }> = {
+  reader: { href: "/reader-dashboard", label: "Reader" },
+  author: { href: "/author-dashboard", label: "Author" },
+  corporate: { href: "/company", label: "Company" },
+  editor: { href: "/editorial", label: "Lens" },
+  admin: { href: "/editorial", label: "Lens" },
+};
+
+const LAST_PAGE_KEY = { own: "lens.workspace.own", institution: "lens.workspace.institution" } as const;
+
+const isInstitutionPath = (p: string) => p === "/institution" || p.startsWith("/institution/");
+
 const ROLE_PRESENTATION: Record<
   UserRole,
   { avatarChar: string; avatarBg: string; badge: string }
@@ -195,6 +228,8 @@ export function AppSidebar({
   role: sessionRole,
   showExchange = true,
   showAcademic = false,
+  showInstitution = false,
+  institution = null,
   name: sessionName,
   avatarUrl = null,
   pendingReviewCount = 0,
@@ -206,6 +241,10 @@ export function AppSidebar({
   showExchange?: boolean;
   /** True when Lens Academic is on for the account (an approved university request). */
   showAcademic?: boolean;
+  /** True for an institution's owners, admins and editors, and for anyone with an institution invitation. */
+  showInstitution?: boolean;
+  /** The institution and the account's role in it, for the Institution side of the workspace switch. */
+  institution?: { name: string; role: InstitutionRoleName | null } | null;
   name: string;
   /** Real uploaded profile photo, if the user has set one — see /profile. */
   avatarUrl?: string | null;
@@ -248,10 +287,36 @@ export function AppSidebar({
     };
   }, [isDrawerOpen]);
 
+  /**
+   * Two workspaces for people who run an institution: their own (author, reader...) and the Institution Console.
+   * The switch shows one menu at a time; each side reopens on the page last visited there (this tab only).
+   */
+  const inInstitution = showInstitution && isInstitutionPath(pathname);
+  const [lastPage, setLastPage] = useState<{ own: string | null; institution: string | null }>({ own: null, institution: null });
+  useEffect(() => {
+    if (!showInstitution) return;
+    const side = isInstitutionPath(pathname) ? "institution" : "own";
+    try {
+      sessionStorage.setItem(LAST_PAGE_KEY[side], pathname);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this tab's storage once per navigation
+      setLastPage({ own: sessionStorage.getItem(LAST_PAGE_KEY.own), institution: sessionStorage.getItem(LAST_PAGE_KEY.institution) });
+    } catch {
+      /* storage blocked: the switch opens each side's first page */
+    }
+  }, [pathname, showInstitution]);
+
   const presentation = ROLE_PRESENTATION[role];
-  const visibleLinks = NAV_LINKS.filter(
-    (link) => (!link.roles || link.roles.includes(role)) && (!link.needsExchange || showExchange) && (!link.needsAcademic || showAcademic),
-  );
+  const home = HOME[role];
+  const visibleLinks: NavLink[] = inInstitution
+    ? consoleTabsFor(institution?.role ?? null).map((t) => ({ href: t.href, label: t.label, icon: CONSOLE_ICONS[t.href] ?? <GraduationCapIcon className={navIcon} /> }))
+    : NAV_LINKS.filter(
+        (link) => (!link.roles || link.roles.includes(role)) && (!link.needsExchange || showExchange) && (!link.needsAcademic || showAcademic),
+      );
+  const badge = inInstitution
+    ? institution?.role
+      ? `${ROLE_LABELS[institution.role]} · ${institution.name}`
+      : "Institution invitation"
+    : presentation.badge;
 
   return (
     <>
@@ -339,15 +404,40 @@ export function AppSidebar({
             <h5 className="truncate font-heading text-[13.5px] font-semibold text-text-main">
               {name}
             </h5>
-            <span className="text-[10px] font-bold text-primary uppercase">
-              {presentation.badge}
+            <span className="block truncate text-[10px] font-bold text-primary uppercase" title={badge}>
+              {badge}
             </span>
           </div>
           <NotificationBell notifications={notifications} unreadCount={unreadCount} />
         </div>
 
+        {showInstitution && (
+          <div role="group" aria-label="Workspace" className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-line bg-bg-primary p-1">
+            {[
+              { key: "own", label: home.label, href: lastPage.own ?? home.href, active: !inInstitution, icon: <UsersIcon className="size-3.5" /> },
+              { key: "institution", label: "Institution", href: lastPage.institution ?? "/institution", active: inInstitution, icon: <GraduationCapIcon className="size-3.5" /> },
+            ].map((s) => (
+              <Link
+                key={s.key}
+                href={s.href}
+                aria-current={s.active ? "page" : undefined}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-semibold transition-colors",
+                  s.active ? "bg-primary text-text-inverse shadow-sm" : "text-text-muted hover:bg-surface-hover hover:text-text-main",
+                )}
+              >
+                {s.icon}
+                {s.label}
+              </Link>
+            ))}
+          </div>
+        )}
+
         {/* `.sidebar-nav` */}
-        <nav className="flex flex-1 flex-col gap-1">
+        <nav aria-label={inInstitution ? "Institution Console" : "Lens"} className="flex flex-1 flex-col gap-1">
+          {inInstitution && institution && (
+            <p className="mb-1 truncate px-3.5 text-[11px] font-bold tracking-wide text-text-muted uppercase">{institution.name}</p>
+          )}
           {visibleLinks.map((link) => {
             const isActive = pathname === link.href;
             return (

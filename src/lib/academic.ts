@@ -2,45 +2,71 @@ import "server-only";
 
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { emailDomainOf, type AcademicRequestInput } from "@/lib/academicRequest";
+import type { AcademicRequestInput } from "@/lib/academicRequest";
+import { domainsAbove, institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
+import {
+  createInstitutionFromRequest,
+  resolveMembership,
+  revokeInstitutionOfRequest,
+} from "@/lib/institutions";
 
 /**
  * Lens Academic access. It is off for everyone until a university requests it and MYHitch NexBoard approves the request.
- * An approved request opens Lens Academic to the account that sent it and to every account whose email is on the
- * institution's domain (or a subdomain of it, e.g. staff.uni.edu.au under uni.edu.au).
+ * Approval creates the institution (lib/institutions.ts). Its members read the feed: the owner who accepted the
+ * invitation, people the admins invite, and anyone who signs in with an email on one of its verified domains. Until the
+ * owner has verified a domain, the account that sent the request and accounts on the requested domain can read too.
  */
 
 /** Requests one contact email may send in a day: stops a form being replayed. */
 const DAILY_LIMIT_PER_EMAIL = 3;
 
-/** "a@staff.uni.edu.au" -> ["staff.uni.edu.au", "uni.edu.au", "edu.au"]: every domain the address sits under. */
-function domainsAbove(email: string): string[] {
-  const domain = emailDomainOf(email);
-  if (!domain) return [];
-  const parts = domain.split(".");
-  const out: string[] = [];
-  for (let i = 0; i < parts.length - 1; i++) out.push(parts.slice(i).join("."));
-  return out;
-}
-
 export interface AcademicAccess {
   enabled: boolean;
-  /** The approved institution that gives access, when there is one. */
+  /** The institution that gives access, when there is one. */
   institution: { name: string; emailDomain: string } | null;
+  /** The account's role in that institution, when it is a member. */
+  role: InstitutionRoleName | null;
+  /** True when the account may open the Institution Console (owners, admins, editors). */
+  console: boolean;
+  /** Institution invitations waiting for this account's email. */
+  pendingInvites: number;
 }
 
 /** Whether Lens Academic is on for this account, and through which institution. */
 export async function academicAccessFor(userId: string): Promise<AcademicAccess> {
   const email = (await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? "";
+  const [member, pendingInvites] = await Promise.all([
+    resolveMembership(userId),
+    email
+      ? prisma.institutionInvite.count({
+          where: { email: email.trim().toLowerCase(), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() }, institution: { status: { not: "revoked" } } },
+        })
+      : Promise.resolve(0),
+  ]);
+  const OFF: AcademicAccess = { enabled: false, institution: null, role: null, console: false, pendingInvites };
+  if (member) {
+    if (!institutionReadable(member.institution.status)) return OFF;
+    return {
+      enabled: true,
+      institution: { name: member.institution.name, emailDomain: "" },
+      role: member.role,
+      console: roleCan(member.role, "view_console"),
+      pendingInvites,
+    };
+  }
+
+  // Before the owner has verified a domain: the requester, and accounts on the requested domain, can read.
   const domains = domainsAbove(email);
   const approved = await prisma.academicAccessRequest.findFirst({
     where: { status: "approved", OR: [{ requestedById: userId }, ...(domains.length ? [{ emailDomain: { in: domains } }] : [])] },
     orderBy: { decidedAt: "desc" },
-    select: { institutionName: true, emailDomain: true },
+    select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
   });
-  return approved
-    ? { enabled: true, institution: { name: approved.institutionName, emailDomain: approved.emailDomain } }
-    : { enabled: false, institution: null };
+  if (!approved) return OFF;
+  // A request approved before institutions existed gets its institution now, with the owner invitation.
+  if (!approved.institution) await createInstitutionFromRequest(approved.id);
+  else if (!institutionReadable(approved.institution.status)) return OFF;
+  return { enabled: true, institution: { name: approved.institutionName, emailDomain: approved.emailDomain }, role: null, console: false, pendingInvites };
 }
 
 /** The latest request this account sent, so the request page can say where it stands. */
@@ -109,8 +135,9 @@ export async function listAcademicRequests(status: AcademicRequestStatus | null)
 }
 
 /**
- * NexBoard's decision. "approved" turns Lens Academic on for the institution's domain; "rejected" turns it off again
- * (it also revokes an earlier approval). The account that sent the request, if any, gets a notification.
+ * NexBoard's decision. "approved" creates the institution and its Owner invitation (lib/institutions.ts); "rejected"
+ * turns it off again (it also revokes an earlier approval and its institution). The account that sent the request,
+ * if any, gets a notification.
  */
 export async function decideAcademicRequest(id: string, decision: "approved" | "rejected", note: string | null) {
   const current = await prisma.academicAccessRequest.findUnique({ where: { id }, select: { id: true } });
@@ -119,6 +146,8 @@ export async function decideAcademicRequest(id: string, decision: "approved" | "
     where: { id },
     data: { status: decision, decisionNote: note, decidedAt: new Date() },
   });
+  if (decision === "approved") await createInstitutionFromRequest(row.id);
+  else await revokeInstitutionOfRequest(row.id, note);
   if (row.requestedById) {
     await prisma.notification.create({
       data: {
@@ -126,7 +155,7 @@ export async function decideAcademicRequest(id: string, decision: "approved" | "
         type: "system",
         text:
           decision === "approved"
-            ? `Lens Academic is now on for ${row.institutionName}. Open it from the sidebar.`
+            ? `Lens Academic is now on for ${row.institutionName}. Open the Institution Console to accept the Owner invitation and set it up.`
             : `Your Lens Academic request for ${row.institutionName} was not approved.${note ? ` ${note}` : ""}`,
       },
     });

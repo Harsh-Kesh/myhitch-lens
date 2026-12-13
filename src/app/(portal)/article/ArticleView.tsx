@@ -24,6 +24,7 @@ import type { OwnershipInfo } from "@/lib/marketplace";
 import { licenseShort } from "@/lib/licenses";
 import { PromoteTools } from "./PromoteTools";
 import { StandaloneArticle } from "./StandaloneArticle";
+import { AcademicByline } from "@/components/academic/AcademicByline";
 import { postComment, recordArticleShare, recordArticleView, reportCopyright, toggleBookmark, toggleFollow, toggleLike } from "./actions";
 
 const AUDIO_DURATION_SECONDS = 154;
@@ -257,6 +258,11 @@ export function ArticleView({
             <span className="text-[11px] text-text-muted">
               {article.authorRank} · {article.followerCount.toLocaleString()} followers
             </span>
+            {article.format !== "standalone" && (
+              <div className="mt-1">
+                <AcademicByline article={article} published={!!article.publishedAt} />
+              </div>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {!article.isOwnArticle && (

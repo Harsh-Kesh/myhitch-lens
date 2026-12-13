@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { isSsoConnection } from "@/lib/institutionRules";
 import { beginPortalState } from "@/lib/portalSsoState";
 
 /** Roles the browser may hint at. A UI convenience only; the server re-validates on first sign-in. */
@@ -13,8 +14,10 @@ const HINTABLE_ROLES = new Set(["author", "corporate"]);
  * SSO launcher. Replaces the old username/password form: generates a CSRF
  * `state`, remembers it for this browser (cookie, not per-tab - see
  * lib/portalSsoState.ts) together with the role/next hints, and sends the
- * browser to the MYHitch Business portal. Forwards NO other query parameter to
- * the portal.
+ * browser to the MYHitch Business portal. Forwards no other query parameter to
+ * the portal, except a well-formed `connection` (a university's single sign-on,
+ * from /institutions/<slug>/sign-in): a hint the portal checks against the
+ * connections it has enabled.
  */
 export default function AuthLoginPage() {
   const started = useRef(false); // React Strict Mode runs effects twice in dev
@@ -56,6 +59,8 @@ export default function AuthLoginPage() {
           target.searchParams.set("state", begun.state);
           if (begun.challenge) target.searchParams.set("code_challenge", begun.challenge);
           if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
+          const connection = params.get("connection");
+          if (isSsoConnection(connection)) target.searchParams.set("connection", connection);
           window.location.replace(target.toString());
         })
         .catch(() => {

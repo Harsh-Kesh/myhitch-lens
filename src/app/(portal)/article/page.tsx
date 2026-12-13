@@ -2,7 +2,10 @@ import { cache } from "react";
 
 import type { Metadata } from "next";
 
+import Link from "next/link";
+
 import { auth } from "@/auth";
+import { academicAccessFor } from "@/lib/academic";
 import { getArticle } from "@/lib/articles";
 import { getOwnership } from "@/lib/marketplace";
 import { ArticleView } from "./ArticleView";
@@ -71,6 +74,26 @@ export default async function ArticlePage({ searchParams }: Props) {
         </div>
       </div>
     );
+  }
+
+  // Lens Academic: an article its university keeps to the Lens Academic feed is for readers with Lens Academic
+  // (and its author, and MYHitch editors).
+  if (article.academic?.academicOnly && !article.isOwnArticle) {
+    const session = await auth();
+    const staff = session?.user?.role === "editor" || session?.user?.role === "admin";
+    const access = !staff && session?.user?.id ? await academicAccessFor(session.user.id).catch(() => null) : null;
+    if (!staff && !access?.enabled) {
+      return (
+        <div className="mx-auto max-w-[560px] rounded-xl border border-dashed border-line bg-bg-secondary p-10 text-center">
+          <p className="font-heading text-[17px] font-bold text-text-main">This article is in Lens Academic</p>
+          <p className="mt-2 text-[13.5px] text-text-muted">
+            {article.academic.institutionName} shares its research in the Lens Academic feed, which is open to universities on
+            Lens. <Link href={`/institutions/${article.academic.institutionSlug}`} className="text-primary underline">See the institution</Link> or{" "}
+            <Link href="/academic" className="text-primary underline">learn about Lens Academic</Link>.
+          </p>
+        </div>
+      );
+    }
   }
 
   const ownership = await getOwnership(article.id);

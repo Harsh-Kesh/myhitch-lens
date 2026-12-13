@@ -9,6 +9,7 @@ import { roleCan } from "@/lib/institutionRules";
 import { prisma } from "@/lib/prisma";
 import { SOURCE_MAX_CHARS, TONE_MAX_WORDS } from "@/lib/research/access";
 import { refundAiUse, takeAiUse } from "@/lib/research/allowance";
+import { RESEARCH_TEMPLATE_PREFIX } from "@/lib/templateDocument";
 import {
   AssistantError,
   abstractFeedback,
@@ -386,7 +387,9 @@ export async function sendToPublishingAction(paperId: string, contentJson: strin
   }
 
   const template = templateById(p.paperType);
-  const fields = { title: p.title, summary: p.abstract.slice(0, 300), content: contentJson, contentType: template.contentType, license: p.license };
+  // A paper keeps its Research Studio section template, not a NexBoard article template. It is recorded as
+  // "research_<paper type>" with no version, so NexBoard can tell Research Studio papers apart (contract 13zz11).
+  const fields = { title: p.title, summary: p.abstract.slice(0, 300), content: contentJson, contentType: template.contentType, license: p.license, template: `${RESEARCH_TEMPLATE_PREFIX}${p.paperType}`, templateVersion: null };
   let articleId: string;
   if (p.article && (p.article.status === "draft" || p.article.status === "changes_requested")) {
     await prisma.article.update({ where: { id: p.article.id }, data: fields });

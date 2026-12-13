@@ -300,7 +300,12 @@ function WriteTab({ view, doc, update, editable, flush }: { view: PaperView; doc
 
   const put = (text: string) => {
     if (!active || !active.isEditable) return;
-    active.chain().focus().insertContent(text).run();
+    // Inline citations, figure references and inline equations read as words: keep a space before them.
+    // Footnote markers ([^…]) attach to the word before, and placements ([[fig:…]]) stand on their own.
+    const { from } = active.state.selection;
+    const before = from > 1 ? active.state.doc.textBetween(from - 1, from, "\n", "\n") : "";
+    const inline = /^(\[@|\[(fig|tab):|\$(?!\$))/.test(text);
+    active.chain().focus().insertContent(inline && before && !/\s/.test(before) ? ` ${text}` : text).run();
     setInsert(null);
   };
 

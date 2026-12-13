@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { ROLE_LABELS, type InstitutionRoleName } from "@/lib/institutionRules";
 import type { PaperView } from "@/lib/research/papers";
 
-import { addMemberAction, removeMemberAction, sharePaperWithCircleAction } from "../../actions";
+import { addMemberAction, deletePaperAction, removeMemberAction, sharePaperWithCircleAction } from "../../actions";
 import { Alert, Muted, Panel, Pill, useAction } from "../../ui";
 
 const MEMBER_NAMES = { coauthor: "Co-author", supervisor: "Supervisor", co_supervisor: "Co-supervisor" } as const;
@@ -22,6 +22,9 @@ export function PeopleTab({ view, supervisors, circles }: { view: PaperView; sup
   const [role, setRole] = useState<"coauthor" | "supervisor" | "co_supervisor">("coauthor");
   const act = useAction();
   const circle = useAction();
+  const remove = useAction();
+  const [confirm, setConfirm] = useState("");
+  const isOwner = view.myRole === "owner";
 
   return (
     <div className="grid gap-5">
@@ -117,6 +120,27 @@ export function PeopleTab({ view, supervisors, circles }: { view: PaperView; sup
             </div>
           )}
           <Alert error={circle.error} notice={circle.notice} />
+        </Panel>
+      )}
+
+      {isOwner && (
+        <Panel title="Delete this paper">
+          <Muted className="mb-3">
+            Deletes the paper with its references, versions, comments, files and health reports. It can&apos;t be undone. An article you already sent to publishing stays in your articles.
+          </Muted>
+          <div className="flex flex-wrap items-center gap-2">
+            <input className={cn(formControl, "w-auto min-w-[220px]")} placeholder='Type "delete" to confirm' value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <Button
+              size="sm"
+              variant="secondary"
+              className="text-red-600"
+              disabled={confirm.trim().toLowerCase() !== "delete" || remove.pending}
+              onClick={() => void remove.run(() => deletePaperAction(view.id), { refresh: false, onOk: () => router.push("/research") })}
+            >
+              {remove.pending ? "Deleting..." : "Delete paper"}
+            </Button>
+          </div>
+          <Alert error={remove.error} />
         </Panel>
       )}
     </div>

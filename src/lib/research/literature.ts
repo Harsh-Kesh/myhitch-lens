@@ -63,6 +63,9 @@ export async function searchLiterature(q: LiteratureQuery): Promise<{ ok: true; 
     return { ok: true, results: await openAlexSearch(query, yearFrom, q.openAccessOnly) };
   } catch (err) {
     console.error("[literature] search failed", q.source, err);
+    if (err instanceof Error && /\b429\b/.test(err.message)) {
+      return { ok: false, error: "This index is busy right now (too many searches). Try again in a minute, or switch to another source." };
+    }
     return { ok: false, error: "The index didn't answer. Try again, or switch to another source." };
   }
 }
@@ -77,6 +80,8 @@ async function openAlexSearch(query: string, yearFrom?: number, oaOnly?: boolean
     filter: filters.join(","),
     select: "id,display_name,publication_year,doi,type,authorships,primary_location,biblio,cited_by_count,open_access,abstract_inverted_index",
   });
+  // A free OpenAlex API key lifts the shared-IP rate limit (429s on hosted servers); the mailto joins the polite pool.
+  if (process.env.OPENALEX_API_KEY) params.set("api_key", process.env.OPENALEX_API_KEY);
   if (process.env.OAI_ADMIN_EMAIL) params.set("mailto", process.env.OAI_ADMIN_EMAIL);
   const { status, body } = await getJson(`https://api.openalex.org/works?${params}`);
   if (status !== 200) throw new Error(`OpenAlex ${status}`);

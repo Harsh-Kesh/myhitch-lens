@@ -72,6 +72,13 @@ const NAV_LINKS: NavLink[] = [
     icon: <PencilIcon className={navIcon} />,
     roles: ["author"],
   },
+  // Independent Article Exchange: an article on its own page, never placed in the magazine
+  {
+    href: "/submit/standalone",
+    label: "Standalone Article",
+    icon: <PencilIcon className={navIcon} />,
+    roles: ["author"],
+  },
   {
     href: "/submit-article",
     label: "Submit Article",

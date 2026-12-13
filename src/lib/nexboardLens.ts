@@ -132,7 +132,8 @@ const magazineSelect = Prisma.sql`
 
 export async function magazineArticles(q: Db, from: string, to: string, also: string[]) {
   // no `also` ids: leave the clause out rather than send Prisma an empty array
-  const where = Prisma.sql`where (a.status::text = 'published' and a."publishedAt" >= ${from}::date and a."publishedAt" < (${to}::date + 1)) ${also.length ? Prisma.sql`or a.id = any(${also}::text[])` : Prisma.empty}`;
+  // standalone articles (Independent Article Exchange) are never in the magazine, even when asked for by id
+  const where = Prisma.sql`where a.format::text <> 'standalone' and ((a.status::text = 'published' and a."publishedAt" >= ${from}::date and a."publishedAt" < (${to}::date + 1)) ${also.length ? Prisma.sql`or a.id = any(${also}::text[])` : Prisma.empty})`;
   const [rows, count] = await Promise.all([
     q.$queryRaw<Raw[]>(Prisma.sql`${magazineSelect} ${where} order by a."publishedAt" asc, a.id limit ${MAGAZINE_CAP}`),
     q.$queryRaw<Raw[]>(Prisma.sql`select count(*) as n from "Article" a ${where}`),

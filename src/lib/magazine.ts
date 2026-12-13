@@ -113,7 +113,8 @@ function allocate(rows: PlacementRow[]): Map<string, PagePlacement | null> {
 
 async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
   const rows = await prisma.article.findMany({
-    where: { status: "published", publishedAt: { gte: issue.start, lte: issue.end }, ...NOT_REJECTED },
+    // standalone articles (Independent Article Exchange) have their own page and are never in the magazine
+    where: { status: "published", format: "magazine", publishedAt: { gte: issue.start, lte: issue.end }, ...NOT_REJECTED },
     select: {
       id: true,
       title: true,
@@ -164,6 +165,7 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
     where: { id: articleId },
     select: {
       status: true,
+      format: true,
       publishedAt: true,
       authorId: true,
       magazineFeatured: true,
@@ -173,7 +175,8 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
       author: { select: { displayName: true } },
     },
   });
-  if (!article) return null;
+  // a standalone article never goes into the magazine, so it has no placement
+  if (!article || article.format === "standalone") return null;
 
   const isPublished = article.status === "published" && Boolean(article.publishedAt);
   const effectiveDate = article.publishedAt ?? new Date();

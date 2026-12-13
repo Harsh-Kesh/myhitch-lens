@@ -7,6 +7,8 @@ import { NOT_REJECTED } from "@/lib/nexboardFilter";
 import type { LegalAcceptance, LegalReview, ReviewLegalSummary } from "@/lib/legalReviewTypes";
 import { cleanSeo, type SeoMetadata } from "@/lib/seoMetadata";
 import type { FeedArticle } from "@/lib/types";
+import { readingOf } from "@/lib/articleBlocks";
+import { readingMinutes } from "@/lib/articleTemplates";
 
 /** Read the minutes-to-read we stored on the article's aiScores blob. */
 function readTimeOf(aiScores: unknown): string {
@@ -78,6 +80,12 @@ export interface ReviewQueueItem {
   content: string;
   /** Author's chosen destination — gates whether "Approve & Publish" applies. */
   destination: "main_app" | "exchange_hub";
+  /** standalone = its own article page, never placed in the magazine. */
+  format: "magazine" | "standalone";
+  /** Standalone: the excerpt (shown as the subtitle), template and language, for the editor's preview. */
+  summary: string;
+  template: string | null;
+  language: string;
   /** The author's plan includes priority editorial review: shown first in the queue. */
   priority: boolean;
   /** The legal and compliance check and the author's acceptance of the terms; null for older submissions. */
@@ -150,6 +158,10 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     sentiment: String(scoreField(row.aiScores, "sentiment", "Analytical")),
     content: row.content,
     destination: row.destination,
+    format: row.format,
+    summary: row.summary,
+    template: row.template,
+    language: row.language,
     legal: readLegal(row.aiScores),
   }));
 }
@@ -183,6 +195,19 @@ export interface ArticleDetail {
   comments: ArticleComment[];
   /** Search title / description / keywords the author saved on submit, if any. */
   seo: SeoMetadata | null;
+  /** magazine = shown as its magazine page; standalone = its own web article page (Independent Article Exchange). */
+  format: "magazine" | "standalone";
+  /** Standalone: the template it started from (lib/articleTemplates.ts). */
+  template: string | null;
+  /** The subtitle (the author's excerpt). */
+  summary: string;
+  contentType: string;
+  language: string;
+  /** ISO date it was published; null while unpublished. */
+  publishedAt: string | null;
+  readTimeMin: number;
+  /** The brand a live sponsorship or placement is with, for the "Sponsored" disclosure; null when there is none. */
+  sponsor: string | null;
 }
 
 /** The search metadata saved in an article's aiScores blob, if any. */
@@ -209,6 +234,19 @@ export async function getArticle(
       likes: userId ? { where: { userId }, select: { userId: true } } : false,
       bookmarks: userId ? { where: { userId }, select: { userId: true } } : false,
       nexboardReview: { select: { status: true } },
+      // sponsorship disclosure: a deal struck through the Exchange Hub, or a live brand placement
+      exchangeOpportunities: {
+        where: { status: "published", agreedBrandName: { not: null } },
+        orderBy: { resolvedAt: "desc" },
+        take: 1,
+        select: { agreedBrandName: true },
+      },
+      placements: {
+        where: { status: "live", OR: [{ liveUntil: null }, { liveUntil: { gt: new Date() } }] },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { creativeAsset: true },
+      },
     },
   });
   if (!row) return null;
@@ -248,5 +286,29 @@ export async function getArticle(
       date: comment.createdAt.toISOString().slice(0, 10),
     })),
     seo: readSeo(row.aiScores),
+    format: row.format,
+    template: row.template,
+    summary: row.summary,
+    contentType: row.contentType,
+    language: row.language,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    readTimeMin: readingMinutes(wordsIn(row.content)),
+    sponsor: sponsorOf(row.exchangeOpportunities[0]?.agreedBrandName, row.placements[0]?.creativeAsset),
   };
+}
+
+function wordsIn(content: string): number {
+  const text = readingOf(content)
+    .blocks.map((b) => (b.type === "list" ? b.items.join(" ") : "text" in b ? b.text : ""))
+    .join(" ");
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+function sponsorOf(agreedBrand: string | null | undefined, creative: unknown): string | null {
+  if (agreedBrand?.trim()) return agreedBrand.trim();
+  if (creative && typeof creative === "object" && "brandName" in creative) {
+    const brand = (creative as { brandName?: unknown }).brandName;
+    if (typeof brand === "string" && brand.trim()) return brand.trim();
+  }
+  return null;
 }

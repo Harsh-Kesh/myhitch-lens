@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { AI_DETECTOR_MIN_CHARS, copyleaksConfigured, detectAi, submitScan } from "@/lib/copyleaks";
 import { prisma } from "@/lib/prisma";
+import { myhitchReviewOnPass } from "@/lib/academicSubmission";
 import { getReviewConfig, judgeReview } from "@/lib/reviewScoring";
 import { articleJsonToText } from "@/lib/writingCheck";
 
@@ -129,12 +130,18 @@ export async function finishReview(reviewId: string, plagiarismPercent: number):
   // The editor board's "AI Score" is higher-is-better: 100 minus the worse of the two percentages.
   const worst = Math.max(plagiarismPercent, review.aiPercent ?? 0);
 
+  // Lens Academic (plan section 3): a new institution's articles, and a trusted one's spot checks, wait for a MYHitch
+  // editor after passing; the rest are approved like any other article.
+  const academicReview = passed ? await myhitchReviewOnPass(review.articleId) : null;
+  const waitsForEditor = academicReview === "full";
+
   await prisma.$transaction([
     result,
     prisma.article.update({
       where: { id: review.articleId },
       data: {
-        status: passed ? "approved" : "changes_requested",
+        status: passed ? (waitsForEditor ? "in_review" : "approved") : "changes_requested",
+        ...(academicReview ? { myhitchReview: academicReview } : {}),
         // Replace the placeholder numbers written at submission with the real ones; the editor board reads these.
         aiScores: {
           ...(article.aiScores && typeof article.aiScores === "object" && !Array.isArray(article.aiScores) ? article.aiScores : {}),
@@ -158,7 +165,9 @@ export async function finishReview(reviewId: string, plagiarismPercent: number):
         userId: article.authorId,
         type: passed ? "system" : "revision",
         text: passed
-          ? `“${article.title}” passed the originality review. You can publish it from Submit Article.`
+          ? waitsForEditor
+            ? `“${article.title}” passed the originality review and is now with MYHitch editors for a final read.`
+            : `“${article.title}” passed the originality review. You can publish it from Submit Article.`
           : `“${article.title}” didn't pass the originality review. ${summary}`,
       },
     }),

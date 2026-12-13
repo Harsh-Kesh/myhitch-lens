@@ -6,6 +6,7 @@ import { after } from "next/server";
 
 import { auth } from "@/auth";
 import { startReview } from "@/lib/articleReview";
+import { academicChoiceFor, checkQuotaAlerts, notifyInstitutionReviewers, planAcademicSubmission, type AcademicChoice } from "@/lib/academicSubmission";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slug";
 import { deriveCategoryFromTags } from "@/lib/articleCategory";
@@ -200,6 +201,8 @@ export async function submitForReview(input: {
   seo?: { title?: string; description?: string; keywords?: string[] };
   /** The author's acceptance of the Author Content Terms, after the legal and compliance check. */
   legal?: { termsAccepted: boolean; termsVersion: string };
+  /** Lens Academic: publish through the author's institution, into this department. Leave out for a normal article. */
+  academic?: { departmentId: string | null } | null;
 }): Promise<ActionResult> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
@@ -307,6 +310,14 @@ export async function submitForReview(input: {
     };
   }
 
+  // Lens Academic: through the author's institution (its rules, its department, its monthly allowance) or not at all.
+  const academicPlan = await planAcademicSubmission(
+    session.user.id,
+    article,
+    input.academic ? { departmentId: typeof input.academic.departmentId === "string" ? input.academic.departmentId.slice(0, 100) : null } : null,
+  );
+  if ("error" in academicPlan) return { error: academicPlan.error };
+
   const tagIds: string[] = [];
   for (const name of input.tagNames) {
     const tag = await prisma.tag.upsert({
@@ -330,7 +341,9 @@ export async function submitForReview(input: {
   await prisma.article.update({
     where: { id: input.articleId },
     data: {
-      status: "in_review",
+      // a university's own review comes first when its rules ask for it; Lens's checks start once it approves
+      status: academicPlan.institutionReview ? "institution_review" : "in_review",
+      ...academicPlan.data,
       submittedAt: article.submittedAt ?? new Date(),
       contentType: input.contentType,
       categoryId: bestCategory,
@@ -360,11 +373,17 @@ export async function submitForReview(input: {
     },
   });
 
-  // The originality review (Copyleaks) runs after the response, so submitting isn't held up by it.
-  after(() => startReview(input.articleId));
+  // The originality review (Copyleaks) runs after the response, so submitting isn't held up by it. An article waiting
+  // for its university's review is checked once the university approves it.
+  after(async () => {
+    if (academicPlan.institutionReview) await notifyInstitutionReviewers(input.articleId);
+    else await startReview(input.articleId);
+    if (academicPlan.institutionId) await checkQuotaAlerts(academicPlan.institutionId);
+  });
 
   revalidatePath("/editorial");
   revalidatePath("/author-dashboard");
+  revalidatePath("/institution", "layout");
   redirect("/author-dashboard");
 }
 
@@ -378,6 +397,8 @@ export interface MyPlanSummary {
   canEmbedMedia: boolean;
   /** Monthly submissions: limit is null when unlimited. */
   allowance: { limit: number | null; used: number; allowed: boolean };
+  /** Lens Academic: the author's institution, when they can publish through one. */
+  academic: AcademicChoice | null;
 }
 
 export async function getMyProfileSummary(): Promise<MyPlanSummary> {
@@ -393,6 +414,7 @@ export async function getMyProfileSummary(): Promise<MyPlanSummary> {
     canSponsor: entitlements.sponsoredArticles,
     canEmbedMedia: entitlements.videoEmbeds,
     allowance: { limit: allowance.limit, used: allowance.used, allowed: allowance.allowed },
+    academic: await academicChoiceFor(session.user.id).catch(() => null),
   };
 }
 
@@ -422,6 +444,8 @@ export async function loadDraft(articleId: string) {
       categoryId: true,
       authorId: true,
       aiScores: true,
+      institutionId: true,
+      departmentId: true,
       tags: { include: { tag: true } },
       revisions: {
         orderBy: { createdAt: "desc" },
@@ -449,6 +473,9 @@ export async function loadDraft(articleId: string) {
     categoryId: article.categoryId,
     tags: article.tags.map((t) => t.tag.name),
     seo: storedSeo(article.aiScores),
+    /** Lens Academic: whether it was last submitted through the author's institution, and to which department. */
+    throughInstitution: article.institutionId !== null,
+    departmentId: article.departmentId,
     revisionNotes: article.revisions
       .filter((r) => r.note)
       .map((r) => r.note as string),

@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { BookmarkIcon, BriefcaseIcon, HeartIcon, LinkIcon, SendIcon } from "@/components/ui/icons";
 import { RichContentRenderer } from "@/components/ui/RichEditor";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { AcademicByline } from "@/components/academic/AcademicByline";
 import { cn } from "@/lib/cn";
 import type { ArticleDetail } from "@/lib/articles";
 import { languageLabel } from "@/lib/articleTemplates";
@@ -99,6 +100,9 @@ export function StandaloneArticle({
               {article.readTimeMin} min read
               {article.language !== "en" && <> · {languageLabel(article.language)}</>}
             </p>
+            <div className="mt-1">
+              <AcademicByline article={article} published={!!article.publishedAt} />
+            </div>
           </div>
           {view && (
             <span className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[10.5px] font-semibold text-text-muted max-[480px]:hidden">

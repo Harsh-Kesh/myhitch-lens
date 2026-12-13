@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
 import { markSubscriptionEnded, syncSubscription } from "@/lib/billing";
+import { syncInstitutionInvoice } from "@/lib/institutionBilling";
 import { getBillingStripe } from "@/lib/stripe";
 
 /**
@@ -50,9 +51,18 @@ export async function POST(request: Request) {
         await markSubscriptionEnded(event.data.object as Stripe.Subscription);
         break;
       }
+      // Lens Academic institution invoices (lib/institutionBilling.ts) carry their own metadata; no subscription.
+      case "invoice.finalized":
+      case "invoice.sent":
+      case "invoice.voided":
+      case "invoice.marked_uncollectible": {
+        await syncInstitutionInvoice(event.data.object as Stripe.Invoice);
+        break;
+      }
       case "invoice.payment_failed":
       case "invoice.paid": {
         const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
+        if (await syncInstitutionInvoice(invoice)) break;
         const ref = invoice.subscription;
         if (ref) {
           const id = typeof ref === "string" ? ref : ref.id;

@@ -246,10 +246,16 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
     canSponsor: false,
     canEmbedMedia: false,
     allowance: { limit: null, used: 0, allowed: true },
+    academic: null,
   });
   useEffect(() => {
     getMyProfileSummary().then(setProfile);
   }, []);
+
+  // Lens Academic: publish through the author's institution (on by default when they belong to an active one).
+  const [throughInstitutionChoice, setThroughInstitution] = useState<boolean | null>(null);
+  const [academicDept, setAcademicDept] = useState("");
+  const throughInstitution = !!profile.academic?.open && (throughInstitutionChoice ?? true);
   useEffect(() => {
     if (standalone) listCategories().then(setCategories);
   }, [standalone]);
@@ -275,6 +281,8 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
         }
         if (draft.license) setLicense(draft.license);
         if (draft.destination) setDestination(draft.destination);
+        if (draft.status === "changes_requested") setThroughInstitution(draft.throughInstitution);
+        if (draft.departmentId) setAcademicDept(draft.departmentId);
         setFormat(draft.format);
         setTemplate(draft.template);
         setTemplateView(draft.templateView);
@@ -552,6 +560,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
           keywords: seoKeywords.split(",").map((k) => k.trim()).filter(Boolean),
         },
         legal,
+        academic: throughInstitution ? { departmentId: academicDept || profile.academic?.departmentId || null } : null,
       });
       if (result?.error) {
         alert(result.error);
@@ -1494,6 +1503,58 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
                   : "Sponsored articles through the Exchange Hub aren't included in your plan."}
               </p>
             </div>
+
+            {/* Lens Academic: publish through the author's institution */}
+            {profile.academic && (
+              <div className="mb-5">
+                <label className={formLabel}>Lens Academic</label>
+                {profile.academic.open ? (
+                  <>
+                    <label
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2 rounded-lg border p-3",
+                        throughInstitution ? "border-primary bg-primary-glow" : "border-line bg-bg-primary",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={throughInstitution}
+                        onChange={(e) => setThroughInstitution(e.target.checked)}
+                        className="mt-0.5 size-4 accent-primary"
+                      />
+                      <span className="text-[12.5px] text-text-main">
+                        Publish through {profile.academic.institutionName}
+                        <span className="mt-0.5 block text-[11px] text-text-muted">
+                          {profile.academic.needsReview
+                            ? "A department editor at your institution approves it first, then it goes through Lens's checks."
+                            : "It carries your institution's name and goes to the Lens Academic feed."}
+                        </span>
+                      </span>
+                    </label>
+                    {throughInstitution && profile.academic.departments.length > 0 && (
+                      <select
+                        aria-label="Department"
+                        className={cn(formControl, "mt-2")}
+                        value={academicDept || profile.academic.departmentId || ""}
+                        onChange={(e) => setAcademicDept(e.target.value)}
+                      >
+                        <option value="">No department</option>
+                        {profile.academic.departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-[11px] text-text-muted">
+                    {profile.academic.institutionName} isn&apos;t accepting submissions on Lens Academic right now, so this
+                    article is submitted as your own.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Rights attestation */}
             <div className="mb-6 rounded-lg border border-warning/30 bg-warning/5 p-4">

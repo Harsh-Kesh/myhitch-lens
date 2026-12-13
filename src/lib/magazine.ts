@@ -4,7 +4,7 @@ import { getPlanCode } from "@/lib/entitlements";
 import { MAGAZINE_SECTIONS, sectionOfPage, type PageRange } from "@/lib/magazineLayout";
 import { PLANS, type PlanCode } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
-import { NOT_REJECTED } from "@/lib/nexboardFilter";
+import { NOT_REJECTED, ON_PUBLIC_LENS } from "@/lib/nexboardFilter";
 import { releasedPlacement } from "@/lib/magazineIssues";
 
 /**
@@ -114,7 +114,7 @@ function allocate(rows: PlacementRow[]): Map<string, PagePlacement | null> {
 async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
   const rows = await prisma.article.findMany({
     // standalone articles (Independent Article Exchange) have their own page and are never in the magazine
-    where: { status: "published", format: "magazine", publishedAt: { gte: issue.start, lte: issue.end }, ...NOT_REJECTED },
+    where: { status: "published", format: "magazine", publishedAt: { gte: issue.start, lte: issue.end }, ...NOT_REJECTED, ...ON_PUBLIC_LENS },
     select: {
       id: true,
       title: true,

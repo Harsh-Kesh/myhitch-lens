@@ -3,7 +3,7 @@ import "server-only";
 import { priorityAuthorIds } from "@/lib/entitlements";
 import { notCompanyArticle } from "@/lib/companyArticles";
 import { prisma } from "@/lib/prisma";
-import { NOT_REJECTED } from "@/lib/nexboardFilter";
+import { NOT_REJECTED, ON_PUBLIC_LENS } from "@/lib/nexboardFilter";
 import type { LegalAcceptance, LegalReview, ReviewLegalSummary } from "@/lib/legalReviewTypes";
 import { cleanSeo, type SeoMetadata } from "@/lib/seoMetadata";
 import type { FeedArticle } from "@/lib/types";
@@ -11,6 +11,7 @@ import { readingOf } from "@/lib/articleBlocks";
 import { readingMinutes } from "@/lib/articleTemplates";
 import type { TemplateView } from "@/lib/templateDocument";
 import { templateViewFor, templateViewsFor, viewKey } from "@/lib/templates";
+import { affiliationOf } from "@/lib/institutions";
 
 /** Read the minutes-to-read we stored on the article's aiScores blob. */
 function readTimeOf(aiScores: unknown): string {
@@ -27,7 +28,7 @@ function readTimeOf(aiScores: unknown): string {
  */
 export async function listPublishedArticles(): Promise<FeedArticle[]> {
   const rows = await prisma.article.findMany({
-    where: { status: "published", lane: { in: ["public", "hybrid"] }, ...NOT_REJECTED },
+    where: { status: "published", lane: { in: ["public", "hybrid"] }, ...NOT_REJECTED, ...ON_PUBLIC_LENS },
     orderBy: { publishedAt: "desc" },
     select: {
       id: true,
@@ -219,6 +220,12 @@ export interface ArticleDetail {
   readTimeMin: number;
   /** The brand a live sponsorship or placement is with, for the "Sponsored" disclosure; null when there is none. */
   sponsor: string | null;
+  /** Lens Academic: the institution it was published through (and its department), the visibility rule, the DOI. */
+  academic: { institutionName: string; institutionSlug: string; departmentName: string | null; academicOnly: boolean; doi: string | null } | null;
+  /** The author's institution (affiliation badge), whether or not this article went through it. */
+  authorAffiliation: { institutionName: string; institutionSlug: string } | null;
+  /** The author's ORCID iD, and whether it came from ORCID sign-in. */
+  authorOrcid: { id: string; verified: boolean } | null;
 }
 
 /** The search metadata saved in an article's aiScores blob, if any. */
@@ -237,7 +244,11 @@ export async function getArticle(
     where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
     include: {
       category: { select: { name: true } },
-      author: { select: { id: true, displayName: true, isVerified: true, rank: { select: { tier: true } } } },
+      author: {
+        select: { id: true, displayName: true, isVerified: true, rank: { select: { tier: true } }, profile: { select: { orcidId: true, orcidVerifiedAt: true } } },
+      },
+      institution: { select: { name: true, slug: true } },
+      department: { select: { name: true } },
       comments: {
         orderBy: { createdAt: "desc" },
         include: { user: { select: { displayName: true, role: true, isVerified: true } } },
@@ -264,12 +275,13 @@ export async function getArticle(
   // rejected by MYHitch (NexBoard plan 13zj): only its writer can still open it, to fix it
   if (row.nexboardReview?.status === "rejected" && row.author.id !== userId) return null;
 
-  const [followingAuthor, followerCount, templateView] = await Promise.all([
+  const [followingAuthor, followerCount, templateView, affiliation] = await Promise.all([
     userId && userId !== row.author.id
       ? prisma.follow.count({ where: { followerId: userId, followingId: row.author.id } }).then((n) => n > 0)
       : Promise.resolve(false),
     prisma.follow.count({ where: { followingId: row.author.id } }),
     templateViewFor(row.template, row.templateVersion),
+    affiliationOf(row.author.id),
   ]);
 
   return {
@@ -308,6 +320,17 @@ export async function getArticle(
     publishedAt: row.publishedAt?.toISOString() ?? null,
     readTimeMin: readingMinutes(wordsIn(row.content)),
     sponsor: sponsorOf(row.exchangeOpportunities[0]?.agreedBrandName, row.placements[0]?.creativeAsset),
+    academic: row.institution
+      ? {
+          institutionName: row.institution.name,
+          institutionSlug: row.institution.slug,
+          departmentName: row.department?.name ?? null,
+          academicOnly: row.academicOnly,
+          doi: row.doi,
+        }
+      : null,
+    authorAffiliation: affiliation ? { institutionName: affiliation.institutionName, institutionSlug: affiliation.institutionSlug } : null,
+    authorOrcid: row.author.profile?.orcidId ? { id: row.author.profile.orcidId, verified: !!row.author.profile.orcidVerifiedAt } : null,
   };
 }
 

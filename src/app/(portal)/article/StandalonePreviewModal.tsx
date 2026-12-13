@@ -63,6 +63,9 @@ export function StandalonePreviewModal({
     publishedAt: null,
     readTimeMin: readingMinutes(wordCount),
     sponsor: null,
+    academic: null,
+    authorAffiliation: null,
+    authorOrcid: null,
   };
   const noop = () => {};
   return (

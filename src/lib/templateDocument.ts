@@ -89,14 +89,22 @@ export interface TemplateDocument {
 export type ParsedTemplate = { ok: true; value: TemplateDocument } | { ok: false; problems: string[] };
 
 const ID = /^[a-z0-9_]{3,40}$/;
+/** Article.template for a Research Studio paper: this prefix and its paper type. NexBoard template ids may not use it. */
+export const RESEARCH_TEMPLATE_PREFIX = "research_";
 const KEY = /^[a-z0-9_]{1,40}$/;
-/** "[Add ...]" or "[Your ...]": at most 40 characters after Add or Your, no "]" inside. findPlaceholders catches every one. */
-const PLACEHOLDER = /^\[(?:Add|Your) [^\]]{0,39}\]$/;
+/** "[Add ...]" or "[Your ...]": at most 40 characters after Add or Your, no "]", "<", ">" or control characters inside. findPlaceholders catches every one. */
+const PLACEHOLDER = /^\[(?:Add|Your) [^\]<>\u0000-\u001f\u007f]{0,39}\]$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 // control characters, and < or > so nothing in a template can pass for markup
 const NOT_PLAIN = /[\u0000-\u001f\u007f<>]/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Refuses fields the contract does not define, rather than dropping them unseen. */
+function onlyKnown(raw: Record<string, unknown>, known: readonly string[], at: string, problems: string[]) {
+  const extra = Object.keys(raw).filter((k) => !known.includes(k));
+  if (extra.length) problems.push(`${at} has fields the contract does not define: ${extra.join(", ")}.`);
+}
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 
 function plainText(v: unknown, field: string, max: number, problems: string[]): string | null {
@@ -121,6 +129,7 @@ function parseBlock(raw: unknown, i: number, problems: string[]): TemplateBlock 
     return null;
   }
   const before = problems.length;
+  onlyKnown(raw, ["key", "heading", "kind", "placeholder", "items", "required", "boxed"], at, problems);
 
   const key = raw.key;
   if (typeof key !== "string" || !KEY.test(key)) problems.push(`${at}.key must be 1 to 40 characters from a-z, 0-9 and _.`);
@@ -174,6 +183,7 @@ function parseLook(raw: unknown, problems: string[]): TemplateLook | null {
     return null;
   }
   const before = problems.length;
+  onlyKnown(raw, ["headingFont", "bodyFont", "accent", "headingColor", "boxBackground", "coverLayout", "headingStyle", "bodyWidth", "dropCap", "quoteStyle"], "look", problems);
   const font = (f: string) => {
     if (!oneOf(TEMPLATE_FONTS, raw[f])) problems.push(`look.${f} must be one of: ${TEMPLATE_FONTS.join(", ")}.`);
   };
@@ -207,13 +217,15 @@ function parseLook(raw: unknown, problems: string[]): TemplateLook | null {
 
 /**
  * Checks a template document against every rule of the contract. Every broken rule is reported at once, so the
- * whole body can be refused with the full list (nothing is half-saved). The value holds only the known fields.
+ * whole body can be refused with the full list (nothing is half-saved). A field the contract does not define is refused.
  */
 export function parseTemplateDocument(raw: unknown): ParsedTemplate {
   const problems: string[] = [];
   if (!isObject(raw)) return { ok: false, problems: ["The body must be a template document (a JSON object)."] };
+  onlyKnown(raw, ["id", "version", "name", "description", "contentType", "blocks", "look", "approvedAt"], "The template", problems);
 
   if (typeof raw.id !== "string" || !ID.test(raw.id)) problems.push("id must be 3 to 40 characters from a-z, 0-9 and _.");
+  else if (raw.id.startsWith(RESEARCH_TEMPLATE_PREFIX)) problems.push(`id may not start with "${RESEARCH_TEMPLATE_PREFIX}": that is kept for Research Studio papers.`);
   if (typeof raw.version !== "number" || !Number.isInteger(raw.version) || raw.version < 1 || raw.version > 1_000_000)
     problems.push("version must be a whole number from 1.");
   const name = plainText(raw.name, "name", 60, problems);
@@ -401,6 +413,11 @@ export function h2HeadingsOf(contentJson: string): string[] {
   };
   walk(doc);
   return out;
+}
+
+/** Template placeholders ("[Add ...]", "[Your ...]") still left in an article's text, each listed once. */
+export function leftoverPlaceholders(text: string): string[] {
+  return [...new Set(text.match(/\[(?:Add|Your) [^\]]{0,39}\]/g) ?? [])];
 }
 
 /** Required headings missing from the body (compared ignoring case and surrounding spaces). */

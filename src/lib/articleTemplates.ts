@@ -5,7 +5,12 @@
  *
  * Placeholder text is written as "[Add ...]" / "[Your ...]" on purpose: the pre-submit checklist
  * (lib/preSubmitCheck.ts) flags bracketed placeholders, so a left-over one blocks submission.
+ *
+ * Templates now come from MYHitch NexBoard (lib/templates.ts, contract 13zz11). The built-in version 1 documents
+ * below are what NexBoard sends first; they stay as the picker's list while TEMPLATES_FROM_NEXBOARD is off.
  */
+
+import { documentContent, type TemplateBlock, type TemplateDocument, type TemplateLook } from "./templateDocument";
 
 export type TemplateId = "standard_editorial" | "academic_research" | "business_professional";
 
@@ -53,63 +58,93 @@ export function templateOf(id: string | null | undefined): ArticleTemplate | nul
   return ARTICLE_TEMPLATES.find((t) => t.id === id) ?? null;
 }
 
-type Node = { type: string; attrs?: Record<string, unknown>; content?: Node[]; text?: string };
+const HOUSE_LOOK: TemplateLook = {
+  headingFont: "Outfit",
+  bodyFont: "Inter",
+  accent: "#2DA4DF",
+  headingColor: "#0F172A",
+  boxBackground: "#DDF5FF",
+  coverLayout: "inset",
+  headingStyle: "plain",
+  bodyWidth: "standard",
+  dropCap: false,
+  quoteStyle: "line",
+};
 
-const heading = (text: string): Node => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
-const paragraph = (text: string): Node => ({ type: "paragraph", content: [{ type: "text", text }] });
-const bullets = (items: string[]): Node => ({
-  type: "bulletList",
-  content: items.map((text) => ({ type: "listItem", content: [paragraph(text)] })),
+const text = (key: string, heading: string | null, placeholder: string, required = false): TemplateBlock => ({
+  key,
+  heading,
+  kind: "text",
+  placeholder,
+  required,
+  boxed: false,
 });
-const ordered = (items: string[]): Node => ({
-  type: "orderedList",
-  attrs: { start: 1 },
-  content: items.map((text) => ({ type: "listItem", content: [paragraph(text)] })),
+const list = (key: string, heading: string, kind: "bullets" | "numbered", items: string[], required = false): TemplateBlock => ({
+  key,
+  heading,
+  kind,
+  items,
+  required,
+  boxed: false,
 });
 
-/** The template's default blocks as editor (Tiptap) JSON. The headline is the title field and the subtitle is the excerpt. */
-function blocksFor(id: TemplateId): Node[] {
-  switch (id) {
-    case "standard_editorial":
-      return [
-        paragraph("[Add a cover image with the image button]"),
-        heading("Introduction"),
-        paragraph("[Your opening: what happened and why]"),
-        heading("The story"),
-        paragraph("[Add the body of your article]"),
-        heading("Conclusion"),
-        paragraph("[Your conclusion and key takeaway]"),
-      ];
-    case "academic_research":
-      return [
-        heading("Abstract"),
-        paragraph("[Your abstract, about 150-250 words]"),
-        heading("Methodology"),
-        paragraph("[Add your data, sample and methods]"),
-        heading("Findings"),
-        paragraph("[Add your findings, citing (Author, 2026)]"),
-        heading("Discussion"),
-        paragraph("[Add what the findings mean]"),
-        heading("References"),
-        ordered(["[Add reference: Author (Year). Title. Link]"]),
-      ];
-    case "business_professional":
-      return [
-        heading("Executive summary"),
-        paragraph("[Your summary: situation, insight, advice]"),
-        heading("Key insights"),
-        bullets(["[Add insight 1]", "[Add insight 2]", "[Add insight 3]"]),
-        heading("Data and charts"),
-        paragraph("[Add a chart or table, with its source]"),
-        heading("Recommendations"),
-        ordered(["[Add recommendation 1]", "[Add recommendation 2]"]),
-      ];
-  }
-}
+/**
+ * Version 1 of the three templates, as NexBoard sends them first (contract 13zz11, Part 1): today's blocks and
+ * Lens's house look, so a version 1 article looks exactly as before. The picker uses these while
+ * TEMPLATES_FROM_NEXBOARD is not "on", and they are the fallback for articles of version 1 that NexBoard has not sent.
+ */
+export const BUILTIN_TEMPLATES: Readonly<Record<TemplateId, TemplateDocument>> = {
+  standard_editorial: {
+    id: "standard_editorial",
+    version: 1,
+    name: "Standard Editorial",
+    description: "News, general articles and opinions.",
+    contentType: "Blog",
+    blocks: [
+      { key: "cover", heading: null, kind: "image", placeholder: "[Add a cover image with the image button]", required: false, boxed: false },
+      text("introduction", "Introduction", "[Your opening: what happened and why]"),
+      text("story", "The story", "[Add the body of your article]"),
+      text("conclusion", "Conclusion", "[Your conclusion and key takeaway]"),
+    ],
+    look: HOUSE_LOOK,
+    approvedAt: "2026-12-13T00:00:00.000Z",
+  },
+  academic_research: {
+    id: "academic_research",
+    version: 1,
+    name: "Academic & Research",
+    description: "Research articles with abstract, methodology, findings and references.",
+    contentType: "Research Paper",
+    blocks: [
+      text("abstract", "Abstract", "[Your abstract, about 150-250 words]", true),
+      text("methodology", "Methodology", "[Add your data, sample and methods]", true),
+      text("findings", "Findings", "[Add your findings, citing (Author, 2026)]", true),
+      text("discussion", "Discussion", "[Add what the findings mean]"),
+      list("references", "References", "numbered", ["[Add reference: Author (Year). Title. Link]"], true),
+    ],
+    look: HOUSE_LOOK,
+    approvedAt: "2026-12-13T00:00:00.000Z",
+  },
+  business_professional: {
+    id: "business_professional",
+    version: 1,
+    name: "Business & Professional",
+    description: "Industry insights, analysis and professional commentary.",
+    contentType: "Report",
+    blocks: [
+      text("summary", "Executive summary", "[Your summary: situation, insight, advice]", true),
+      list("insights", "Key insights", "bullets", ["[Add insight 1]", "[Add insight 2]", "[Add insight 3]"], true),
+      text("data", "Data and charts", "[Add a chart or table, with its source]"),
+      list("recommendations", "Recommendations", "numbered", ["[Add recommendation 1]", "[Add recommendation 2]"], true),
+    ],
+    look: HOUSE_LOOK,
+    approvedAt: "2026-12-13T00:00:00.000Z",
+  },
+};
 
-/** A new article's editor content for the template, as the JSON string the editor and the database store. */
+/** A new article's editor content for a built-in template, as the JSON string the editor and the database store. */
 export function templateContent(id: TemplateId): string {
-  return JSON.stringify({ type: "doc", content: blocksFor(id) });
+  return documentContent(BUILTIN_TEMPLATES[id]);
 }
 
 /** Languages offered for an article (spec: language is a required field). */

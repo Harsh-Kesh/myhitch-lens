@@ -16,12 +16,8 @@ import { cn } from "@/lib/cn";
 import { LICENSE_OPTIONS } from "@/lib/licenses";
 
 import type { ArticleDestination, ArticleFormat } from "@prisma/client";
-import {
-  ARTICLE_LANGUAGES,
-  ARTICLE_TEMPLATES,
-  templateContent,
-  type TemplateId,
-} from "@/lib/articleTemplates";
+import { ARTICLE_LANGUAGES } from "@/lib/articleTemplates";
+import type { PickerTemplate, TemplateView } from "@/lib/templateDocument";
 import { StandalonePreviewModal } from "../article/StandalonePreviewModal";
 
 import { LegalReviewModal } from "./LegalReviewModal";
@@ -32,6 +28,7 @@ import type { ChecklistItem } from "@/lib/preSubmitCheck";
 
 import {
   createDraft,
+  listPickerTemplates,
   saveDraft,
   submitForReview,
   listTags,
@@ -82,7 +79,8 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
   const [categoryId, setCategoryId] = useState("");
   const [language, setLanguage] = useState("en");
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
-  const [startingTemplate, setStartingTemplate] = useState<TemplateId | null>(null);
+  const [templateView, setTemplateView] = useState<TemplateView | null>(null);
+  const [startingTemplate, setStartingTemplate] = useState<string | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const standalone = format === "standalone";
 
@@ -279,6 +277,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
         if (draft.destination) setDestination(draft.destination);
         setFormat(draft.format);
         setTemplate(draft.template);
+        setTemplateView(draft.templateView);
         setLanguage(draft.language || "en");
         // A new draft holds a placeholder category until the author chooses one on submit; an article
         // sent back for changes keeps the category it was submitted under.
@@ -561,7 +560,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
   }
 
   // Standalone: picking a template creates the draft with the template's blocks, then opens the editor on it.
-  async function startFromTemplate(id: TemplateId) {
+  async function startFromTemplate(id: string) {
     setStartingTemplate(id);
     setTemplateError(null);
     try {
@@ -570,11 +569,11 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
         setTemplateError(result.error);
         return;
       }
-      const preset = ARTICLE_TEMPLATES.find((t) => t.id === id);
       initialLoadRef.current = true;
-      setTemplate(id);
-      setContent(templateContent(id));
-      if (preset) setContentType(preset.contentType);
+      setTemplate(result.template);
+      setTemplateView(result.templateView);
+      setContent(result.content);
+      setContentType(result.contentType);
       setArticleId(result.id);
       window.history.replaceState(null, "", `?draft=${result.id}`);
     } catch {
@@ -779,7 +778,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
           author={profile.name}
           authorVerified={profile.verified}
           category={categories.find((c) => c.id === categoryId)?.name ?? "Choose a category"}
-          template={template}
+          templateView={templateView}
           language={language}
           wordCount={wordCount}
           onClose={() => setShowPreview(false)}
@@ -1630,16 +1629,31 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
   );
 }
 
-/** Standalone: the three MVP templates. Each pre-fills the editor with its default blocks. */
+/**
+ * Standalone: the templates MYHitch NexBoard has signed off, served by Lens (contract 13zz11), each at its newest
+ * version. Each pre-fills the editor with its blocks.
+ */
 function TemplatePicker({
   starting,
   error,
   onPick,
 }: {
-  starting: TemplateId | null;
+  starting: string | null;
   error: string | null;
-  onPick: (id: TemplateId) => void;
+  onPick: (id: string) => void;
 }) {
+  const [templates, setTemplates] = useState<PickerTemplate[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    listPickerTemplates()
+      .then((r) => live && setTemplates(r.templates))
+      .catch(() => live && setLoadError(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   return (
     <section aria-labelledby="template-picker" className="rounded-xl border border-line bg-bg-secondary p-6 max-[640px]:p-4">
       <h2 id="template-picker" className="font-heading text-lg font-bold text-text-main">
@@ -1648,8 +1662,15 @@ function TemplatePicker({
       <p className="mt-1 text-[13px] text-text-muted">
         A template only gives you a starting structure. You can change every block once you start writing.
       </p>
+      {loadError ? (
+        <p className="mt-5 text-[13px] text-danger">Couldn&apos;t load the templates. Refresh the page to try again.</p>
+      ) : templates === null ? (
+        <p className="mt-5 text-[13px] text-text-muted">Loading templates…</p>
+      ) : templates.length === 0 ? (
+        <p className="mt-5 text-[13px] text-text-muted">No templates are available yet.</p>
+      ) : (
       <div className="mt-5 grid grid-cols-3 gap-4 max-[900px]:grid-cols-1">
-        {ARTICLE_TEMPLATES.map((t) => (
+        {templates.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -1660,11 +1681,11 @@ function TemplatePicker({
               starting === t.id && "border-primary bg-primary-glow",
             )}
           >
-            <span className="font-heading text-[15px] font-bold text-text-main">{t.label}</span>
+            <span className="font-heading text-[15px] font-bold text-text-main">{t.name}</span>
             <span className="mt-1 text-[12.5px] text-text-muted">{t.description}</span>
             <span className="mt-4 flex flex-wrap gap-1.5">
-              {t.blocks.map((b) => (
-                <span key={b} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] font-semibold text-text-muted">
+              {t.chips.map((b, i) => (
+                <span key={`${i}-${b}`} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] font-semibold text-text-muted">
                   {b}
                 </span>
               ))}
@@ -1675,6 +1696,7 @@ function TemplatePicker({
           </button>
         ))}
       </div>
+      )}
       {error && <p className="mt-4 text-[13px] text-danger">{error}</p>}
     </section>
   );

@@ -474,6 +474,87 @@
     pointer-events: none;
     height: 0;
   }
+
+  /* Standalone reading page: the article's template look (contract 13zz11; lib/templateLook.ts sets the variables).
+     The page background, body text colour and mobile layout stay Lens's own. */
+  .tpl-look .tpl-accent {
+    color: var(--tpl-accent);
+  }
+  .tpl-look .tpl-heading {
+    color: var(--tpl-heading-color);
+    font-family: var(--tpl-heading-font);
+  }
+  .tpl-look .tpl-body {
+    font-family: var(--tpl-body-font);
+    counter-reset: tpl-h2;
+  }
+  .tpl-look .tpl-body .tiptap h2,
+  .tpl-look .tpl-body .tiptap h3,
+  .tpl-look .tpl-body .tiptap h4 {
+    color: var(--tpl-heading-color);
+    font-family: var(--tpl-heading-font);
+  }
+  .tpl-look .tpl-body .tiptap a {
+    color: var(--tpl-accent);
+  }
+  .tpl-look[data-heading-style="accent_rule"] .tpl-body .tiptap h2 {
+    border-top: 2px solid var(--tpl-accent);
+    padding-top: 0.55em;
+  }
+  .tpl-look[data-heading-style="accent_bar"] .tpl-body .tiptap h2 {
+    border-left: 4px solid var(--tpl-accent);
+    padding-left: 0.6em;
+  }
+  .tpl-look[data-heading-style="numbered"] .tpl-body .tiptap h2::before {
+    counter-increment: tpl-h2;
+    content: counter(tpl-h2) ". ";
+    color: var(--tpl-accent);
+  }
+  .tpl-look[data-quote-style="line"] .tpl-body .tiptap blockquote {
+    border-left-color: var(--tpl-accent);
+  }
+  .tpl-look[data-quote-style="large"] .tpl-body .tiptap blockquote {
+    position: relative;
+    border-left: 0;
+    margin: 1.25em 0;
+    padding: 0.2em 0 0.2em 1.6em;
+    font-family: var(--tpl-heading-font);
+    font-size: 1.35em;
+    font-style: normal;
+    line-height: 1.4;
+    color: var(--tpl-heading-color);
+  }
+  .tpl-look[data-quote-style="large"] .tpl-body .tiptap blockquote::before {
+    content: "\201C";
+    position: absolute;
+    left: 0;
+    top: -0.1em;
+    font-size: 2em;
+    line-height: 1;
+    color: var(--tpl-accent);
+  }
+  .tpl-look[data-drop-cap="true"] .tpl-body > :first-child .tiptap > p:first-of-type::first-letter {
+    float: left;
+    margin: 0.05em 0.12em 0 0;
+    font-family: var(--tpl-heading-font);
+    font-size: 3.4em;
+    font-weight: 700;
+    line-height: 0.85;
+    color: var(--tpl-heading-color);
+  }
+  .tpl-look .tpl-box {
+    margin: 1.25em 0;
+    border-radius: 12px;
+    background: var(--tpl-box);
+    padding: 0.4em 1.25em 0.6em;
+  }
+  /* the read-only editor paints its own card; inside a box the tint shows through */
+  .tpl-look .tpl-box > div {
+    background: transparent;
+  }
+  .tpl-look .tpl-box .tiptap > h2:first-child {
+    margin-top: 0.6em;
+  }
 }
 
 /* Keyframes referenced by the `--animate-*` theme entries above. */

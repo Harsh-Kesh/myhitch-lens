@@ -24,7 +24,10 @@ const TYPE_LABEL: Record<ExchangeOpportunityType, string> = {
   other: "Other",
 };
 
+const IN_PLAY = ["awaiting_approval", "open", "in_negotiation", "agreement_pending"];
+
 const STATUS_LABEL: Record<string, string> = {
+  awaiting_approval: "Awaiting MYHitch approval",
   open: "Open — awaiting a business",
   in_negotiation: "In negotiation",
   agreement_pending: "Agreement pending approval",
@@ -52,7 +55,7 @@ export function ExchangeHub({
   const [isPending, startTransition] = useTransition();
   const [showSubmit, setShowSubmit] = useState(false);
 
-  const openCount = opportunities.filter((o) => ["open", "in_negotiation", "agreement_pending"].includes(o.status)).length;
+  const openCount = opportunities.filter((o) => IN_PLAY.includes(o.status)).length;
   const publishedCount = opportunities.filter((o) => o.status === "published").length;
   const atLimit = listingLimit !== null && openCount >= listingLimit;
 
@@ -137,7 +140,7 @@ export function ExchangeHub({
                     className={cn(
                       "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold",
                       (o.status === "open" || o.status === "in_negotiation") && "bg-primary-glow text-primary",
-                      o.status === "agreement_pending" && "bg-warning/10 text-warning",
+                      (o.status === "agreement_pending" || o.status === "awaiting_approval") && "bg-warning/10 text-warning",
                       o.status === "published" && "bg-success/10 text-success",
                       (o.status === "rejected" || o.status === "cancelled") && "bg-danger/10 text-danger",
                     )}
@@ -161,7 +164,7 @@ export function ExchangeHub({
                   </div>
                 )}
 
-                {["open", "in_negotiation", "agreement_pending"].includes(o.status) && (
+                {IN_PLAY.includes(o.status) && (
                   <div className="mt-3">
                     <Button size="sm" variant="secondary" disabled={isPending} onClick={() => doCancel(o.id)}>
                       Withdraw Submission

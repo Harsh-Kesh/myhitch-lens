@@ -7,7 +7,15 @@ import { getEntitlements, upgradeMessage } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { mintProvenance } from "@/lib/provenance";
 import { feeFor, round2 } from "@/lib/marketplace";
-import { EXCHANGE_ELIGIBLE_STATUSES, EXCHANGE_OPEN_STATUSES, countActiveListings, isCopyrightClear } from "@/lib/exchange";
+import {
+  EXCHANGE_EDITOR_STATUSES,
+  EXCHANGE_ELIGIBLE_STATUSES,
+  EXCHANGE_OPEN_STATUSES,
+  countActiveListings,
+  exchangeGateOn,
+  isCopyrightClear,
+  notifyEditorsOfSubmission,
+} from "@/lib/exchange";
 import { isSuspended } from "@/lib/authGuards";
 import { isEligibleToSubmit } from "@/lib/verification";
 import { syncContributorRank } from "@/lib/ranking";
@@ -98,8 +106,11 @@ export async function submitToExchangeHub(input: {
   });
   if (existingOpen) return { error: "This article already has an open Exchange Hub submission." };
 
+  // With NexBoard's gate on, the submission waits for MYHitch's approval before the editors see it (contract 13zz11).
+  const gated = exchangeGateOn();
   const opportunity = await prisma.exchangeOpportunity.create({
     data: {
+      status: gated ? "awaiting_approval" : "open",
       articleId: input.articleId,
       authorId: user.id,
       type: input.type,
@@ -112,24 +123,11 @@ export async function submitToExchangeHub(input: {
     },
   });
 
-  const editors = await prisma.user.findMany({
-    where: { role: { in: ["editor", "admin"] } },
-    select: { id: true },
+  await prisma.article.update({
+    where: { id: input.articleId },
+    data: { status: "pending_exchange", destination: "exchange_hub" },
   });
-
-  await prisma.$transaction([
-    prisma.article.update({
-      where: { id: input.articleId },
-      data: { status: "pending_exchange", destination: "exchange_hub" },
-    }),
-    prisma.notification.createMany({
-      data: editors.map((e) => ({
-        userId: e.id,
-        type: "exchange_submitted",
-        text: `New Exchange Hub opportunity submitted: "${article.title}" — review it in the Editorial Queue.`,
-      })),
-    }),
-  ]);
+  if (!gated) await notifyEditorsOfSubmission(article.title);
   await logEvent(opportunity.id, user.id, "submitted", description);
 
   revalidatePath("/exchange");
@@ -221,7 +219,7 @@ export async function recordExchangeAgreement(input: {
 
   const opportunity = await prisma.exchangeOpportunity.findUnique({ where: { id: input.opportunityId } });
   if (!opportunity) return { error: "Opportunity not found." };
-  if (!EXCHANGE_OPEN_STATUSES.includes(opportunity.status)) return { error: "This opportunity is already resolved." };
+  if (!EXCHANGE_EDITOR_STATUSES.includes(opportunity.status)) return { error: "This opportunity is already resolved." };
 
   await prisma.exchangeOpportunity.update({
     where: { id: input.opportunityId },
@@ -330,7 +328,7 @@ export async function rejectExchangeOpportunity(opportunityId: string, note: str
     include: { article: { select: { title: true } } },
   });
   if (!opportunity) return { error: "Opportunity not found." };
-  if (!EXCHANGE_OPEN_STATUSES.includes(opportunity.status)) return { error: "This opportunity is already resolved." };
+  if (!EXCHANGE_EDITOR_STATUSES.includes(opportunity.status)) return { error: "This opportunity is already resolved." };
 
   await prisma.$transaction([
     prisma.exchangeOpportunity.update({

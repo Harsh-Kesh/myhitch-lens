@@ -2,6 +2,7 @@
 
 import type { ArticleDetail } from "@/lib/articles";
 import { readingMinutes } from "@/lib/articleTemplates";
+import type { TemplateView } from "@/lib/templateDocument";
 import { StandaloneArticle } from "./StandaloneArticle";
 
 /** Standalone: the article as its published page will show it. */
@@ -12,7 +13,7 @@ export function StandalonePreviewModal({
   author,
   authorVerified,
   category,
-  template,
+  templateView,
   language,
   wordCount,
   viewerIsAuthor = true,
@@ -24,7 +25,8 @@ export function StandalonePreviewModal({
   author: string;
   authorVerified: boolean;
   category: string;
-  template: string | null;
+  /** The article's own template version: the preview shows its look. */
+  templateView: TemplateView | null;
   language: string;
   wordCount: number;
   /** The author sees the author's commercial box; an editor sees what readers will see. */
@@ -52,7 +54,9 @@ export function StandalonePreviewModal({
     comments: [],
     seo: null,
     format: "standalone",
-    template,
+    template: templateView?.id ?? null,
+    templateVersion: templateView?.version ?? null,
+    templateView,
     summary: excerpt,
     contentType: "",
     language,

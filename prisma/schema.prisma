@@ -106,6 +106,8 @@ enum ExchangeOpportunityType {
 }
 
 enum ExchangeOpportunityStatus {
+  /// waiting for MYHitch NexBoard's approval before Lens's editors see it (NEXBOARD_EXCHANGE_GATE=on)
+  awaiting_approval
   open
   in_negotiation
   agreement_pending
@@ -384,8 +386,10 @@ model Article {
   status      ArticleStatus @default(draft)
   destination ArticleDestination @default(main_app)
   format      ArticleFormat @default(magazine)
-  /// Standalone articles: the template preset the author started from (lib/articleTemplates.ts). Null for magazine articles.
+  /// Standalone articles: the template the author started from (lib/templates.ts). Null for magazine articles.
   template    String?
+  /// The template version the article started with; kept for good. Null with `template` set means version 1.
+  templateVersion Int?
   /// BCP 47 language tag of the article text, e.g. "en".
   language    String        @default("en")
   lane        PublishLane   @default(public)
@@ -807,6 +811,8 @@ model ExchangeOpportunity {
   resolvedById    String?
   resolvedBy      User?     @relation("ExchangeResolvedBy", fields: [resolvedById], references: [id])
   resolvedAt      DateTime?
+  /// when MYHitch NexBoard approved or rejected the submission (plan 13zz11)
+  nexboardDecidedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -987,4 +993,35 @@ model AcademicAccessRequest {
   @@index([status, createdAt])
   @@index([emailDomain, status])
   @@index([requestedById])
+}
+
+/** Whether writers are offered a template on the picker. NexBoard sets it (plan 13zz11). */
+enum TemplateStatus {
+  live
+  retired
+}
+
+/**
+ * An article template designed and signed off in MYHitch NexBoard (plan 13zz11). Lens keeps every version it
+ * receives and never deletes one: an article keeps the version it started with for good.
+ */
+model ArticleTemplate {
+  /// e.g. "academic_research"; the same across versions
+  id        String                   @id
+  status    TemplateStatus           @default(live)
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+  versions  ArticleTemplateVersion[]
+}
+
+model ArticleTemplateVersion {
+  id         String          @id @default(cuid())
+  templateId String
+  template   ArticleTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  version    Int
+  /// the template document as NexBoard sent it, after Lens's checks (lib/templateDocument.ts)
+  document   Json
+  receivedAt DateTime        @default(now())
+
+  @@unique([templateId, version])
 }

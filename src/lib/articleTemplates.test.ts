@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { blocksOf } from "./articleBlocks";
 import {
   ARTICLE_TEMPLATES,
+  BUILTIN_TEMPLATES,
   isLanguageCode,
   isTemplateId,
   readingMinutes,
@@ -11,6 +12,7 @@ import {
   templateOf,
 } from "./articleTemplates";
 import { findPlaceholders } from "./preSubmitCheck";
+import { canonicalJson, parseTemplateDocument } from "./templateDocument";
 import { articleJsonToText } from "./writingCheck";
 
 describe("article templates", () => {
@@ -45,6 +47,19 @@ describe("article templates", () => {
     });
   }
 
+  for (const template of ARTICLE_TEMPLATES) {
+    it(`${template.label}: version 1 passes every rule NexBoard's templates must pass`, () => {
+      const parsed = parseTemplateDocument(JSON.parse(JSON.stringify(BUILTIN_TEMPLATES[template.id])));
+      assert.deepEqual(parsed.ok ? [] : parsed.problems, []);
+      assert.equal(BUILTIN_TEMPLATES[template.id].name, template.label);
+      assert.equal(BUILTIN_TEMPLATES[template.id].contentType, template.contentType);
+    });
+
+    it(`${template.label}: version 1 starts the editor exactly as the hand-written template did`, () => {
+      assert.equal(canonicalJson(JSON.parse(templateContent(template.id))), canonicalJson(LEGACY[template.id]));
+    });
+  }
+
   it("academic template carries its spec blocks", () => {
     const headings = blocksOf(templateContent("academic_research"))
       .filter((b) => b.type === "heading")
@@ -73,3 +88,52 @@ describe("language and reading time", () => {
     assert.equal(readingMinutes(1000), 5);
   });
 });
+
+// The editor content the templates produced before they became documents (articleTemplates.ts at b0f1693).
+type N = { type: string; attrs?: Record<string, unknown>; content?: N[]; text?: string };
+const h = (text: string): N => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+const p = (text: string): N => ({ type: "paragraph", content: [{ type: "text", text }] });
+const ul = (items: string[]): N => ({ type: "bulletList", content: items.map((t) => ({ type: "listItem", content: [p(t)] })) });
+const ol = (items: string[]): N => ({ type: "orderedList", attrs: { start: 1 }, content: items.map((t) => ({ type: "listItem", content: [p(t)] })) });
+const LEGACY: Record<string, N> = {
+  standard_editorial: {
+    type: "doc",
+    content: [
+      p("[Add a cover image with the image button]"),
+      h("Introduction"),
+      p("[Your opening: what happened and why]"),
+      h("The story"),
+      p("[Add the body of your article]"),
+      h("Conclusion"),
+      p("[Your conclusion and key takeaway]"),
+    ],
+  },
+  academic_research: {
+    type: "doc",
+    content: [
+      h("Abstract"),
+      p("[Your abstract, about 150-250 words]"),
+      h("Methodology"),
+      p("[Add your data, sample and methods]"),
+      h("Findings"),
+      p("[Add your findings, citing (Author, 2026)]"),
+      h("Discussion"),
+      p("[Add what the findings mean]"),
+      h("References"),
+      ol(["[Add reference: Author (Year). Title. Link]"]),
+    ],
+  },
+  business_professional: {
+    type: "doc",
+    content: [
+      h("Executive summary"),
+      p("[Your summary: situation, insight, advice]"),
+      h("Key insights"),
+      ul(["[Add insight 1]", "[Add insight 2]", "[Add insight 3]"]),
+      h("Data and charts"),
+      p("[Add a chart or table, with its source]"),
+      h("Recommendations"),
+      ol(["[Add recommendation 1]", "[Add recommendation 2]"]),
+    ],
+  },
+};

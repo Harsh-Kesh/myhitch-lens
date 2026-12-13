@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
 
 import { BookmarkIcon, BriefcaseIcon, HeartIcon, LinkIcon, SendIcon } from "@/components/ui/icons";
 import { RichContentRenderer } from "@/components/ui/RichEditor";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { cn } from "@/lib/cn";
 import type { ArticleDetail } from "@/lib/articles";
-import { languageLabel, templateOf } from "@/lib/articleTemplates";
+import { languageLabel } from "@/lib/articleTemplates";
+import { lookStyle, splitForLook } from "@/lib/templateLook";
 
 const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL;
 
@@ -20,6 +22,9 @@ function formatDate(iso: string | null): string | null {
  * The reading page of a standalone article (Independent Article Exchange, spec section 2): a web article on its
  * own, never a magazine page. Order: category, headline, subtitle, author and date, disclosure, content,
  * VIBE / comment / share / save, then the commercial opportunities link.
+ *
+ * The article shows its own template version's look (contract 13zz11): fonts, colours, heading and quote styles,
+ * column width, drop cap, boxed blocks and the cover layout. The order of the page is not part of the template.
  */
 export function StandaloneArticle({
   article,
@@ -35,23 +40,46 @@ export function StandaloneArticle({
   onShare: () => void;
 }) {
   const published = formatDate(article.publishedAt);
-  const template = templateOf(article.template);
+  const view = article.templateView;
+  const look = view?.look ?? null;
+  const parts = splitForLook(article.content, view);
+  const beside = look?.coverLayout === "beside_headline" && parts.cover !== null;
+  // the read-only editor keeps its writing padding and 60vh minimum height; a reading page needs neither
+  const reader = "[&_.ProseMirror]:min-h-0! [&_.ProseMirror]:px-0! [&_.ProseMirror]:py-0!";
+  const coverClass = cn(reader, "[&_.rt-media]:my-0! [&_.rt-media-box]:w-full! [&_.rt-media-box]:mx-0!");
   const action =
     "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12.5px] font-semibold text-text-muted transition-colors hover:bg-surface-hover hover:text-text-main disabled:opacity-60";
 
   return (
     <article
       lang={article.language}
-      className="mx-auto max-w-[720px] rounded-xl border border-line bg-bg-secondary px-10 py-9 max-[640px]:px-5 max-[640px]:py-6"
+      style={view ? (lookStyle(view) as CSSProperties) : undefined}
+      data-heading-style={look?.headingStyle}
+      data-quote-style={look?.quoteStyle}
+      data-drop-cap={look?.dropCap ? "true" : undefined}
+      className={cn(
+        "mx-auto rounded-xl border border-line bg-bg-secondary px-10 py-9 max-[640px]:px-5 max-[640px]:py-6",
+        look?.bodyWidth === "narrow" ? "max-w-[640px]" : "max-w-[720px]",
+        view && "tpl-look",
+      )}
     >
       <header>
-        <p className="text-[12px] font-bold tracking-[0.08em] text-primary uppercase">{article.category}</p>
-        <h1 className="mt-2 font-heading text-[34px] leading-[1.15] font-bold text-text-main max-[640px]:text-[26px]">
-          {article.title}
-        </h1>
-        {article.summary && article.summary !== article.title && (
-          <p className="mt-3 text-[16.5px] leading-[1.5] text-text-muted max-[640px]:text-[15px]">{article.summary}</p>
-        )}
+        <div className={cn(beside && "grid grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] items-center gap-6 max-[640px]:flex max-[640px]:flex-col-reverse max-[640px]:items-stretch max-[640px]:gap-4")}>
+          <div className="min-w-0">
+            <p className={cn("text-[12px] font-bold tracking-[0.08em] uppercase", view ? "tpl-accent" : "text-primary")}>{article.category}</p>
+            <h1 className={cn("mt-2 text-[34px] leading-[1.15] font-bold max-[640px]:text-[26px]", view ? "tpl-heading" : "font-heading text-text-main")}>
+              {article.title}
+            </h1>
+            {article.summary && article.summary !== article.title && (
+              <p className="mt-3 text-[16.5px] leading-[1.5] text-text-muted max-[640px]:text-[15px]">{article.summary}</p>
+            )}
+          </div>
+          {beside && (
+            <div className={coverClass}>
+              <RichContentRenderer content={parts.cover!} />
+            </div>
+          )}
+        </div>
 
         <div className="mt-5 flex items-center gap-3 border-b border-line pb-5">
           <div
@@ -72,9 +100,9 @@ export function StandaloneArticle({
               {article.language !== "en" && <> · {languageLabel(article.language)}</>}
             </p>
           </div>
-          {template && (
+          {view && (
             <span className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[10.5px] font-semibold text-text-muted max-[480px]:hidden">
-              {template.label}
+              {view.name}
             </span>
           )}
         </div>
@@ -90,9 +118,24 @@ export function StandaloneArticle({
         </aside>
       )}
 
-      {/* the read-only editor keeps its writing padding and 60vh minimum height; a reading page needs neither */}
-      <div className="mt-5 text-[15.5px] leading-[1.7] [&_.ProseMirror]:min-h-0! [&_.ProseMirror]:px-0! [&_.ProseMirror]:py-0!">
-        <RichContentRenderer content={article.content} />
+      {parts.cover && !beside && (
+        <div className={cn("mt-5 -mx-10 max-[640px]:-mx-5 [&_img]:rounded-none!", coverClass)}>
+          <RichContentRenderer content={parts.cover} />
+        </div>
+      )}
+
+      <div className={cn("mt-5 text-[15.5px] leading-[1.7]", reader, view && "tpl-body")}>
+        {parts.segments.map((segment, i) =>
+          segment.boxed ? (
+            <div key={i} className="tpl-box">
+              <RichContentRenderer content={segment.content} />
+            </div>
+          ) : (
+            <div key={i}>
+              <RichContentRenderer content={segment.content} />
+            </div>
+          ),
+        )}
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-1 border-y border-line py-2">

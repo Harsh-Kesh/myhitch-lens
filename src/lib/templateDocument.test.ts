@@ -6,6 +6,7 @@ import { findPlaceholders } from "./preSubmitCheck";
 import {
   canonicalJson,
   documentContent,
+  leftoverPlaceholders,
   missingRequiredHeadings,
   parseTemplateDocument,
   pickerTemplateOf,
@@ -141,17 +142,45 @@ describe("template documents from NexBoard", () => {
     assert.ok(problems.some((p) => p.startsWith("approvedAt")));
   });
 
-  it("keeps only the known fields", () => {
+  it("refuses fields the contract does not define, at every level", () => {
     const doc = example();
-    (doc as Record<string, unknown>).extra = "dropped";
+    (doc as Record<string, unknown>).extra = "x";
+    doc.blocks[0].script = "x";
+    (doc.look as Record<string, unknown>).css = "x";
     const r = parseTemplateDocument(doc);
-    assert.ok(r.ok);
-    assert.equal("extra" in r.value, false);
+    assert.equal(r.ok, false);
+    if (r.ok) return;
+    assert.ok(r.problems.some((p) => p.startsWith("The template has fields") && p.includes("extra")));
+    assert.ok(r.problems.some((p) => p.startsWith("blocks[0] has fields") && p.includes("script")));
+    assert.ok(r.problems.some((p) => p.startsWith("look has fields") && p.includes("css")));
+  });
+
+  it("refuses markup in placeholders and list items", () => {
+    const doc = example();
+    doc.blocks[0].placeholder = "[Add <b>summary</b>]";
+    doc.blocks[1].items = ["[Add <script>]"];
+    const r = parseTemplateDocument(doc);
+    assert.equal(r.ok, false);
+    if (r.ok) return;
+    assert.ok(r.problems.some((p) => p.startsWith("blocks[0].placeholder")));
+    assert.ok(r.problems.some((p) => p.startsWith("blocks[1].items[0]")));
+  });
+
+  it("keeps the research_ prefix for Research Studio papers", () => {
+    const r = parseTemplateDocument({ ...example(), id: "research_imrad" });
+    assert.equal(r.ok, false);
   });
 
   it("compares documents whatever their key order", () => {
     assert.equal(canonicalJson({ b: 1, a: [{ d: 2, c: 3 }] }), canonicalJson({ a: [{ c: 3, d: 2 }], b: 1 }));
     assert.notEqual(canonicalJson({ a: 1 }), canonicalJson({ a: 2 }));
+  });
+});
+
+describe("placeholders left in an article", () => {
+  it("lists each template placeholder once and ignores other brackets", () => {
+    assert.deepEqual(leftoverPlaceholders("Intro [Add insight 1] then [Add insight 1] and [Your summary] [see note] [add lower]"), ["[Add insight 1]", "[Your summary]"]);
+    assert.deepEqual(leftoverPlaceholders("All written."), []);
   });
 });
 

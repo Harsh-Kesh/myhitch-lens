@@ -42,7 +42,7 @@ import {
   type ChecklistItem,
 } from "@/lib/preSubmitCheck";
 import { isLanguageCode } from "@/lib/articleTemplates";
-import { documentContent, missingRequiredHeadings, requiredHeadings, templateViewOf, type PickerTemplate, type TemplateView } from "@/lib/templateDocument";
+import { documentContent, leftoverPlaceholders, missingRequiredHeadings, requiredHeadings, templateViewOf, type PickerTemplate, type TemplateView } from "@/lib/templateDocument";
 import { pickableTemplate, pickerList, templateDocument, templatesFromNexboard } from "@/lib/templates";
 import type { ArticleDestination, ArticleFormat, Prisma } from "@prisma/client";
 
@@ -226,7 +226,7 @@ export async function submitForReview(input: {
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
-    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true, format: true },
+    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true, format: true, template: true, templateVersion: true },
   });
   if (!article) return { error: "Article not found." };
   if (article.authorId !== session.user.id) return { error: "Not your article." };
@@ -278,6 +278,20 @@ export async function submitForReview(input: {
     return { error: "Article body is too short. Write at least a few sentences." };
   }
   const words = contentText.trim().split(/\s+/).length;
+
+  // A template article keeps every required section and loses every placeholder before it is submitted (contract 13zz11).
+  // The pre-submit checklist shows the same checks; this is the gate.
+  if (standalone && article.template) {
+    const templateDoc = await templateDocument(article.template, article.templateVersion);
+    const gone = templateDoc ? missingRequiredHeadings(requiredHeadings(templateDoc), article.content) : [];
+    if (gone.length) {
+      return { error: `${templateDoc!.name} needs ${gone.map((h) => `“${h}”`).join(", ")} as a heading. Add it back, then submit.` };
+    }
+    const left = leftoverPlaceholders(contentText);
+    if (left.length) {
+      return { error: `Replace the template's placeholder text before submitting: ${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""}.` };
+    }
+  }
 
   // Each plan gives an approved article a fixed number of magazine pages (Free: 2). A standalone article
   // never goes into the magazine, so it has no page limit.

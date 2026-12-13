@@ -140,22 +140,33 @@ export async function decideOpportunity(id: string, decision: "approved" | "reje
   if (decision === "approved") {
     if (opportunity.status === "open") return done("open", false); // already approved (or never gated): a repeat
     if (opportunity.status !== "awaiting_approval") return conflict(opportunity.status);
-    const claim = await prisma.exchangeOpportunity.updateMany({
-      where: { id, status: "awaiting_approval" },
-      data: { status: "open", nexboardDecidedAt: now },
+    // The status, the writer's notice and the history entry are saved together, so the writer is never left
+    // untold: if any part fails, nothing is saved and NexBoard's retry starts again from awaiting_approval.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const claim = await tx.exchangeOpportunity.updateMany({
+        where: { id, status: "awaiting_approval" },
+        data: { status: "open", nexboardDecidedAt: now },
+      });
+      if (claim.count !== 1) return false;
+      await tx.notification.create({
+        data: {
+          userId: opportunity.authorId,
+          type: "exchange_approved",
+          text: `MYHitch approved your Exchange Hub submission for "${title}". It's now with the Lens editors.`,
+        },
+      });
+      await tx.exchangeOpportunityEvent.create({
+        data: { opportunityId: id, actorId: null, action: "nexboard_approved", note: `${NOTE_PREFIX} approved the submission.` },
+      });
+      return true;
     });
-    if (claim.count !== 1) return decideOpportunity(id, decision, reasons); // changed under us: answer for its new status
-    await prisma.notification.create({
-      data: {
-        userId: opportunity.authorId,
-        type: "exchange_approved",
-        text: `MYHitch approved your Exchange Hub submission for "${title}". It's now with the Lens editors.`,
-      },
-    });
-    await notifyEditorsOfSubmission(title);
-    await prisma.exchangeOpportunityEvent.create({
-      data: { opportunityId: id, actorId: null, action: "nexboard_approved", note: `${NOTE_PREFIX} approved the submission.` },
-    });
+    if (!claimed) return decideOpportunity(id, decision, reasons); // changed under us: answer for its new status
+    // The editors' notice comes after the decision is saved; if it fails the decision still stands and is reported.
+    try {
+      await notifyEditorsOfSubmission(title);
+    } catch (err) {
+      console.error("[nexboard exchange] editors not notified of approved submission", id, err);
+    }
     refresh();
     return done("open", true);
   }

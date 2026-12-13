@@ -339,7 +339,7 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
             author={selected.author}
             authorVerified={selected.authorVerified}
             category={selected.category}
-            template={selected.template}
+            templateView={selected.templateView}
             language={selected.language}
             wordCount={wordsOf(selected.content)}
             viewerIsAuthor={false}

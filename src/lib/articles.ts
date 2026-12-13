@@ -9,6 +9,8 @@ import { cleanSeo, type SeoMetadata } from "@/lib/seoMetadata";
 import type { FeedArticle } from "@/lib/types";
 import { readingOf } from "@/lib/articleBlocks";
 import { readingMinutes } from "@/lib/articleTemplates";
+import type { TemplateView } from "@/lib/templateDocument";
+import { templateViewFor, templateViewsFor, viewKey } from "@/lib/templates";
 
 /** Read the minutes-to-read we stored on the article's aiScores blob. */
 function readTimeOf(aiScores: unknown): string {
@@ -85,6 +87,9 @@ export interface ReviewQueueItem {
   /** Standalone: the excerpt (shown as the subtitle), template and language, for the editor's preview. */
   summary: string;
   template: string | null;
+  /** The template version it started from (empty with a template means 1), and that version's look. */
+  templateVersion: number | null;
+  templateView: TemplateView | null;
   language: string;
   /** The author's plan includes priority editorial review: shown first in the queue. */
   priority: boolean;
@@ -133,7 +138,7 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
 
   // Priority review (Professional and above) goes to the front; within each
   // group the oldest submission is first. The sort is stable, so ties keep order.
-  const priorityIds = await priorityAuthorIds(rows.map((r) => r.authorId));
+  const [priorityIds, views] = await Promise.all([priorityAuthorIds(rows.map((r) => r.authorId)), templateViewsFor(rows)]);
   const waiting = (r: (typeof rows)[number]) => (r.submittedAt ?? r.createdAt).getTime();
   const ordered = [...rows].sort((a, b) => {
     const pa = priorityIds.has(a.authorId) ? 0 : 1;
@@ -161,6 +166,8 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     format: row.format,
     summary: row.summary,
     template: row.template,
+    templateVersion: row.template ? (row.templateVersion ?? 1) : null,
+    templateView: row.template ? (views.get(viewKey(row.template, row.templateVersion)) ?? null) : null,
     language: row.language,
     legal: readLegal(row.aiScores),
   }));
@@ -197,8 +204,12 @@ export interface ArticleDetail {
   seo: SeoMetadata | null;
   /** magazine = shown as its magazine page; standalone = its own web article page (Independent Article Exchange). */
   format: "magazine" | "standalone";
-  /** Standalone: the template it started from (lib/articleTemplates.ts). */
+  /** Standalone: the template it started from (lib/templates.ts), and the version, which it keeps for good. */
   template: string | null;
+  /** Empty with a template set means version 1. */
+  templateVersion: number | null;
+  /** The look of that template version, for the reading page; null when Lens holds no such version. */
+  templateView: TemplateView | null;
   /** The subtitle (the author's excerpt). */
   summary: string;
   contentType: string;
@@ -253,11 +264,12 @@ export async function getArticle(
   // rejected by MYHitch (NexBoard plan 13zj): only its writer can still open it, to fix it
   if (row.nexboardReview?.status === "rejected" && row.author.id !== userId) return null;
 
-  const [followingAuthor, followerCount] = await Promise.all([
+  const [followingAuthor, followerCount, templateView] = await Promise.all([
     userId && userId !== row.author.id
       ? prisma.follow.count({ where: { followerId: userId, followingId: row.author.id } }).then((n) => n > 0)
       : Promise.resolve(false),
     prisma.follow.count({ where: { followingId: row.author.id } }),
+    templateViewFor(row.template, row.templateVersion),
   ]);
 
   return {
@@ -288,6 +300,8 @@ export async function getArticle(
     seo: readSeo(row.aiScores),
     format: row.format,
     template: row.template,
+    templateVersion: row.template ? (row.templateVersion ?? 1) : null,
+    templateView,
     summary: row.summary,
     contentType: row.contentType,
     language: row.language,

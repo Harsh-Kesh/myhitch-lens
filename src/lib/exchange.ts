@@ -6,8 +6,35 @@ import type { ExchangeOpportunityStatus, ExchangeOpportunityType } from "@prisma
 /** Article statuses an author can route into the Exchange Hub instead of publishing directly. */
 export const EXCHANGE_ELIGIBLE_STATUSES = ["draft", "in_review", "changes_requested", "approved"] as const;
 
-/** Opportunity statuses that are still "in play" — not yet a final outcome. */
-export const EXCHANGE_OPEN_STATUSES: ExchangeOpportunityStatus[] = ["open", "in_negotiation", "agreement_pending"];
+/**
+ * Opportunity statuses that are still "in play" — not yet a final outcome. A submission awaiting MYHitch NexBoard's
+ * approval counts too: it holds a listing slot and blocks a second submission of the same article (contract 13zz11).
+ */
+export const EXCHANGE_OPEN_STATUSES: ExchangeOpportunityStatus[] = ["awaiting_approval", "open", "in_negotiation", "agreement_pending"];
+
+/** The statuses Lens's editors work: after NexBoard's approval (or with the gate off), before a final outcome. */
+export const EXCHANGE_EDITOR_STATUSES: ExchangeOpportunityStatus[] = ["open", "in_negotiation", "agreement_pending"];
+
+/**
+ * NEXBOARD_EXCHANGE_GATE: when "on", a new Exchange Hub submission waits for MYHitch NexBoard's approval
+ * (status awaiting_approval) before Lens's editors see it. Off, nothing changes.
+ */
+export function exchangeGateOn(): boolean {
+  return process.env.NEXBOARD_EXCHANGE_GATE === "on";
+}
+
+/** Tells Lens's editors and admins about a submission they can now work. */
+export async function notifyEditorsOfSubmission(title: string) {
+  const editors = await prisma.user.findMany({ where: { role: { in: ["editor", "admin"] } }, select: { id: true } });
+  if (editors.length === 0) return;
+  await prisma.notification.createMany({
+    data: editors.map((e) => ({
+      userId: e.id,
+      type: "exchange_submitted",
+      text: `New Exchange Hub opportunity submitted: "${title}" — review it in the Editorial Queue.`,
+    })),
+  });
+}
 
 /** Listings an author has in play right now. A finished, withdrawn or rejected one frees its slot. */
 export async function countActiveListings(authorId: string): Promise<number> {
@@ -106,7 +133,7 @@ export interface EditorOpportunity extends AuthorOpportunity {
 /** Opportunities awaiting editor/admin action — stands in for the Exchange Hub's own queue until Connect exists. */
 export async function listOpenOpportunitiesForEditors(): Promise<EditorOpportunity[]> {
   const rows = await prisma.exchangeOpportunity.findMany({
-    where: { status: { in: EXCHANGE_OPEN_STATUSES } },
+    where: { status: { in: EXCHANGE_EDITOR_STATUSES } },
     orderBy: { createdAt: "asc" },
     include: {
       article: { select: { title: true } },

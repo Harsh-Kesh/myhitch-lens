@@ -3,6 +3,7 @@ import { Inter, Outfit } from "next/font/google";
 
 import { DevelopmentNotice } from "@/components/layout/DevelopmentNotice";
 import { StoreProvider } from "@/components/providers/StoreProvider";
+import { templateFontVariables } from "@/lib/templateFonts";
 
 import "./globals.css";
 
@@ -47,7 +48,7 @@ export default function RootLayout({
     // those extension-only diffs from surfacing as dev warnings.
     <html
       lang="en"
-      className={`${inter.variable} ${outfit.variable}`}
+      className={`${inter.variable} ${outfit.variable} ${templateFontVariables}`}
       suppressHydrationWarning
     >
       <body suppressHydrationWarning>

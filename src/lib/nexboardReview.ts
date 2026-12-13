@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { startReview } from "@/lib/articleReview";
 import { isReviewStale } from "@/lib/reviewScoring";
 import { coverOf } from "@/lib/hubCompany";
@@ -49,72 +50,90 @@ function legalOf(aiScores: unknown): { ran: boolean; flagged: { label: string; s
   };
 }
 
+/** What NexBoard's article checks read about one article (shared by the review queue and the Exchange Hub list). */
+export const REVIEW_ITEM_SELECT = {
+  id: true,
+  slug: true,
+  title: true,
+  summary: true,
+  content: true,
+  contentType: true,
+  lane: true,
+  license: true,
+  rightsAttested: true,
+  aiScores: true,
+  publishedAt: true,
+  status: true,
+  format: true,
+  template: true,
+  templateVersion: true,
+  language: true,
+  category: { select: { name: true } },
+  _count: { select: { tags: true } },
+  author: { select: { id: true, displayName: true, suspended: true, role: true } },
+  articleReviews: {
+    orderBy: { createdAt: "desc" },
+    take: 1,
+    select: { id: true, state: true, passed: true, plagiarismPercent: true, aiPercent: true, maxPlagiarism: true, maxAi: true, error: true, createdAt: true },
+  },
+  nexboardReview: { select: { status: true, reviewedAt: true } },
+} satisfies Prisma.ArticleSelect;
+
+export type ReviewItemRow = Prisma.ArticleGetPayload<{ select: typeof REVIEW_ITEM_SELECT }>;
+
+/** One article as NexBoard's checks read it. */
+export function reviewItemOf(a: ReviewItemRow) {
+  const text = (articleJsonToText(a.content) || a.content).trim();
+  const review = a.articleReviews[0] ?? null;
+  return {
+    id: a.id,
+    slug: a.slug,
+    title: a.title,
+    summary: a.summary,
+    contentType: a.contentType,
+    lane: a.lane,
+    category: a.category?.name ?? null,
+    tags: a._count.tags,
+    words: text ? text.split(/\s+/).length : 0,
+    text: text.slice(0, MAX_TEXT),
+    hasImage: coverOf(a.content) !== null,
+    license: a.license,
+    rightsAttested: a.rightsAttested,
+    publishedAt: a.publishedAt?.toISOString() ?? null,
+    // contract 13zz11, Part 3: the article's format, its template and version (null with a template means 1), its language
+    format: a.format,
+    template: a.template,
+    templateVersion: a.templateVersion,
+    language: a.language,
+    writer: { id: a.author.id, name: a.author.displayName, suspended: a.author.suspended, role: a.author.role },
+    originality: review
+      ? {
+          id: review.id,
+          state: review.state,
+          passed: review.passed,
+          stale: review.state === "pending" && isReviewStale(review.createdAt),
+          plagiarismPercent: review.plagiarismPercent,
+          aiPercent: review.aiPercent,
+          maxPlagiarism: review.maxPlagiarism,
+          maxAi: review.maxAi,
+          error: review.error,
+          createdAt: review.createdAt.toISOString(),
+        }
+      : null,
+    legal: legalOf(a.aiScores),
+    nexboardReview: a.nexboardReview ? { status: a.nexboardReview.status, reviewedAt: a.nexboardReview.reviewedAt.toISOString() } : null,
+  };
+}
+
 /** Every published, public article, with what NexBoard's checks need. Rejected ones included, so NexBoard sees them change. */
 export async function reviewQueue() {
   const rows = await prisma.article.findMany({
     where: { status: "published", lane: { in: ["public", "hybrid"] } },
     orderBy: { publishedAt: "desc" },
     take: 1000,
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      summary: true,
-      content: true,
-      contentType: true,
-      lane: true,
-      license: true,
-      rightsAttested: true,
-      aiScores: true,
-      publishedAt: true,
-      category: { select: { name: true } },
-      _count: { select: { tags: true } },
-      author: { select: { id: true, displayName: true, suspended: true, role: true } },
-      articleReviews: {
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        select: { id: true, state: true, passed: true, plagiarismPercent: true, aiPercent: true, maxPlagiarism: true, maxAi: true, error: true, createdAt: true },
-      },
-      nexboardReview: { select: { status: true, reviewedAt: true } },
-    },
+    select: REVIEW_ITEM_SELECT,
   });
-  return rows.map((a) => {
-    const text = (articleJsonToText(a.content) || a.content).trim();
-    const review = a.articleReviews[0] ?? null;
-    return {
-      id: a.id,
-      slug: a.slug,
-      title: a.title,
-      summary: a.summary,
-      contentType: a.contentType,
-      lane: a.lane,
-      category: a.category?.name ?? null,
-      tags: a._count.tags,
-      words: text ? text.split(/\s+/).length : 0,
-      text: text.slice(0, MAX_TEXT),
-      hasImage: coverOf(a.content) !== null,
-      license: a.license,
-      rightsAttested: a.rightsAttested,
-      publishedAt: a.publishedAt?.toISOString() ?? null,
-      writer: { id: a.author.id, name: a.author.displayName, suspended: a.author.suspended, role: a.author.role },
-      originality: review
-        ? {
-            id: review.id,
-            state: review.state,
-            passed: review.passed,
-            stale: review.state === "pending" && isReviewStale(review.createdAt),
-            plagiarismPercent: review.plagiarismPercent,
-            aiPercent: review.aiPercent,
-            maxPlagiarism: review.maxPlagiarism,
-            maxAi: review.maxAi,
-            error: review.error,
-            createdAt: review.createdAt.toISOString(),
-          }
-        : null,
-      legal: legalOf(a.aiScores),
-      nexboardReview: a.nexboardReview ? { status: a.nexboardReview.status, reviewedAt: a.nexboardReview.reviewedAt.toISOString() } : null,
-    };
-  });
+  return rows.map(reviewItemOf);
 }
 
 function refreshViews() {

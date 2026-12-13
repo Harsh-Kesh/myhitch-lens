@@ -96,3 +96,32 @@ export async function nexboardGet(request: Request, endpoint: string, handler: (
   logCall(endpoint, res.status, startedAt, request);
   return res;
 }
+
+/** The answer to a write whose body failed its checks: every failed check listed, nothing saved (contract 13zz11). */
+export const problemsJson = (error: string, problems: string[]) => NextResponse.json({ error, problems }, { status: 400, headers: NO_STORE });
+
+/** A JSON answer with a status, never cached. */
+export const statusJson = (body: unknown, status: number) => NextResponse.json(body, { status, headers: NO_STORE });
+
+/**
+ * Runs one NexBoard write: key check first (401 or 501), then the JSON body (400 when it is not JSON), then the
+ * handler; a thrown error is logged and answered with a generic 500. One log line per call.
+ */
+export async function nexboardPost(request: Request, endpoint: string, handler: (body: unknown) => Promise<NextResponse>): Promise<NextResponse> {
+  const startedAt = Date.now();
+  let res: NextResponse;
+  try {
+    const denied = nexboardDenied(request);
+    if (denied) res = denied;
+    else {
+      const body = await request.json().then((b: unknown) => ({ ok: true as const, b }), () => ({ ok: false as const }));
+      res = body.ok ? await handler(body.b) : problemsJson("The body must be JSON.", ["The body must be JSON."]);
+    }
+  } catch (e) {
+    console.error(`NexBoard ${endpoint} failed`, e);
+    res = NextResponse.json({ error: "Lens could not save this just now." }, { status: 500, headers: NO_STORE });
+  }
+  res.headers.set("cache-control", "no-store");
+  logCall(endpoint, res.status, startedAt, request);
+  return res;
+}

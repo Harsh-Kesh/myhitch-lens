@@ -21,7 +21,7 @@ const at = new Date("2026-11-05T01:02:03.000Z");
 
 describe("lensDashboard", () => {
   const answers = {
-    "c.name as category": [{ id: "a1", slug: "s", title: "T", category: "News", contentType: "Blog", status: "published", premium: false, featured: true, authorId: "u1", views: BigInt(5), likes: 2, shares: 1, createdAt: at, submittedAt: null, publishedAt: at, cur: BigInt(3), prev: 1 }],
+    "c.name as category": [{ id: "a1", slug: "s", title: "T", category: "News", contentType: "Blog", status: "published", premium: false, featured: true, authorId: "u1", views: BigInt(5), likes: 2, shares: 1, createdAt: at, submittedAt: null, publishedAt: at, format: "standalone", template: "academic_research", templateVersion: null, language: "en", cur: BigInt(3), prev: 1 }],
     generate_series: [{ day: "2026-11-01", views: BigInt(1), readers: 1, likes: 0, comments: 0, bookmarks: 0, shares: 0, follows: 0, signups: 0, published: 0, fees: 0.5, authorEarnings: 2 }],
     "count(distinct u)": [{ cur: BigInt(4), prev: 2 }],
     "p.country": [{ id: "u1", name: "Ann", country: null, tier: "gold", verified: true, joined: at }],
@@ -41,6 +41,11 @@ describe("lensDashboard", () => {
     assert.equal(out.articles[0].createdAt, "2026-11-05T01:02:03.000Z");
     assert.equal(out.articles[0].submittedAt, null);
     assert.deepEqual(out.articles[0].win, { cur: 3, prev: 1 });
+    // contract 13zz11, Part 3
+    assert.equal(out.articles[0].format, "standalone");
+    assert.equal(out.articles[0].template, "academic_research");
+    assert.equal(out.articles[0].templateVersion, null);
+    assert.equal(out.articles[0].language, "en");
     assert.equal(out.deals[0].agreed, 12.5);
     assert.equal(out.deals[0].expected, null);
     assert.deepEqual(out.people, { total: 9, readers: 5, authors: 2, companies: 1 });

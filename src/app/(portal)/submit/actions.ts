@@ -39,7 +39,9 @@ import {
   reviewContent,
   type ChecklistItem,
 } from "@/lib/preSubmitCheck";
-import { isLanguageCode, isTemplateId, templateContent, templateOf } from "@/lib/articleTemplates";
+import { isLanguageCode } from "@/lib/articleTemplates";
+import { documentContent, missingRequiredHeadings, requiredHeadings, templateViewOf, type PickerTemplate, type TemplateView } from "@/lib/templateDocument";
+import { pickableTemplate, pickerList, templateDocument, templatesFromNexboard } from "@/lib/templates";
 import type { ArticleDestination, ArticleFormat, Prisma } from "@prisma/client";
 
 export type ActionResult = { error: string } | undefined;
@@ -66,27 +68,46 @@ async function checkNotSuspended(userId: string): Promise<{ error: string } | un
   return undefined;
 }
 
+/** The templates a writer can start a standalone article from right now (contract 13zz11: served, not bundled). */
+export async function listPickerTemplates(): Promise<{ templates: PickerTemplate[]; fromNexboard: boolean }> {
+  await requireAuthorSession();
+  return { templates: await pickerList(), fromNexboard: templatesFromNexboard() };
+}
+
+export type CreatedDraft = {
+  id: string;
+  /** The starting content: the template's blocks, or the editor's own text when it sent some. */
+  content: string;
+  contentType: string;
+  template: string | null;
+  templateVersion: number | null;
+  templateView: TemplateView | null;
+};
+
 /**
- * Create a new draft and return its id. With no options it is a blank magazine article (the original flow).
- * A standalone article (Independent Article Exchange) may start from a template, whose default blocks
- * become the draft's content; `content` is the editor's current text when the author typed before saving.
+ * Create a new draft and return it. With no options it is a blank magazine article (the original flow).
+ * A standalone article (Independent Article Exchange) may start from a live template, at its newest version,
+ * whose blocks become the draft's content; `content` is the editor's current text when the author typed before saving.
+ * The article keeps that template version for good.
  */
 export async function createDraft(options?: {
   format?: ArticleFormat;
   template?: string | null;
   content?: string;
-}): Promise<{ id: string } | { error: string }> {
+}): Promise<CreatedDraft | { error: string }> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
   if (suspendedError) return suspendedError;
   const slug = `draft-${Date.now().toString(36)}`;
 
   const format: ArticleFormat = options?.format === "standalone" ? "standalone" : "magazine";
-  const template = format === "standalone" && isTemplateId(options?.template) ? options.template : null;
+  const picked = format === "standalone" && options?.template ? await pickableTemplate(options.template) : null;
+  if (format === "standalone" && options?.template && !picked) return { error: "That template is not available any more. Pick another one." };
   if (options?.content !== undefined && articleHasVideoOrAudio(options.content) && !(await getEntitlements(session.user.id)).videoEmbeds) {
     return { error: upgradeMessage("Video and audio embedding isn't included in your plan. Remove the video or audio clips to keep saving.") };
   }
-  const content = options?.content ?? (template ? templateContent(template) : "{}");
+  const content = options?.content ?? (picked ? documentContent(picked) : "{}");
+  const contentType = picked?.contentType ?? "Blog";
 
   const article = await prisma.article.create({
     data: {
@@ -94,17 +115,25 @@ export async function createDraft(options?: {
       title: "",
       summary: "",
       content,
-      contentType: templateOf(template)?.contentType ?? "Blog",
+      contentType,
       status: "draft",
       lane: "public",
       format,
-      template,
+      template: picked?.id ?? null,
+      templateVersion: picked?.version ?? null,
       authorId: session.user.id,
       categoryId: (await prisma.category.findFirst())!.id,
     },
   });
 
-  return { id: article.id };
+  return {
+    id: article.id,
+    content,
+    contentType,
+    template: picked?.id ?? null,
+    templateVersion: picked?.version ?? null,
+    templateView: picked ? templateViewOf(picked) : null,
+  };
 }
 
 /** Categories an author can file a standalone article under, for the category picker. */
@@ -388,6 +417,7 @@ export async function loadDraft(articleId: string) {
       destination: true,
       format: true,
       template: true,
+      templateVersion: true,
       language: true,
       categoryId: true,
       authorId: true,
@@ -402,6 +432,7 @@ export async function loadDraft(articleId: string) {
   if (!article) return null;
   if (article.authorId !== session.user.id) return null;
   if (article.status !== "draft" && article.status !== "changes_requested") return null;
+  const templateDoc = article.template ? await templateDocument(article.template, article.templateVersion) : null;
   return {
     id: article.id,
     title: article.title,
@@ -412,6 +443,8 @@ export async function loadDraft(articleId: string) {
     destination: article.destination,
     format: article.format,
     template: article.template,
+    templateVersion: article.template ? (article.templateVersion ?? 1) : null,
+    templateView: templateDoc ? templateViewOf(templateDoc) : null,
     language: article.language,
     categoryId: article.categoryId,
     tags: article.tags.map((t) => t.tag.name),
@@ -592,11 +625,27 @@ export async function runPreSubmitChecklist(input: {
 
   const entitlements = await getEntitlements(userId);
   const saved = input.articleId
-    ? await prisma.article.findFirst({ where: { id: input.articleId, authorId: userId }, select: { format: true } })
+    ? await prisma.article.findFirst({ where: { id: input.articleId, authorId: userId }, select: { format: true, template: true, templateVersion: true } })
     : null;
   if (saved?.format === "standalone") {
     // A standalone article has its own page and never enters the magazine: no page limit, but a category.
     items.push({ id: "pages", status: "pass", label: "Standalone article: no magazine page limit" });
+    // The template's required blocks: their headings must still be in the body (contract 13zz11).
+    const templateDoc = saved.template ? await templateDocument(saved.template, saved.templateVersion) : null;
+    const required = templateDoc ? requiredHeadings(templateDoc) : [];
+    if (required.length) {
+      const gone = missingRequiredHeadings(required, input.content);
+      items.push(
+        gone.length
+          ? {
+              id: "template-sections",
+              status: "fail",
+              label: `Missing template section${gone.length === 1 ? "" : "s"}`,
+              detail: `${templateDoc!.name} needs ${gone.map((h) => `“${h}”`).join(", ")} as a heading. Add it back.`,
+            }
+          : { id: "template-sections", status: "pass", label: `All ${templateDoc!.name} sections are present` },
+      );
+    }
     const category = input.categoryId
       ? await prisma.category.findUnique({ where: { id: input.categoryId }, select: { name: true } })
       : null;

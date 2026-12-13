@@ -32,6 +32,7 @@ export async function lensDashboard(q: Db, period: Period) {
       select a.id, a.slug, a.title, c.name as category, a."contentType" as "contentType", a.status::text as status, a."isPremium" as premium,
              a."magazineFeatured" as featured, a."authorId" as "authorId", a."viewsCount"::int as views, a."likesCount"::int as likes,
              a."sharesCount"::int as shares, a."createdAt" as "createdAt", a."submittedAt" as "submittedAt", a."publishedAt" as "publishedAt",
+             a.format::text as format, a.template, a."templateVersion" as "templateVersion", a.language,
              coalesce(w.cur, 0) as cur, coalesce(w.prev, 0) as prev
       from "Article" a
       join "Category" c on c.id = a."categoryId"
@@ -93,6 +94,9 @@ export async function lensDashboard(q: Db, period: Period) {
       status: a.status as string, premium: a.premium as boolean, featured: a.featured as boolean, authorId: a.authorId as string,
       views: num(a.views), likes: num(a.likes), shares: num(a.shares),
       createdAt: iso(a.createdAt)!, submittedAt: iso(a.submittedAt), publishedAt: iso(a.publishedAt),
+      // contract 13zz11, Part 3: null templateVersion with a template set means version 1
+      format: a.format as string, template: (a.template ?? null) as string | null,
+      templateVersion: a.templateVersion == null ? null : num(a.templateVersion), language: a.language as string,
       win: { cur: num(a.cur), prev: num(a.prev) },
     })),
     writers: writers.map((w) => ({ id: w.id as string, name: w.name as string, country: (w.country ?? null) as string | null, tier: w.tier as string, verified: w.verified as boolean, joined: iso(w.joined)! })),

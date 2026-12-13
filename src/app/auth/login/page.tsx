@@ -51,6 +51,9 @@ export default function AuthLoginPage() {
       const extras: Record<string, string> = {};
       if (HINTABLE_ROLES.has(role)) extras.intent = role;
       if (next.startsWith("/") && !next.startsWith("//") && next !== "/auth/login") extras.next = next;
+      // The door they chose, kept for /auth/landing (see lib/signInFlow.ts landingPath).
+      const flow = signInFlow(params.get("flow"));
+      if (flow) extras.flow = flow;
 
       // Also mints the PKCE verifier (kept here) and its challenge (sent to the portal).
       void beginPortalState(extras)
@@ -62,7 +65,6 @@ export default function AuthLoginPage() {
           if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
           // Which sign-up the portal shows (see lib/signInFlow.ts): student, member and author get the light
           // sign-up, business the full one. None: the portal's default.
-          const flow = signInFlow(params.get("flow"));
           if (flow) target.searchParams.set("flow", flow);
           const connection = params.get("connection");
           if (isSsoConnection(connection)) target.searchParams.set("connection", connection);

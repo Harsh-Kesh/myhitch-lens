@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
 import { portalAccountsConfigured, readPortalAccountAnswer, requestPortalAccount, type PortalAccountRequest } from "@/lib/portalAccounts";
-import { signInFlow } from "@/lib/signInFlow";
+import { landingPath, signInFlow } from "@/lib/signInFlow";
 
 const req: PortalAccountRequest = {
   email: "kim@student.zz.edu.au",
@@ -15,6 +15,13 @@ describe("sign-in flow", () => {
   test("only Lens's four flows pass", () => {
     for (const f of ["student", "member", "author", "business"]) assert.equal(signInFlow(f), f);
     for (const f of ["", "Student", "admin", "business ", null, undefined]) assert.equal(signInFlow(f), null);
+  });
+  test("landing: the chosen door wins; with none, a student goes to /student", () => {
+    assert.equal(landingPath("student", false, "/reader-dashboard"), "/student");
+    assert.equal(landingPath("author", true, "/author-dashboard"), "/author-dashboard");
+    assert.equal(landingPath("business", true, "/company"), "/company");
+    assert.equal(landingPath(null, true, "/reader-dashboard"), "/student");
+    assert.equal(landingPath(null, false, "/reader-dashboard"), "/reader-dashboard");
   });
 });
 

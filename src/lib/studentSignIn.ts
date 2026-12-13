@@ -58,6 +58,29 @@ export async function universityForLink(slug: string): Promise<{ name: string; s
   return inst && institutionOpen(inst.status) ? { name: inst.name, slug: inst.slug } : null;
 }
 
+// ── After sign-in: where to land ───────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Whether a signed-in account belongs on the student pages (/student, which leads to the welcome when needed): a
+ * student member, a student waiting for approval, an open student invitation, or a verified student email domain
+ * (the student page joins them). Staff members and removed members are not. Reads only: never joins anyone.
+ */
+export async function isStudentAccount(userId: string): Promise<boolean> {
+  const m = await findMembership(userId);
+  if (m) return m.role === "student";
+  const pending = await prisma.institutionMember.findFirst({
+    where: { userId, pendingApproval: true, removedAt: null, institution: { status: { not: "revoked" } } },
+    select: { id: true },
+  });
+  if (pending) return true;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  if (!user?.email) return false;
+  if ((await invitesForEmail(user.email)).some((i) => i.role === "student")) return true;
+  const removed = await prisma.institutionMember.findFirst({ where: { userId, removedAt: { not: null } }, select: { id: true } });
+  if (removed) return false;
+  return (await lookupStudentEmail(user.email)).kind === "student";
+}
+
 // ── After sign-in: the welcome ─────────────────────────────────────────────────────────────────────────────────────
 
 export type WelcomeState =

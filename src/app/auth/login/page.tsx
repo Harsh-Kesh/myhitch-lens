@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { isSsoConnection } from "@/lib/institutionRules";
 import { beginPortalState } from "@/lib/portalSsoState";
+import { signInFlow } from "@/lib/signInFlow";
 
 /** Roles the browser may hint at. A UI convenience only; the server re-validates on first sign-in. */
 const HINTABLE_ROLES = new Set(["author", "corporate"]);
@@ -17,7 +18,7 @@ const HINTABLE_ROLES = new Set(["author", "corporate"]);
  * browser to the MYHitch Business portal. Forwards no other query parameter to
  * the portal, except a well-formed `connection` (a university's single sign-on,
  * from /institutions/<slug>/sign-in): a hint the portal checks against the
- * connections it has enabled, and `flow=student` from student sign-in (/auth/student).
+ * connections it has enabled, and the `flow` of the sign-in door the person chose (/auth/choose, /auth/student).
  */
 export default function AuthLoginPage() {
   const started = useRef(false); // React Strict Mode runs effects twice in dev
@@ -59,8 +60,10 @@ export default function AuthLoginPage() {
           target.searchParams.set("state", begun.state);
           if (begun.challenge) target.searchParams.set("code_challenge", begun.challenge);
           if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
-          // Student sign-in (/auth/student): asks the portal for its student login (no business sign-up step).
-          if (params.get("flow") === "student") target.searchParams.set("flow", "student");
+          // Which sign-up the portal shows (see lib/signInFlow.ts): student, member and author get the light
+          // sign-up, business the full one. None: the portal's default.
+          const flow = signInFlow(params.get("flow"));
+          if (flow) target.searchParams.set("flow", flow);
           const connection = params.get("connection");
           if (isSsoConnection(connection)) target.searchParams.set("connection", connection);
           window.location.replace(target.toString());

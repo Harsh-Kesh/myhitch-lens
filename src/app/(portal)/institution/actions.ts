@@ -29,7 +29,15 @@ import { isInstitutionRole, roleCan, type InstitutionAbility } from "@/lib/insti
 import { checkQuotaAlerts, decideInstitutionReview } from "@/lib/academicSubmission";
 import { startReview } from "@/lib/articleReview";
 import { closeAsMember, openTicket, replyAsMember } from "@/lib/institutionSupport";
-import { approveStudent, declineStudent, inviteStudents, setStudentJoinApproval, type BulkInviteResult } from "@/lib/studentSignIn";
+import {
+  approveStudent,
+  createStudentAccounts,
+  declineStudent,
+  inviteStudents,
+  setStudentJoinApproval,
+  type BulkInviteResult,
+  type CreateAccountsResult,
+} from "@/lib/studentSignIn";
 
 /**
  * The Institution Console's actions. Every one re-checks who is asking: the signed-in account's institution membership
@@ -233,4 +241,14 @@ export async function inviteStudentList(text: string, departmentId: string | nul
   if (!r.ok) return { error: r.error };
   revalidatePath("/institution", "layout");
   return { ok: true, sent: r.sent, skipped: r.skipped, invalid: r.invalid, extra: r.extra };
+}
+
+/** Console › Students: the portal creates the accounts and emails each student a "Set your password" link. */
+export async function createStudentAccountList(text: string, departmentId: string | null): Promise<({ ok: true } & CreateAccountsResult) | { error: string }> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  const r = await createStudentAccounts(m, str(text, 200_000), departmentId ? str(departmentId, 100) : null);
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/institution", "layout");
+  return { ok: true, emailed: r.emailed, existing: r.existing, notCreated: r.notCreated, skipped: r.skipped, invalid: r.invalid, extra: r.extra };
 }

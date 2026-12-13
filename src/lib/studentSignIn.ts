@@ -1,5 +1,8 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
+import { portalAccountsConfigured, requestPortalAccount } from "@/lib/portalAccounts";
 import { prisma } from "@/lib/prisma";
 import {
   acceptInvite,
@@ -233,6 +236,86 @@ export async function inviteStudents(actor: Membership, text: string, department
     await notify(managers, `${sent} student invitation${sent === 1 ? "" : "s"} sent for ${actor.institution.name}.`);
   }
   return { ok: true, sent, skipped: skipped.slice(0, 200), invalid, extra };
+}
+
+export interface CreateAccountsResult {
+  /** A "Set your password" email went out (a new account, or one never used). */
+  emailed: number;
+  /** Already had a MYHitch login: only Lens's invitation was made. */
+  existing: number;
+  /** Invited, but the portal didn't make the account: they can still sign up themselves as a student. */
+  notCreated: { email: string; reason: string }[];
+  skipped: { email: string; reason: string }[];
+  invalid: string[];
+  extra: number;
+}
+
+type AccountRequester = typeof requestPortalAccount;
+
+/**
+ * A university creates its students' accounts (Console › Students). Each address gets a student invitation, exactly
+ * as `inviteStudents` (same checks, same places), and then the portal creates the MYHitch account with no password and
+ * emails a "Set your password" link (lib/portalAccounts.ts). An address that already has an open invitation is sent
+ * the link again. The university never chooses or sees a password. `request` is a test seam.
+ */
+export async function createStudentAccounts(
+  actor: Membership,
+  text: string,
+  departmentId: string | null,
+  request: AccountRequester = requestPortalAccount,
+): Promise<Result<CreateAccountsResult>> {
+  if (!can(actor, "manage_members")) return fail("Not allowed.", 403);
+  if (request === requestPortalAccount && !portalAccountsConfigured()) {
+    return fail("Creating accounts isn't turned on yet. Send invitations instead.", 503);
+  }
+  const { emails, invalid, extra } = parseEmailList(text, 200);
+  if (!emails.length) return fail(invalid.length ? "None of those look like email addresses." : "Add at least one email address.");
+
+  const signInUrl = `${(process.env.AUTH_URL || "").replace(/\/+$/, "")}/auth/student?u=${encodeURIComponent(actor.institution.slug)}`;
+  const day = new Date().toISOString().slice(0, 10); // a second try on another day really re-sends
+  const out: CreateAccountsResult = { emailed: 0, existing: 0, notCreated: [], skipped: [], invalid, extra };
+  let invited = 0;
+  let portalDown: string | null = null;
+
+  for (const email of emails) {
+    const inv = await inviteMember(actor, { email, role: "student", departmentId });
+    if (!inv.ok) {
+      const alreadyInvited = inv.status === 409 && /open invitation/.test(inv.error);
+      if (!alreadyInvited) {
+        out.skipped.push({ email, reason: inv.error });
+        if (inv.status === 409 && /plan includes/.test(inv.error)) {
+          for (const rest of emails.slice(emails.indexOf(email) + 1)) out.skipped.push({ email: rest, reason: inv.error });
+          break;
+        }
+        continue;
+      }
+    } else invited++;
+
+    // The portal is down or busy: keep the invitations, stop asking (each try would wait for the same timeout).
+    if (portalDown) {
+      out.notCreated.push({ email, reason: portalDown });
+      continue;
+    }
+    const r = await request(
+      { email, flow: "student", organisation: { name: actor.institution.name, slug: actor.institution.slug }, sign_in_url: signInUrl },
+      { idempotencyKey: createHash("sha256").update(`${actor.institution.id}:${email}:${day}`).digest("hex") },
+    );
+    if (r.ok) {
+      if (r.status === "exists") out.existing++;
+      else out.emailed++;
+    } else {
+      const reason = r.code === "invalid_request" ? r.message : "MYHitch couldn't create the account just now.";
+      out.notCreated.push({ email, reason });
+      if (r.code === "unavailable" || r.code === "rate_limited" || r.code === "unauthorized") portalDown = reason;
+    }
+  }
+
+  if (invited) {
+    const managers = (await institutionManagers(actor.institution.id)).filter((id) => id !== actor.userId);
+    await notify(managers, `${invited} student account${invited === 1 ? "" : "s"} requested for ${actor.institution.name}.`);
+  }
+  out.skipped = out.skipped.slice(0, 200);
+  return { ok: true, ...out };
 }
 
 /** Whether a student finished the first-sign-in welcome. */

@@ -226,6 +226,7 @@ model User {
   exchangeResolutions   ExchangeOpportunity[]      @relation("ExchangeResolvedBy")
   exchangeEvents        ExchangeOpportunityEvent[]
   externalOpportunitiesPosted ExternalOpportunity[]
+  academicRequests      AcademicAccessRequest[]
 
   @@index([role])
 }
@@ -943,4 +944,47 @@ model NexboardReview {
   reviewedAt     DateTime  @default(now())
   notifiedStatus String?   // the last decision the writer was told about
   notifiedAt     DateTime?
+}
+
+/** Where a university's Lens Academic request stands. MYHitch NexBoard decides it. */
+enum AcademicRequestStatus {
+  pending
+  approved
+  rejected
+}
+
+/**
+ * Lens Academic: a university or research institution asks for access from /academic/request. It is not open to every
+ * user: MYHitch NexBoard approves the request (POST /api/nexboard/academic/requests/{id}/decision), which turns Lens
+ * Academic on for whoever sent it and for every account on the institution's email domain.
+ */
+model AcademicAccessRequest {
+  id              String                @id @default(cuid())
+  institutionName String
+  institutionType String // university | college | research_institute | other
+  website         String
+  /// the institution's own email domain, lowercase (e.g. "uni.edu.au"); accounts on it get access once approved
+  emailDomain     String
+  country         String
+  department      String?
+  contactName     String
+  contactRole     String
+  contactEmail    String
+  contactPhone    String?
+  academicStaff   Int?
+  students        Int?
+  uses            String[]
+  message         String?
+  status          AcademicRequestStatus @default(pending)
+  decisionNote    String?
+  decidedAt       DateTime?
+  /// the signed-in account that sent it, if any
+  requestedById   String?
+  requestedBy     User?                 @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([status, createdAt])
+  @@index([emailDomain, status])
+  @@index([requestedById])
 }

@@ -13,6 +13,7 @@ export const LANDING_NAV = [
   { href: "/features", label: "Features" },
   { href: "/workflow", label: "Workflow" },
   { href: "/functions", label: "Specs & Functions" },
+  { href: "/academic", label: "Lens Academic" },
   { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
@@ -27,7 +28,7 @@ export function LandingHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-100 flex h-[var(--header-h)] items-center justify-between gap-4 border-b border-line bg-[var(--header-bg)] px-10 transition-colors duration-300 [backdrop-filter:var(--glass-blur)] max-[1024px]:px-6 max-[640px]:px-4">
+    <header className="sticky top-0 z-100 flex h-[var(--header-h)] items-center justify-between gap-4 border-b border-line bg-[var(--header-bg)] px-10 transition-colors duration-300 [backdrop-filter:var(--glass-blur)] max-[1180px]:px-6 max-[640px]:px-4">
       <Link href="/" className="inline-flex cursor-pointer items-center gap-2.5 align-middle">
         <Image
           src="/images/logo.png"
@@ -39,18 +40,18 @@ export function LandingHeader() {
         />
       </Link>
 
-      {/* Between 1024px and ~1200px the seven links plus the action cluster no
-          longer clear the gutters, so both tighten before the drawer takes
-          over at 1024px. */}
-      <nav className="flex gap-8 max-[1280px]:gap-5 max-[1024px]:hidden">
+      {/* Between 1024px and ~1280px the eight links plus the action cluster no
+          longer clear the gutters, so they tighten in two steps (1280px and
+          1180px) before the drawer takes over at 1024px. */}
+      <nav className="flex gap-8 max-[1280px]:gap-5 max-[1180px]:gap-3 max-[1024px]:hidden">
         {LANDING_NAV.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
-                "text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 max-[1280px]:text-[15px]",
+                "text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 max-[1280px]:text-[15px] max-[1180px]:text-[13.5px]",
                 isActive ? "text-primary" : "text-text-muted hover:text-text-main",
               )}
             >

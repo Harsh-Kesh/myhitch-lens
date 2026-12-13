@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { ArticleCard, articlesGrid } from "@/components/ui/ArticleCard";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
@@ -17,7 +17,7 @@ const categoryTag =
   "shrink-0 cursor-pointer rounded-[50px] border px-3.5 py-1.5 text-[12.5px] font-[550] whitespace-nowrap transition-all duration-200";
 
 /** Client-side live filtering over articles fetched server-side from the DB. */
-export function ExploreFeed({ articles }: { articles: FeedArticle[] }) {
+export function ExploreFeed({ articles, banner }: { articles: FeedArticle[]; banner?: ReactNode }) {
   const searchParams = useSearchParams();
   const routeCategory = searchParams.get("category");
 
@@ -65,6 +65,8 @@ export function ExploreFeed({ articles }: { articles: FeedArticle[] }) {
           </div>
         }
       />
+
+      {banner}
 
       <div className="mb-8 flex items-center gap-2.5 overflow-x-auto pb-2">
         {CATEGORIES.map((category) => (

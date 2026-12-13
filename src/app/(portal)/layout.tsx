@@ -7,6 +7,7 @@ import { auth } from "@/auth";
 import { notCompanyArticle } from "@/lib/companyArticles";
 import { prisma } from "@/lib/prisma";
 import { getEntitlements } from "@/lib/entitlements";
+import { academicAccessFor } from "@/lib/academic";
 import { getMyNotifications } from "@/lib/notifications";
 import type { UserRole } from "@/lib/types";
 
@@ -23,12 +24,14 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const name = session.user.name ?? "";
   const isStaff = role === "editor" || role === "admin";
   const showExchange = isStaff || role === "corporate" || (await getEntitlements(session.user.id)).sponsoredArticles;
-  const [pendingReviewCount, { items: notifications, unreadCount }, profile] = await Promise.all([
+  const [pendingReviewCount, { items: notifications, unreadCount }, profile, academic] = await Promise.all([
     ["editor", "admin"].includes(role)
       ? prisma.article.count({ where: { status: "in_review", ...notCompanyArticle } })
       : Promise.resolve(0),
     getMyNotifications(session.user.id),
     prisma.profile.findUnique({ where: { userId: session.user.id }, select: { avatarUrl: true } }),
+    // a failed check only hides the link; it never takes the portal down
+    academicAccessFor(session.user.id).catch(() => ({ enabled: false })),
   ]);
 
   return (
@@ -37,6 +40,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       <AppSidebar
         role={role}
         showExchange={showExchange}
+        showAcademic={academic.enabled}
         name={name}
         avatarUrl={profile?.avatarUrl ?? null}
         pendingReviewCount={pendingReviewCount}

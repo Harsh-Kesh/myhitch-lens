@@ -29,6 +29,8 @@ const PORTAL_PREFIXES = [
   "/billing",
   "/lens-academic",
   "/institution",
+  "/research",
+  "/research-print",
 ];
 
 /**

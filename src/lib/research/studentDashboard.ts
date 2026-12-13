@@ -191,8 +191,10 @@ export async function studentDashboard(userId: string, m: Membership, now = new 
     };
   });
 
-  const inHand = (p: DashPaper) => p.stage === "draft" || p.stage === "returned" || p.stage === "approved" || p.stage === "changes" || p.stage === "submitting";
-  const current = papers.find(inHand) ?? papers[0] ?? null;
+  // The paper to continue: one waiting on the student first (returned, changes asked, approved, unfinished submission),
+  // then the draft edited most recently (papers come newest first, and the sort keeps that order within a stage).
+  const urgency: Partial<Record<PaperStage, number>> = { returned: 0, changes: 1, approved: 2, submitting: 3, draft: 4 };
+  const current = papers.filter((p) => urgency[p.stage] !== undefined).sort((x, y) => urgency[x.stage]! - urgency[y.stage]!)[0] ?? papers[0] ?? null;
 
   // Deadlines: papers still being worked on, soonest first.
   const deadlines = papers

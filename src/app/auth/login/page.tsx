@@ -17,7 +17,7 @@ const HINTABLE_ROLES = new Set(["author", "corporate"]);
  * browser to the MYHitch Business portal. Forwards no other query parameter to
  * the portal, except a well-formed `connection` (a university's single sign-on,
  * from /institutions/<slug>/sign-in): a hint the portal checks against the
- * connections it has enabled.
+ * connections it has enabled, and `flow=student` from student sign-in (/auth/student).
  */
 export default function AuthLoginPage() {
   const started = useRef(false); // React Strict Mode runs effects twice in dev
@@ -59,6 +59,8 @@ export default function AuthLoginPage() {
           target.searchParams.set("state", begun.state);
           if (begun.challenge) target.searchParams.set("code_challenge", begun.challenge);
           if (params.get("mode") === "signup") target.searchParams.set("mode", "signup");
+          // Student sign-in (/auth/student): asks the portal for its student login (no business sign-up step).
+          if (params.get("flow") === "student") target.searchParams.set("flow", "student");
           const connection = params.get("connection");
           if (isSsoConnection(connection)) target.searchParams.set("connection", connection);
           window.location.replace(target.toString());

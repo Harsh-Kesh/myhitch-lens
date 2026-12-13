@@ -1127,6 +1127,8 @@ model Institution {
   /// Publishing rules, set by the owner and admins.
   studentsNeedApproval Boolean                @default(true)
   staffNeedApproval    Boolean                @default(false)
+  /// Student sign-in: students joining by a student domain wait for an owner or admin to approve them.
+  studentsJoinNeedApproval Boolean            @default(false)
   /// False: articles stay in the Lens Academic feed. True: they also show on public Lens.
   showOnPublicLens     Boolean                @default(false)
   /// The public profile page.
@@ -1203,6 +1205,11 @@ model InstitutionMember {
   mentorTopics  String[]        @default([])
   /// Set when an admin removed them: they are no longer a member, and joining by domain won't add them back.
   removedAt     DateTime?
+  /// Joined by a student domain while the institution asks to approve new students: no access until approved.
+  pendingApproval    Boolean   @default(false)
+  /// Student sign-in: when they finished the first-sign-in welcome, and their level of study.
+  studentOnboardedAt DateTime?
+  studyLevel         String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 

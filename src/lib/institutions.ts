@@ -153,6 +153,7 @@ const INSTITUTION_SELECT = {
   planEndsAt: true,
   studentsNeedApproval: true,
   staffNeedApproval: true,
+  studentsJoinNeedApproval: true,
   showOnPublicLens: true,
   about: true,
   logoUrl: true,
@@ -171,10 +172,10 @@ export interface Membership {
   institution: InstitutionRow;
 }
 
-/** The account's current membership, if any (the oldest one that isn't removed or revoked). */
+/** The account's current membership, if any (the oldest one that isn't removed, revoked or waiting for approval). */
 export async function findMembership(userId: string): Promise<Membership | null> {
   const m = await prisma.institutionMember.findFirst({
-    where: { userId, removedAt: null, institution: { status: { not: "revoked" } } },
+    where: { userId, removedAt: null, pendingApproval: false, institution: { status: { not: "revoked" } } },
     orderBy: { createdAt: "asc" },
     select: { id: true, role: true, departmentId: true, institution: { select: INSTITUTION_SELECT } },
   });
@@ -190,7 +191,7 @@ export async function autoJoin(userId: string, email: string): Promise<Membershi
   if (!above.length) return null;
   const domains = await prisma.institutionDomain.findMany({
     where: { domain: { in: above }, verifiedAt: { not: null }, institution: { status: "active" } },
-    select: { domain: true, studentDomain: true, institutionId: true, institution: { select: { name: true, plan: true } } },
+    select: { domain: true, studentDomain: true, institutionId: true, institution: { select: { name: true, plan: true, studentsJoinNeedApproval: true } } },
   });
   const match = matchDomain(email, domains);
   if (!match) return null;
@@ -206,12 +207,22 @@ export async function autoJoin(userId: string, email: string): Promise<Membershi
     return null;
   }
 
+  // A student domain of an institution that approves new students: they wait, with no access, until an owner or admin
+  // approves them in Console > Students.
+  const waits = match.studentDomain && match.institution.studentsJoinNeedApproval;
   try {
     await prisma.institutionMember.create({
-      data: { institutionId: match.institutionId, userId, role: match.studentDomain ? "student" : "staff", joinedVia: "domain" },
+      data: { institutionId: match.institutionId, userId, role: match.studentDomain ? "student" : "staff", joinedVia: "domain", pendingApproval: waits },
     });
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
+    return findMembership(userId);
+  }
+  if (waits) {
+    const who = (await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } }))?.displayName ?? "A student";
+    await notify(await institutionManagers(match.institutionId), `${who} asked to join ${match.institution.name} as a student. Approve them in Console > Students.`);
+    await notify([userId], `You asked to join ${match.institution.name} as a student. You can start once it approves you.`);
+    return null;
   }
   await notify([userId], `You joined ${match.institution.name} on Lens Academic. Your affiliation now shows on your profile and articles.`);
   return findMembership(userId);
@@ -309,7 +320,7 @@ export async function acceptInvite(userId: string, inviteId: string): Promise<Re
     prisma.institutionMember.upsert({
       where: { institutionId_userId: { institutionId: inst.id, userId } },
       create: { institutionId: inst.id, userId, role: invite.role, departmentId: invite.departmentId, joinedVia: invite.role === "owner" ? "owner_invite" : "invite" },
-      update: { role: invite.role, removedAt: null, ...(invite.departmentId ? { departmentId: invite.departmentId } : {}) },
+      update: { role: invite.role, removedAt: null, pendingApproval: false, ...(invite.departmentId ? { departmentId: invite.departmentId } : {}) },
     }),
     prisma.institutionInvite.update({ where: { id: invite.id }, data: { acceptedAt: now } }),
     ...(activating
@@ -383,7 +394,10 @@ export async function inviteMember(
     },
     select: { id: true },
   });
-  if (user) await notify([user.id], `You're invited to join ${actor.institution.name} on Lens Academic. Accept it in the Institution Console.`);
+  if (user) {
+    const where = input.role === "student" ? "Sign in as a student to join." : "Accept it in the Institution Console.";
+    await notify([user.id], `You're invited to join ${actor.institution.name} on Lens Academic. ${where}`);
+  }
   return { ok: true, inviteId: invite.id };
 }
 
@@ -414,7 +428,7 @@ export interface MemberView {
 
 export async function listMembers(institutionId: string): Promise<MemberView[]> {
   const rows = await prisma.institutionMember.findMany({
-    where: { institutionId, removedAt: null },
+    where: { institutionId, removedAt: null, pendingApproval: false },
     orderBy: [{ role: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,
@@ -722,7 +736,7 @@ export async function affiliationsFor(userIds: string[]): Promise<Map<string, Af
   const out = new Map<string, Affiliation>();
   if (!ids.length) return out;
   const rows = await prisma.institutionMember.findMany({
-    where: { userId: { in: ids }, removedAt: null, institution: { status: { in: ["active", "suspended"] } } },
+    where: { userId: { in: ids }, removedAt: null, pendingApproval: false, institution: { status: { in: ["active", "suspended"] } } },
     orderBy: { createdAt: "asc" },
     select: { userId: true, role: true, institution: { select: { name: true, slug: true } } },
   });

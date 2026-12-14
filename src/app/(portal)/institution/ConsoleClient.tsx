@@ -175,8 +175,8 @@ export function MembersPanel({
       <section className={cn(dashCard, "mb-6")}>
         <h3 className={dashHeading}>Invite someone</h3>
         <p className="mb-4 text-[13px] text-text-muted">
-          Anyone who signs in with an email on a verified domain joins on their own. Invite people on other addresses, or
-          to give someone a role straight away. They accept after signing in with that email.
+          Staff join by invitation: invite each colleague here and they accept after signing in with that email. Students
+          on a verified student domain join on their own.
           {places.limit !== null && ` Places used: ${places.used} of ${places.limit}.`}
         </p>
         <form
@@ -435,8 +435,9 @@ export function DomainsPanel({ domains }: { domains: DomainView[] }) {
     <section className={dashCard}>
       <h3 className={dashHeading}>Email domains</h3>
       <p className="mb-4 text-[13px] text-text-muted">
-        Anyone who signs in with an email on a verified domain (or a subdomain of it) joins your institution as staff, or
-        as a student on a student domain. A domain is verified when you add it while signed in with an address exactly on
+        Students who sign in with an email on a verified student domain (or a subdomain of it) join your institution on
+        their own. A staff domain proves the institution, but staff still join by invitation, so other people on it
+        keep their own Lens account without your university. A domain is verified when you add it while signed in with an address exactly on
         it, when it sits under a domain you already verified, or by a DNS TXT record.
       </p>
       <form

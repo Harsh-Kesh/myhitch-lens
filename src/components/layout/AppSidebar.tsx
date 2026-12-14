@@ -61,6 +61,8 @@ interface NavLink {
   needsExchange?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
+  /** Only for Lens Academic accounts and people already on a paper (lib/research/studioAccess.ts). */
+  needsStudio?: boolean;
   /**
    * A university's students: "only" shows the link just to them, "hide" hides it from them. Students get the student
    * pages, research and reading; publishing, selling and author analytics stay with authors.
@@ -133,6 +135,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <GraduationCapIcon className={navIcon} />,
     group: "Write",
     roles: ["reader", "author"],
+    needsStudio: true,
   },
   {
     href: "/submit",
@@ -372,6 +375,7 @@ export function PortalShell({
   role: sessionRole,
   showExchange = true,
   showAcademic = false,
+  showStudio = false,
   showInstitution = false,
   institution = null,
   name: sessionName,
@@ -386,6 +390,8 @@ export function PortalShell({
   showExchange?: boolean;
   /** True when Lens Academic is on for the account (an approved university request). */
   showAcademic?: boolean;
+  /** True when the account gets the Research Studio (lib/research/studioAccess.ts). */
+  showStudio?: boolean;
   /** True for an institution's owners, admins and editors, and for anyone with an institution invitation. */
   showInstitution?: boolean;
   /** The institution and the account's role in it, for the Institution side of the workspace switch. */
@@ -498,6 +504,7 @@ export function PortalShell({
           (!link.roles || link.roles.includes(role)) &&
           (!link.needsExchange || showExchange) &&
           (!link.needsAcademic || showAcademic) &&
+          (!link.needsStudio || showStudio) &&
           (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),
       );
   const groups: { title: string; links: NavLink[] }[] = [];

@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Montserrat, Outfit, Playfair_Display } from "next/font/google";
 
-import { DevelopmentNotice } from "@/components/layout/DevelopmentNotice";
 import { StoreProvider } from "@/components/providers/StoreProvider";
 import { templateFontVariables } from "@/lib/templateFonts";
 
@@ -67,7 +66,6 @@ export default function RootLayout({
     >
       <body suppressHydrationWarning>
         <StoreProvider>{children}</StoreProvider>
-        <DevelopmentNotice />
       </body>
     </html>
   );

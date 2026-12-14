@@ -12,21 +12,37 @@ export default async function ProfilePage() {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      displayName: true,
-      email: true,
-      username: true,
-      notificationEmails: true,
-      profile: { select: { bio: true, website: true, country: true, abn: true, avatarUrl: true } },
-    },
-  });
+  const isAuthor = session.user.role === "author";
+  // the account and the plan are read together, not one after the other
+  const [user, entitlements] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: {
+        displayName: true,
+        email: true,
+        username: true,
+        notificationEmails: true,
+        profile: {
+          select: {
+            bio: true,
+            website: true,
+            country: true,
+            abn: true,
+            avatarUrl: true,
+          },
+        },
+      },
+    }),
+    isAuthor ? getEntitlements(session.user.id) : Promise.resolve(null),
+  ]);
   if (!user) redirect("/auth/login");
 
   // Payouts belong to monetisation (Professional and above); Free sees a locked note instead.
-  const canMonetise = session.user.role !== "author" || (await getEntitlements(session.user.id)).monetisation;
-  const connectStatus = session.user.role === "author" && canMonetise ? await getConnectStatus() : null;
+  const canMonetise = !isAuthor || !!entitlements?.monetisation;
+  const connectStatus =
+    session.user.role === "author" && canMonetise
+      ? await getConnectStatus()
+      : null;
   const payoutsLocked = session.user.role === "author" && !canMonetise;
 
   return (
@@ -41,7 +57,8 @@ export default async function ProfilePage() {
       avatarUrl={user.profile?.avatarUrl ?? null}
       connectStatus={connectStatus}
       planSection={
-        session.user.role === "editor" || session.user.role === "admin" ? null : (
+        session.user.role === "editor" ||
+        session.user.role === "admin" ? null : (
           <PlanInfo userId={session.user.id} />
         )
       }

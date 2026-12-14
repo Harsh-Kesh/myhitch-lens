@@ -17,9 +17,13 @@ const NOTIFICATION_DOT: Record<string, string> = { publish: "bg-primary", system
 export default async function ReaderDashboardPage() {
   const session = await auth();
   // A university's students work from the Student Dashboard.
-  if (session?.user?.id && (await studentMembership(session.user.id))) redirect("/student");
+  // both read together; a student is still sent to their own dashboard
+  const [student, { saved, followed, notifications }] = await Promise.all([
+    session?.user?.id ? studentMembership(session.user.id) : Promise.resolve(null),
+    getReaderSpace(session!.user.id),
+  ]);
+  if (student) redirect("/student");
   const name = session?.user?.name ?? "Reader";
-  const { saved, followed, notifications } = await getReaderSpace(session!.user.id);
 
   return (
     <>

@@ -1,13 +1,16 @@
 import "server-only";
 
+import { cache } from "react";
+
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
 import { rorUrl } from "@/lib/ror";
 import { institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
 import {
+  autoJoin,
   createInstitutionFromRequest,
-  resolveMembership,
+  findMembership,
   revokeInstitutionOfRequest,
 } from "@/lib/institutions";
 
@@ -35,10 +38,22 @@ export interface AcademicAccess {
 }
 
 /** Whether Lens Academic is on for this account, and through which institution. */
-export async function academicAccessFor(userId: string): Promise<AcademicAccess> {
-  const email = (await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? "";
+// Cached per request (the layout and some pages both ask). The reads that do not depend on each other go out
+// together, so this costs two database round-trips instead of up to six.
+export const academicAccessFor = cache(async (userId: string): Promise<AcademicAccess> => {
+  const [user, found, approvedRequest] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+    findMembership(userId),
+    prisma.academicAccessRequest.findFirst({
+      where: { status: "approved", requestedById: userId },
+      orderBy: { decidedAt: "desc" },
+      select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
+    }),
+  ]);
+  const email = user?.email ?? "";
   const [member, pendingInvites] = await Promise.all([
-    resolveMembership(userId),
+    // same as resolveMembership: an existing membership, else a join by email domain
+    found ?? (email ? autoJoin(userId, email) : Promise.resolve(null)),
     email
       ? prisma.institutionInvite.count({
           where: { email: email.trim().toLowerCase(), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() }, institution: { status: { not: "revoked" } } },
@@ -58,17 +73,13 @@ export async function academicAccessFor(userId: string): Promise<AcademicAccess>
   }
 
   // Before the owner has verified a domain: the account that sent the request can read (not everyone on its domain).
-  const approved = await prisma.academicAccessRequest.findFirst({
-    where: { status: "approved", requestedById: userId },
-    orderBy: { decidedAt: "desc" },
-    select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
-  });
+  const approved = approvedRequest;
   if (!approved) return OFF;
   // A request approved before institutions existed gets its institution now, with the owner invitation.
   if (!approved.institution) await createInstitutionFromRequest(approved.id);
   else if (!institutionReadable(approved.institution.status)) return OFF;
   return { enabled: true, institution: { name: approved.institutionName, emailDomain: approved.emailDomain }, role: null, console: false, pendingInvites };
-}
+});
 
 /** The latest request this account sent, so the request page can say where it stands. */
 export async function myLatestAcademicRequest(userId: string) {

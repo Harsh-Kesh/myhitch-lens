@@ -1,3 +1,4 @@
+import { cache } from "react";
 import NextAuth from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
@@ -71,7 +72,7 @@ async function devLoginUser(email: string) {
   });
 }
 
-export const { handlers, auth, signIn, signOut, unstable_update: updateSession } = NextAuth({
+const nextAuth = NextAuth({
   ...authConfig,
   callbacks: {
     ...authConfig.callbacks,
@@ -144,3 +145,11 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
       : []),
   ],
 });
+
+export const { handlers, signIn, signOut, unstable_update: updateSession } = nextAuth;
+
+/**
+ * The signed-in session. Cached per request: the dashboard layout and the page both ask for it, and each ask would
+ * otherwise decode the cookie and run the sign-out check again.
+ */
+export const auth = cache(nextAuth.auth);

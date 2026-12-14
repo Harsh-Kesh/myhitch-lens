@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
@@ -63,12 +64,13 @@ async function inheritedPlanCode(userId: string): Promise<PlanCode> {
 }
 
 /** Whichever is higher: the user's own plan or the Business plan inherited from their company. */
-export async function getPlanCode(userId: string): Promise<PlanCode> {
-  const own = await ownPlanCode(userId);
+// Both are read at once (one database round-trip, not two) and cached for the request: the layout and the page
+// both ask for the plan.
+export const getPlanCode = cache(async (userId: string): Promise<PlanCode> => {
+  const [own, inherited] = await Promise.all([ownPlanCode(userId), inheritedPlanCode(userId)]);
   if (own === "business") return own;
-  const inherited = await inheritedPlanCode(userId);
   return PLAN_CODES.indexOf(inherited) > PLAN_CODES.indexOf(own) ? inherited : own;
-}
+});
 
 export async function getPlan(userId: string): Promise<PlanDefinition> {
   return PLANS[await getPlanCode(userId)];

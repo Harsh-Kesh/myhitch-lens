@@ -56,6 +56,18 @@ export function StudentEmailStep({ university }: { university: { name: string; s
         </p>
       </div>
 
+      {university && !match ? (
+        <a
+          href={studentLoginHref(null)}
+          className="flex w-full flex-col gap-1 rounded-xl border border-primary/40 bg-primary-glow/30 p-4 text-left transition-colors hover:border-primary"
+        >
+          <span className="text-[15px] font-semibold text-text-main">{university.name} added me</span>
+          <span className="text-[13px] leading-snug text-text-muted">
+            Got an email from {university.name} about Lens? Sign in with that email and the password you set.
+          </span>
+        </a>
+      ) : null}
+
       <form onSubmit={submit} className="flex flex-col gap-3">
         <label htmlFor="student-email" className="text-[13.5px] font-semibold text-text-main">
           Student email
@@ -123,7 +135,11 @@ export function StudentEmailStep({ university }: { university: { name: string; s
           <a href="/auth/login?mode=signin" className="font-semibold text-primary-deep hover:underline">
             sign in with MYHitch
           </a>
-          . Students, use your student email.
+          . Students, use your student email.{" "}
+          <a href={studentLoginHref(null)} className="font-semibold text-primary-deep hover:underline">
+            Invited as a student? Sign in here
+          </a>
+          .
         </Notice>
       ) : null}
 
@@ -158,9 +174,7 @@ function NotFound({ email, personal, onBack }: { email: string; personal: boolea
           )}
         </p>
       </div>
-      {personal ? (
-        <Option href={studentLoginHref(null)} title="I have an invitation" text="Your university invited this email. Continue to sign in." />
-      ) : null}
+      <Option href={studentLoginHref(null)} title="I have an invitation" text="Your university invited or added this email. Continue to sign in." />
       <Option onClick={onBack} title="Use your student email" text="The one your university gave you, often ending in .edu.au." />
       <Option
         href="/academic"

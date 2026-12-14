@@ -18,6 +18,7 @@ export default async function ProfilePage() {
       displayName: true,
       email: true,
       username: true,
+      notificationEmails: true,
       profile: { select: { bio: true, website: true, country: true, abn: true, avatarUrl: true } },
     },
   });
@@ -45,6 +46,7 @@ export default async function ProfilePage() {
         )
       }
       payoutsLocked={payoutsLocked}
+      notificationEmails={user.notificationEmails}
     />
   );
 }

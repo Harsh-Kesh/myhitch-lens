@@ -5,6 +5,7 @@ import { resolveTxt } from "node:dns/promises";
 
 import { Prisma, type InstitutionRole } from "@prisma/client";
 
+import { queueInviteEmail } from "@/lib/email/outbox";
 import { prisma } from "@/lib/prisma";
 import {
   PLAN_LIMITS,
@@ -51,9 +52,19 @@ async function uniqueSlug(name: string): Promise<string> {
   return `${base}-${token().slice(0, 6)}`;
 }
 
-async function notify(userIds: string[], text: string) {
+/**
+ * A bell notification for each account; it's emailed too (lib/email/outbox.ts). `emailed: true` when the person gets
+ * their own email about it already (an invitation), so they don't get two.
+ */
+async function notify(userIds: string[], text: string, opts: { emailed?: boolean } = {}) {
   const ids = [...new Set(userIds)];
-  if (ids.length) await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type: "system", text })) });
+  const emailedAt = opts.emailed ? new Date() : null;
+  if (ids.length) await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type: "system", text, emailedAt })) });
+}
+
+/** Where an invitation email's button goes: students to their own sign-in, everyone else to the Institution Console. */
+function invitePath(role: string, slug: string): string {
+  return role === "student" ? `/auth/student?u=${encodeURIComponent(slug)}` : "/auth/login?next=%2Finstitution";
 }
 
 /** Owners and admins of an institution (for alerts). */
@@ -112,9 +123,21 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
           },
         },
       },
-      select: { id: true },
+      select: { id: true, slug: true, invites: { select: { email: true, expiresAt: true } } },
     });
     institutionId = created.id;
+    // The Owner invitation goes to the contact's inbox (they may not have a Lens account yet).
+    const ownerInvite = created.invites[0];
+    if (ownerInvite) {
+      await queueInviteEmail({
+        to: ownerInvite.email,
+        institution: request.institutionName,
+        role: "owner",
+        invitedBy: null,
+        acceptPath: invitePath("owner", created.slug),
+        expiresAt: ownerInvite.expiresAt,
+      });
+    }
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     const again = await prisma.institution.findUnique({ where: { requestId: request.id }, select: { id: true } });
@@ -122,12 +145,17 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
     return { id: again.id, created: false };
   }
 
-  // The invitation is delivered in Lens: to the account that sent the request, and to any account on the contact email.
+  // In Lens too: to the account that sent the request, and to any account on the contact email (which just got the
+  // invitation by email, so its bell notification isn't emailed again).
   const contact = await prisma.user.findUnique({ where: { email: request.contactEmail.trim().toLowerCase() }, select: { id: true } });
-  await notify(
-    [request.requestedById, contact?.id].filter((v): v is string => Boolean(v)),
-    `${request.institutionName} is approved for Lens Academic. Accept the Owner invitation in the Institution Console to set it up.`,
-  );
+  const text = `${request.institutionName} is approved for Lens Academic. Accept the Owner invitation in the Institution Console to set it up.`;
+  if (contact) await notify([contact.id], text, { emailed: true });
+  if (request.requestedById && request.requestedById !== contact?.id) {
+    await notify(
+      [request.requestedById],
+      `${request.institutionName} is approved for Lens Academic. The Owner invitation went to ${request.contactEmail.trim().toLowerCase()}: whoever uses that address sets it up.`,
+    );
+  }
   return { id: institutionId, created: true };
 }
 
@@ -367,6 +395,8 @@ export async function placesInUse(institutionId: string): Promise<number> {
 export async function inviteMember(
   actor: Membership,
   input: { email: string; role: InstitutionRoleName; departmentId: string | null },
+  /** sendEmail: false when the caller sends its own email (lib/studentSignIn.ts createStudentAccounts). */
+  opts: { sendEmail?: boolean } = {},
 ): Promise<Result<{ inviteId: string }>> {
   if (!institutionOpen(actor.institution.status)) return fail("Invitations are paused while the institution isn't active.", 409);
   const email = input.email.trim().toLowerCase();
@@ -401,13 +431,41 @@ export async function inviteMember(
       invitedById: actor.userId,
       expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
     },
-    select: { id: true },
+    select: { id: true, expiresAt: true },
   });
+  if (opts.sendEmail !== false) await sendInviteEmail(actor, { email, role: input.role, expiresAt: invite.expiresAt });
   if (user) {
     const where = input.role === "student" ? "Sign in as a student to join." : "Accept it in the Institution Console.";
-    await notify([user.id], `You're invited to join ${actor.institution.name} on Lens Academic. ${where}`);
+    // The invitation email is the email: the bell notification isn't emailed again.
+    await notify([user.id], `You're invited to join ${actor.institution.name} on Lens Academic. ${where}`, { emailed: true });
   }
   return { ok: true, inviteId: invite.id };
+}
+
+/** Email an invitation (queued; see lib/email/outbox.ts). False when email isn't set up on this server. */
+export async function sendInviteEmail(
+  actor: Membership,
+  /** Without expiresAt, the open invitation for this email is looked up (nothing is sent if there's none). */
+  invite: { email: string; role: InstitutionRoleName; expiresAt?: Date },
+): Promise<boolean> {
+  let expiresAt = invite.expiresAt;
+  if (!expiresAt) {
+    const open = await prisma.institutionInvite.findFirst({
+      where: { institutionId: actor.institution.id, email: invite.email, role: invite.role, ...openInvite() },
+      select: { expiresAt: true },
+    });
+    if (!open) return false;
+    expiresAt = open.expiresAt;
+  }
+  const inviter = await prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } });
+  return queueInviteEmail({
+    to: invite.email,
+    institution: actor.institution.name,
+    role: invite.role,
+    invitedBy: inviter?.displayName?.trim() || null,
+    acceptPath: invitePath(invite.role, actor.institution.slug),
+    expiresAt,
+  });
 }
 
 export async function revokeInvite(actor: Membership, inviteId: string): Promise<Result> {

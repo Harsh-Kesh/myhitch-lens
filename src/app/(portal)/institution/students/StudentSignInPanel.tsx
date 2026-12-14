@@ -57,6 +57,7 @@ export function StudentSignInPanel({
   canRules,
   canDomains,
   accountsOn,
+  emailsOn,
 }: {
   slug: string;
   places: number;
@@ -70,6 +71,8 @@ export function StudentSignInPanel({
   canDomains: boolean;
   /** The portal can create accounts (lib/portalAccounts.ts). */
   accountsOn: boolean;
+  /** Lens emails invitations (RESEND_API_KEY and AUTH_URL are set). */
+  emailsOn: boolean;
 }) {
   const [origin, setOrigin] = useState("");
   // The site's own address, known only in the browser (so the link matches dev, pre-production and live).
@@ -145,7 +148,7 @@ export function StudentSignInPanel({
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {canInvite ? <BulkInvite departments={departments} accountsOn={accountsOn} /> : null}
+          {canInvite ? <BulkInvite departments={departments} accountsOn={accountsOn} emailsOn={emailsOn} /> : null}
           <PendingList pending={pending} canEdit={canInvite} />
         </div>
       </div>
@@ -182,7 +185,15 @@ type BulkResult =
   | { kind: "invite"; sent: number; skipped: Listed[]; invalid: string[]; extra: number }
   | { kind: "accounts"; emailed: number; existing: number; notCreated: Listed[]; skipped: Listed[]; invalid: string[]; extra: number };
 
-function BulkInvite({ departments, accountsOn }: { departments: { id: string; name: string }[]; accountsOn: boolean }) {
+function BulkInvite({
+  departments,
+  accountsOn,
+  emailsOn,
+}: {
+  departments: { id: string; name: string }[];
+  accountsOn: boolean;
+  emailsOn: boolean;
+}) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [dept, setDept] = useState("");
@@ -285,7 +296,10 @@ function BulkInvite({ departments, accountsOn }: { departments: { id: string; na
         <div role="status" className="mt-2 text-[13px] text-text-main">
           {result.kind === "invite" ? (
             <p className="text-success">
-              {result.sent} invitation{result.sent === 1 ? "" : "s"} made. Lens doesn&apos;t email invitations: send your students the sign-in link above. They join when they sign in as a student.
+              {result.sent} invitation{result.sent === 1 ? "" : "s"} made.{" "}
+              {emailsOn
+                ? "Each student gets an email with the sign-in link. They join when they sign in as a student."
+                : "Lens doesn't email invitations on this server yet: send your students the sign-in link above. They join when they sign in as a student."}
             </p>
           ) : (
             <>
@@ -296,10 +310,17 @@ function BulkInvite({ departments, accountsOn }: { departments: { id: string; na
               ) : null}
               {result.existing ? (
                 <p className="mt-1 text-[12.5px] text-text-muted">
-                  {result.existing} already had a MYHitch login, so no email went out: send them the sign-in link above. They join when they sign in as a student.
+                  {result.existing} already had a MYHitch login, so{" "}
+                  {emailsOn
+                    ? "Lens emailed them the invitation instead. They join when they sign in as a student."
+                    : "no email went out: send them the sign-in link above. They join when they sign in as a student."}
                 </p>
               ) : null}
-              <Listing title="invited, but no account made" items={result.notCreated} note="They can still sign up themselves as a student." />
+              <Listing
+                title="invited, but no account made"
+                items={result.notCreated}
+                note={emailsOn ? "Lens emailed them the invitation: they can still sign up themselves as a student." : "They can still sign up themselves as a student."}
+              />
             </>
           )}
           <Listing title="not sent" items={result.skipped} />

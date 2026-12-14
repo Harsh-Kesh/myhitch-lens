@@ -12,6 +12,7 @@ import {
   invitesForEmail,
   inviteMember,
   resolveMembership,
+  sendInviteEmail,
   type InviteView,
   type Membership,
   type Result,
@@ -304,7 +305,9 @@ export async function createStudentAccounts(
   let portalDown: string | null = null;
 
   for (const email of emails) {
-    const inv = await inviteMember(actor, { email, role: "student", departmentId });
+    // The portal's "Set your password" email is the invitation for a new account; Lens emails its own invitation only
+    // when the portal doesn't send one (they already had a login, or the account wasn't made).
+    const inv = await inviteMember(actor, { email, role: "student", departmentId }, { sendEmail: false });
     if (!inv.ok) {
       const alreadyInvited = inv.status === 409 && /open invitation/.test(inv.error);
       if (!alreadyInvited) {
@@ -320,6 +323,7 @@ export async function createStudentAccounts(
     // The portal is down or busy: keep the invitations, stop asking (each try would wait for the same timeout).
     if (portalDown) {
       out.notCreated.push({ email, reason: portalDown });
+      await sendInviteEmail(actor, { email, role: "student" });
       continue;
     }
     const r = await request(
@@ -327,11 +331,14 @@ export async function createStudentAccounts(
       { idempotencyKey: createHash("sha256").update(`${actor.institution.id}:${email}:${day}`).digest("hex") },
     );
     if (r.ok) {
-      if (r.status === "exists") out.existing++;
-      else out.emailed++;
+      if (r.status === "exists") {
+        out.existing++;
+        await sendInviteEmail(actor, { email, role: "student" });
+      } else out.emailed++;
     } else {
       const reason = r.code === "invalid_request" ? r.message : "MYHitch couldn't create the account just now.";
       out.notCreated.push({ email, reason });
+      await sendInviteEmail(actor, { email, role: "student" });
       if (r.code === "unavailable" || r.code === "rate_limited" || r.code === "unauthorized") portalDown = reason;
     }
   }

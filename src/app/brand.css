@@ -15,7 +15,7 @@
     --ink-mute: #4a5672;
     --bg-grey: #eef1f6;
     --shadow-soft: 0 1px 2px rgba(2, 12, 63, 0.06), 0 10px 30px -18px rgba(2, 12, 63, 0.35);
-    --gutter: clamp(18px, 4vw, 40px);
+    --gutter: clamp(18px, 3.5vw, 56px);
   }
 
   :focus-visible {
@@ -25,7 +25,7 @@
 
   .lx-wrap {
     width: 100%;
-    max-width: 1280px;
+    max-width: 1600px;
     margin-inline: auto;
     padding-inline: var(--gutter);
   }

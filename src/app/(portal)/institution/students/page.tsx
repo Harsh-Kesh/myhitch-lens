@@ -6,7 +6,8 @@ import { CheckCircleIcon, FileTextIcon, GraduationCapIcon, SparklesIcon } from "
 import { lensOrigin } from "@/lib/email/outbox";
 import { emailConfigured } from "@/lib/email/resend";
 import { listDomains, placesInUse } from "@/lib/institutions";
-import { PLAN_LIMITS, monthStart, roleCan } from "@/lib/institutionRules";
+import { monthStart, roleCan } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { portalAccountsConfigured } from "@/lib/portalAccounts";
 import { prisma } from "@/lib/prisma";
 import { cohortPapers } from "@/lib/research/papers";
@@ -24,6 +25,7 @@ export const dynamic = "force-dynamic";
  * the monthly AI allowance, awards, and events.
  */
 export default async function InstitutionStudentsPage() {
+  const PLAN_LIMITS = await planLimits();
   const m = await requirePage("view_analytics");
   const instId = m.institution.id;
   const since = monthStart(new Date());

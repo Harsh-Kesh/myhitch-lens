@@ -1655,3 +1655,41 @@ model MentorRequest {
   @@index([toUserId, status])
   @@index([fromUserId])
 }
+
+// ── Lens Academic: plan prices and limits, managed from NexBoard's Commercial section (NexBoard plan 13zz18) ─────────
+
+/// One academic plan's price and limits. NexBoard reads them (GET /api/nexboard/plans) and changes them after its
+/// Finance, Legal and Director review (POST /api/nexboard/plans/changes). A missing row falls back to the defaults in
+/// institutionRules.ts, so Lens works before the migration's rows exist.
+model AcademicPlanSetting {
+  plan                InstitutionPlan @id
+  label               String
+  summary             String
+  /// free | period | quote
+  basis               String          @default("free")
+  /// The price for one plan period, in cents; null when free or by quote.
+  amountCents         Int?
+  currency            String          @default("aud")
+  /// How long the plan runs (the pilot's free months; a paid plan's billing period).
+  months              Int
+  members             Int?
+  departments         Int?
+  submissionsPerMonth Int?
+  scansPerMonth       Int?
+  analyticsExport     Boolean
+  profilePage         Boolean
+  /// help_centre | tickets | account_manager
+  support             String
+  /// Retired plans are kept for institutions already on them but no longer offered.
+  retired             Boolean         @default(false)
+  updatedAt           DateTime        @updatedAt
+}
+
+/// Every change NexBoard applied, by NexBoard's change id, so sending one twice changes nothing the second time.
+model AcademicPlanChange {
+  changeId  String          @id
+  plan      InstitutionPlan
+  kind      String
+  body      Json
+  appliedAt DateTime        @default(now())
+}

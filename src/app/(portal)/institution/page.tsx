@@ -5,7 +5,8 @@ import { dashCard, dashHeading, StatChip } from "@/components/ui/DashboardKit";
 import { BarChartIcon, BookIcon, CheckCircleIcon, GraduationCapIcon, UsersIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { prisma } from "@/lib/prisma";
-import { PLAN_LIMITS, ROLE_LABELS, roleCan, type QuotaState } from "@/lib/institutionRules";
+import { ROLE_LABELS, roleCan, type QuotaState } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { institutionOverview, institutionUsage } from "@/lib/institutionStats";
 import { runNotices } from "@/lib/institutionNotices";
 
@@ -31,6 +32,7 @@ function UsageBar({ label, q }: { label: string; q: QuotaState }) {
 }
 
 export default async function InstitutionOverviewPage() {
+  const PLAN_LIMITS = await planLimits();
   const { membership, invites } = await consoleContext();
 
   if (!membership) {

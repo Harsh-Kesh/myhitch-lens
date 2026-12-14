@@ -3,7 +3,8 @@ import "server-only";
 import type { InstitutionPlan } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { PLAN_LIMITS, monthStart, quotaState, type QuotaState } from "@/lib/institutionRules";
+import { monthStart, quotaState, type QuotaState } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 
 /** Numbers about one institution: the console's overview and analytics, NexBoard's detail and health views. */
 
@@ -16,6 +17,7 @@ export interface InstitutionUsage {
 
 /** This month's use against the plan's limits (submissions and Copyleaks scans are pooled per institution). */
 export async function institutionUsage(institutionId: string, plan: InstitutionPlan, now = new Date()): Promise<InstitutionUsage> {
+  const PLAN_LIMITS = await planLimits();
   const since = monthStart(now);
   const limits = PLAN_LIMITS[plan];
   const [members, departments, submissions, scans] = await Promise.all([

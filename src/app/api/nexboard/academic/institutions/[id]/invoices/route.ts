@@ -2,6 +2,7 @@ import { nexboardGet, nexboardPost, okJson, problemsJson, statusJson } from "@/l
 import { createInstitutionInvoice, parseInvoiceInput } from "@/lib/institutionBilling";
 import { invoiceForNexboard } from "@/lib/nexboardInstitutions";
 import { prisma } from "@/lib/prisma";
+import { academicPlanRows } from "@/lib/academicPlans";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,17 @@ export async function GET(request: Request, { params }: Ctx) {
 }
 
 /**
- * Raise an invoice for the institution. Body { description, amountCents, currency?="aud", periodStart?, periodEnd?,
- * daysUntilDue?=30, send?=false }. With Stripe set up it is created and finalised in Stripe (send: true also emails it);
- * without Stripe it is kept as a draft record. 201 with the invoice.
+ * Raise an invoice for the institution. Body { description, amountCents?, currency?="aud", periodStart?, periodEnd?,
+ * daysUntilDue?=30, send?=false }. Without amountCents the institution plan's price and currency are used (NexBoard
+ * plan 13zz18); a plan with no price needs amountCents. With Stripe set up it is created and finalised in Stripe
+ * (send: true also emails it); without Stripe it is kept as a draft record. 201 with the invoice.
  */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
   return nexboardPost(request, "academic invoice (create)", async (body) => {
-    const parsed = parseInvoiceInput(body);
+    const inst = await prisma.institution.findUnique({ where: { id: id.slice(0, 100) }, select: { plan: true } });
+    const planRow = inst ? (await academicPlanRows())[inst.plan] : null;
+    const parsed = parseInvoiceInput(body, planRow?.basis === "period" && planRow.amountCents ? { amountCents: planRow.amountCents, currency: planRow.currency } : null);
     if (!parsed.ok) return problemsJson("The invoice has problems.", parsed.problems);
     const r = await createInstitutionInvoice(id.slice(0, 100), parsed.value);
     if (!r.ok) return statusJson({ error: r.error }, r.status);

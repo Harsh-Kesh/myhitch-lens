@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
-import { PLAN_LIMITS, roleCan } from "@/lib/institutionRules";
+import { roleCan } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { resolveMembership } from "@/lib/institutions";
 import { institutionArticles, toCsv } from "@/lib/institutionStats";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** The institution's articles as CSV, for owners and admins on a plan with analytics export. */
 export async function GET() {
+  const PLAN_LIMITS = await planLimits();
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   const m = await resolveMembership(session.user.id);

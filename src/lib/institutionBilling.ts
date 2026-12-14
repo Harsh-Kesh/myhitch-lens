@@ -25,7 +25,8 @@ export interface InvoiceInput {
 
 const CURRENCIES = new Set(["aud", "nzd", "usd", "gbp", "eur", "sgd", "cad"]);
 
-export function parseInvoiceInput(raw: unknown): { ok: true; value: InvoiceInput } | { ok: false; problems: string[] } {
+/** fallback: the institution plan's price (NexBoard plan 13zz18), used when amountCents is left out. */
+export function parseInvoiceInput(raw: unknown, fallback: { amountCents: number; currency: string } | null = null): { ok: true; value: InvoiceInput } | { ok: false; problems: string[] } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, problems: ["The body must be a JSON object."] };
   const b = raw as Record<string, unknown>;
   const problems: string[] = [];
@@ -33,9 +34,11 @@ export function parseInvoiceInput(raw: unknown): { ok: true; value: InvoiceInput
   for (const k of Object.keys(b)) if (!allowed.has(k)) problems.push(`"${k}" is not a field this endpoint takes.`);
   const description = typeof b.description === "string" ? b.description.trim() : "";
   if (description.length < 3 || description.length > 300) problems.push("description must be 3 to 300 characters.");
-  const amount = b.amountCents;
-  if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 100 || amount > 100_000_000) problems.push("amountCents must be a whole number from 100 to 100000000.");
-  const currency = b.currency === undefined ? "aud" : typeof b.currency === "string" ? b.currency.toLowerCase() : "";
+  const fromPlan = b.amountCents === undefined && fallback !== null;
+  const amount = fromPlan ? fallback!.amountCents : b.amountCents;
+  if (b.amountCents === undefined && !fallback) problems.push("amountCents is needed: the institution's plan has no price (set it in NexBoard's Commercial section).");
+  else if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 100 || amount > 100_000_000) problems.push("amountCents must be a whole number from 100 to 100000000.");
+  const currency = b.currency === undefined ? (fromPlan ? fallback!.currency : "aud") : typeof b.currency === "string" ? b.currency.toLowerCase() : "";
   if (!CURRENCIES.has(currency)) problems.push(`currency must be one of ${[...CURRENCIES].join(", ")}.`);
   const day = (v: unknown, name: string) => {
     if (v === undefined || v === null) return null;

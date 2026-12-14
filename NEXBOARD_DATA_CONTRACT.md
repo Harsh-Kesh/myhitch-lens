@@ -99,3 +99,37 @@ The full text of chosen articles. Contract `lens_magazine_bodies_v1`.
 Parameter: `ids` (required, comma-separated article ids, 1 to 100 after removing blanks and repeats; each id at most 100 characters), else `400`.
 
 `data`: array of `{ id: string, content: string | null }`, ordered by `id`. Unknown ids are left out. No `meta` and no `range`.
+
+## `GET plans` (contract `plans_v1`)
+
+NexBoard's Commercial section reads Lens's plans here (NexBoard plans 13zz14 and 13zz18). `data`:
+
+- `version`: a number that goes up by one with every change NexBoard applies.
+- `items`: every plan. Lens Academic plans have `id` `academic:<plan>` (`pilot`, `department`, `institution`,
+  `consortium`), `group` `lens_academic` and `changeable: true`. Each has `name`, `description`, `charge` (as a person
+  reads it), `basis` (`free`, `period` or `quote`), `amountCents` (null unless `period`), `currency`, `interval`
+  (`month` or `year` when `period`), `months`, `features` (its limits as `Label: value` lines) and `retired`.
+  Lens's own subscription plans have `id` `lens:<code>`, `group` `lens` and `changeable: false` with
+  `notChangeableBecause`: their prices are held in Stripe.
+- `fees`: Lens's own fees, read only.
+
+The academic plans are stored in `AcademicPlanSetting`. The paid plans start "by quote" with no price.
+
+## `POST plans/changes`
+
+NexBoard sends a change once its Finance, Legal and Director review approved it. Body:
+
+```json
+{ "changeId": "chg_123", "itemId": "academic:department", "kind": "price",
+  "proposed": { "basis": "period", "amountCents": 450000, "interval": "year" } }
+```
+
+- `kind`: `price` (`basis` `period` with `amountCents` and `interval`, or `free`, or `quote`), `rename`
+  (`proposed.name`), `describe` (`proposed.description`), `features` (`proposed.features`: the `Label: value` lines
+  from `GET plans`, edited) or `retire` (no longer offered; institutions on it keep it).
+- `add` and changes to `lens:` plans are refused with the reason (400, `problems`).
+- The same `changeId` twice applies once: the second answer has `repeated: true`.
+- Answer: contract `plans_change_v1`, `data: { version, repeated }`.
+
+`POST academic/institutions/{id}/invoices` now takes no `amountCents` when the institution's plan has a price: the plan's
+price and currency are used.

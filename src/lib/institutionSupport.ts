@@ -3,7 +3,7 @@ import "server-only";
 import type { SupportTicketStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { PLAN_LIMITS } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { institutionManagers, type Membership } from "@/lib/institutions";
 
 /**
@@ -82,6 +82,7 @@ export async function ticketsFor(institutionId: string): Promise<TicketView[]> {
 type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string; status: number };
 
 export async function openTicket(m: Membership, rawSubject: string, rawBody: string): Promise<Outcome<{ id: string }>> {
+  const PLAN_LIMITS = await planLimits();
   const subject = rawSubject.replace(/\s+/g, " ").trim().slice(0, TICKET_SUBJECT_MAX);
   const body = rawBody.trim().slice(0, TICKET_BODY_MAX);
   if (subject.length < 4) return { ok: false, error: "Give the ticket a short subject.", status: 400 };

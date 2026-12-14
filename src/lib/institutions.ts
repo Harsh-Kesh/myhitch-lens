@@ -9,7 +9,6 @@ import { queueInviteEmail } from "@/lib/email/outbox";
 import { loadPortalBusiness, loadPortalProfile, PortalDbError } from "@/lib/portalDb";
 import { prisma } from "@/lib/prisma";
 import {
-  PLAN_LIMITS,
   addMonths,
   canChangeRole,
   claimableDomain,
@@ -24,6 +23,7 @@ import {
   type InstitutionAbility,
   type InstitutionRoleName,
 } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 
 /**
  * Lens Academic institutions on the server: the workspace NexBoard's approval creates, the owner invite, auto-join by
@@ -259,6 +259,7 @@ export async function findMembership(userId: string): Promise<Membership | null>
  * university, and still lets invited staff and the owner verify it.
  */
 export async function autoJoin(userId: string, email: string): Promise<Membership | null> {
+  const PLAN_LIMITS = await planLimits();
   const above = domainsAbove(email);
   if (!above.length) return null;
   const domains = await prisma.institutionDomain.findMany({
@@ -358,6 +359,7 @@ export async function invitesForEmail(email: string): Promise<InviteView[]> {
  * invitation activates the institution, starts the free pilot and verifies every domain the owner's email is on.
  */
 export async function acceptInvite(userId: string, inviteId: string): Promise<Result<{ institutionId: string }>> {
+  const PLAN_LIMITS = await planLimits();
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   if (!user) return fail("Account not found.", 404);
   const invite = await prisma.institutionInvite.findUnique({
@@ -447,6 +449,7 @@ export async function inviteMember(
   /** sendEmail: false when the caller sends its own email (lib/studentSignIn.ts createStudentAccounts). */
   opts: { sendEmail?: boolean } = {},
 ): Promise<Result<{ inviteId: string }>> {
+  const PLAN_LIMITS = await planLimits();
   if (!institutionOpen(actor.institution.status)) return fail("Invitations are paused while the institution isn't active.", 409);
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]{1,64}@[^\s@]{4,253}$/.test(email)) return fail("Enter a valid email address.");
@@ -667,6 +670,7 @@ export async function listDepartments(institutionId: string): Promise<Department
 const cleanName = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, 120);
 
 export async function createDepartment(actor: Membership, rawName: string): Promise<Result<{ id: string }>> {
+  const PLAN_LIMITS = await planLimits();
   if (!can(actor, "manage_departments")) return fail("Not allowed.", 403);
   const name = cleanName(rawName);
   if (name.length < 2) return fail("Give the department a name.");

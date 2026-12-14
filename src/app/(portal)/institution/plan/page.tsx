@@ -3,7 +3,9 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading, EmptyState } from "@/components/ui/DashboardKit";
 import { cn } from "@/lib/cn";
-import { INSTITUTION_PLANS, PLAN_LIMITS, roleCan } from "@/lib/institutionRules";
+import { INSTITUTION_PLANS, roleCan } from "@/lib/institutionRules";
+import { academicPlanRows, planLimits } from "@/lib/academicPlans";
+import { chargeText } from "@/lib/academicPlanRules";
 import { invoicesFor } from "@/lib/institutionBilling";
 import { institutionUsage } from "@/lib/institutionStats";
 
@@ -13,6 +15,7 @@ import { requirePage } from "../context";
 const limit = (n: number | null) => (n === null ? "No limit" : n.toLocaleString());
 
 export default async function InstitutionPlanPage() {
+  const [PLAN_LIMITS, rows] = await Promise.all([planLimits(), academicPlanRows()]);
   const m = await requirePage("view_analytics");
   const inst = m.institution;
   const owner = roleCan(m.role, "manage_plan");
@@ -25,6 +28,7 @@ export default async function InstitutionPlanPage() {
           {plan.label} plan <Pill tone="primary">current</Pill>
         </h3>
         <p className="mb-3 text-[13.5px] text-text-muted">{plan.summary}</p>
+        <p className="mb-3 text-[13.5px] text-text-main">{chargeText(rows[inst.plan])}</p>
         <p className="text-[13px] text-text-muted">
           {inst.planStartedAt ? `Started ${inst.planStartedAt.toLocaleDateString()}` : ""}
           {inst.planEndsAt ? ` · ${inst.planEndsAt < new Date() ? "ended" : "renews or ends"} ${inst.planEndsAt.toLocaleDateString()}` : ""}
@@ -41,10 +45,11 @@ export default async function InstitutionPlanPage() {
         <h3 className={dashHeading}>Plans</h3>
         <p className="mb-4 text-[13px] text-text-muted">MYHitch sets up plan changes and invoices. Ask through a support ticket.</p>
         <div className="grid grid-cols-2 gap-4 max-[900px]:grid-cols-1">
-          {INSTITUTION_PLANS.map((p) => (
+          {INSTITUTION_PLANS.filter((p) => p === inst.plan || !rows[p].retired).map((p) => (
             <div key={p} className={cn("rounded-lg border p-4", p === inst.plan ? "border-primary bg-primary-glow" : "border-line bg-bg-primary")}>
               <p className="font-semibold text-text-main">{PLAN_LIMITS[p].label}</p>
               <p className="mt-1 text-[12.5px] text-text-muted">{PLAN_LIMITS[p].summary}</p>
+              <p className="mt-1 text-[12.5px] text-text-main">{chargeText(rows[p])}</p>
               <p className="mt-2 text-[12px] text-text-muted">
                 {limit(PLAN_LIMITS[p].members)} members · {limit(PLAN_LIMITS[p].departments)} departments · {limit(PLAN_LIMITS[p].submissionsPerMonth)} submissions a month
               </p>

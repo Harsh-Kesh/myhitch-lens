@@ -294,7 +294,10 @@ export async function createStudentAccounts(
   const { emails, invalid, extra } = parseEmailList(text, 200);
   if (!emails.length) return fail(invalid.length ? "None of those look like email addresses." : "Add at least one email address.");
 
-  const signInUrl = `${(process.env.AUTH_URL || "").replace(/\/+$/, "")}/auth/student?u=${encodeURIComponent(actor.institution.slug)}`;
+  // The link in the email must be Lens's own address; without it the portal refuses every request.
+  const lensOrigin = (process.env.AUTH_URL || "").replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/]+$/.test(lensOrigin)) return fail("Creating accounts isn't set up on this server yet. Send invitations instead.", 503);
+  const signInUrl = `${lensOrigin}/auth/student?u=${encodeURIComponent(actor.institution.slug)}`;
   const day = new Date().toISOString().slice(0, 10); // a second try on another day really re-sends
   const out: CreateAccountsResult = { emailed: 0, existing: 0, notCreated: [], skipped: [], invalid, extra };
   let invited = 0;

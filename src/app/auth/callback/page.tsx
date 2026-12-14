@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { completePortalSignIn } from "@/app/auth/actions";
-import { restartOnce, takePortalState } from "@/lib/portalSsoState";
+import { restartOnce, takeDoor, takePortalState } from "@/lib/portalSsoState";
 import { signInFlow } from "@/lib/signInFlow";
 
 /**
@@ -35,7 +35,9 @@ export default function AuthCallbackPage() {
     const taken = takePortalState(state);
     const intent = taken.extras.intent ?? "";
     const next = taken.extras.next ?? "";
-    const flow = signInFlow(taken.extras.flow) ?? "";
+    // The door this attempt started from, else the one chosen before the email check's fresh sign-in (read once).
+    const door = takeDoor();
+    const flow = signInFlow(taken.extras.flow) ?? signInFlow(door) ?? "";
     // Carried into a restart so the person still lands where they were heading.
     const relaunch = { role: intent, next, flow };
     // No page to go back to: /auth/landing picks one, knowing which sign-in door was chosen.

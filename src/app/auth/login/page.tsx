@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { isSsoConnection } from "@/lib/institutionRules";
-import { beginPortalState } from "@/lib/portalSsoState";
+import { beginPortalState, rememberDoor } from "@/lib/portalSsoState";
 import { signInFlow } from "@/lib/signInFlow";
 
 /** Roles the browser may hint at. A UI convenience only; the server re-validates on first sign-in. */
@@ -53,7 +53,11 @@ export default function AuthLoginPage() {
       if (next.startsWith("/") && !next.startsWith("//") && next !== "/auth/login") extras.next = next;
       // The door they chose, kept for /auth/landing (see lib/signInFlow.ts landingPath).
       const flow = signInFlow(params.get("flow"));
-      if (flow) extras.flow = flow;
+      if (flow) {
+        extras.flow = flow;
+        // Also kept on its own: a new account's email check ends in a fresh sign-in that carries no door.
+        rememberDoor(flow);
+      }
 
       // Also mints the PKCE verifier (kept here) and its challenge (sent to the portal).
       void beginPortalState(extras)

@@ -202,6 +202,15 @@ export async function autoJoin(userId: string, email: string): Promise<Membershi
   });
   if (existing) return null; // removed earlier: they don't come back by domain
 
+  // Invited to this university: the invitation decides (its role, its school, no waiting for approval), and accepting
+  // it uses the place it already holds. Joining by domain here would make an invited student staff on a staff domain,
+  // or make them wait on a student domain, and would count them twice.
+  const invited = await prisma.institutionInvite.findFirst({
+    where: { institutionId: match.institutionId, email: email.trim().toLowerCase(), ...openInvite() },
+    select: { id: true },
+  });
+  if (invited) return null;
+
   const limit = PLAN_LIMITS[match.institution.plan].members;
   if (limit !== null && (await prisma.institutionMember.count({ where: { institutionId: match.institutionId, removedAt: null } })) >= limit) {
     return null;

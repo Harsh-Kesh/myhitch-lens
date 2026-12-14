@@ -61,7 +61,10 @@ interface NavLink {
   needsExchange?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
-  /** A university's students: "only" shows the link just to them, "hide" hides it from them (their access comes through the university). */
+  /**
+   * A university's students: "only" shows the link just to them, "hide" hides it from them. Students get the student
+   * pages, research and reading; publishing, selling and author analytics stay with authors.
+   */
   students?: "only" | "hide";
 }
 
@@ -137,6 +140,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <PencilIcon className={navIcon} />,
     group: "Write",
     roles: ["author"],
+    students: "hide",
   },
   // Independent Article Exchange: an article on its own page, never placed in the magazine
   {
@@ -145,6 +149,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <PencilIcon className={navIcon} />,
     group: "Write",
     roles: ["author"],
+    students: "hide",
   },
   {
     href: "/submit-article",
@@ -152,6 +157,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <PencilIcon className={navIcon} />,
     group: "Write",
     roles: ["author"],
+    students: "hide",
   },
   {
     href: "/exchange",
@@ -190,6 +196,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <BarChartIcon className={navIcon} />,
     group: "Insights",
     roles: ["author", "editor", "admin", "corporate"],
+    students: "hide",
   },
   {
     href: "/integrations",
@@ -204,6 +211,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <ShieldIcon className={navIcon} />,
     group: "Account",
     roles: ["reader", "author"],
+    students: "hide",
   },
   {
     href: "/profile",

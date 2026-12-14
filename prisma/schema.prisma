@@ -1038,6 +1038,8 @@ model AcademicAccessRequest {
   id              String                @id @default(cuid())
   institutionName String
   institutionType String // university | college | research_institute | other
+  /// The institution's ROR id (https://ror.org/<id>), picked from the ROR list on the form; null on older requests.
+  rorId           String?
   website         String
   /// the institution's own email domain, lowercase (e.g. "uni.edu.au"); accounts on it get access once approved
   emailDomain     String
@@ -1064,6 +1066,7 @@ model AcademicAccessRequest {
 
   @@index([status, createdAt])
   @@index([emailDomain, status])
+  @@index([rorId, status])
   @@index([requestedById])
 }
 

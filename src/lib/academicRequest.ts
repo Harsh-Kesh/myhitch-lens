@@ -48,7 +48,15 @@ const HOSTNAME = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]
 const EMAIL = /^[^\s@]{1,64}@([^\s@]{4,253})$/;
 const MAX_HEADCOUNT = 10_000_000;
 
+/** Lens Academic is open to Australian institutions only for now (the ROR list is limited the same way, lib/ror.ts). */
+export const ACADEMIC_COUNTRY_NAME = "Australia";
+
+/** A ROR id ("02bfwt286"), as lib/ror.ts normalizeRorId gives it. */
+const ROR_ID = /^0[a-z0-9]{6}[0-9]{2}$/;
+
 export interface AcademicRequestInput {
+  /** The institution's ROR id: it was picked from the ROR list, so its name matches the registry. */
+  rorId: string;
   institutionName: string;
   institutionType: InstitutionType;
   website: string;
@@ -123,7 +131,9 @@ export function parseAcademicRequest(raw: Record<string, unknown>): ParsedReques
   const errors: FieldErrors = {};
 
   const institutionName = text(raw.institutionName, 150);
-  if (institutionName.length < 2) errors.institutionName = "Enter the institution's name.";
+  const rorId = String(raw.rorId ?? "").trim().toLowerCase();
+  if (institutionName.length < 2) errors.institutionName = "Search for your institution and choose it from the list.";
+  else if (!ROR_ID.test(rorId)) errors.institutionName = "Choose your institution from the list, so its name matches exactly.";
 
   const typeValues: string[] = INSTITUTION_TYPES.map((t) => t.value);
   const institutionType = String(raw.institutionType ?? "");
@@ -137,7 +147,8 @@ export function parseAcademicRequest(raw: Record<string, unknown>): ParsedReques
   else if (isPublicMailDomain(emailDomain)) errors.emailDomain = "Use the institution's own email domain, not a free mail provider.";
 
   const country = text(raw.country, 60);
-  if (country.length < 2) errors.country = "Enter the country.";
+  if (country.toLowerCase() !== ACADEMIC_COUNTRY_NAME.toLowerCase())
+    errors.country = "Lens Academic is open to Australian universities and academic institutions only, for now.";
 
   const department = text(raw.department, 150) || null;
 
@@ -174,11 +185,12 @@ export function parseAcademicRequest(raw: Record<string, unknown>): ParsedReques
   return {
     ok: true,
     value: {
+      rorId,
       institutionName,
       institutionType: institutionType as InstitutionType,
       website: website!,
       emailDomain: emailDomain!,
-      country,
+      country: ACADEMIC_COUNTRY_NAME,
       department,
       contactName,
       contactRole,

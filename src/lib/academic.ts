@@ -82,10 +82,13 @@ export type CreateResult =
   | { ok: true; id: string }
   | { ok: false; reason: "already_pending" | "already_approved" | "too_many"; institution?: string };
 
-/** Saves a checked request as pending. One open request per domain: a second one is answered with where the first stands. */
+/**
+ * Saves a checked request as pending. One open request per domain and per institution (its ROR id): a second one is
+ * answered with where the first stands.
+ */
 export async function createAcademicRequest(input: AcademicRequestInput, requestedById: string | null): Promise<CreateResult> {
   const existing = await prisma.academicAccessRequest.findFirst({
-    where: { emailDomain: input.emailDomain, status: { in: ["pending", "approved"] } },
+    where: { OR: [{ emailDomain: input.emailDomain }, { rorId: input.rorId }], status: { in: ["pending", "approved"] } },
     orderBy: { createdAt: "desc" },
     select: { status: true, institutionName: true },
   });
@@ -108,6 +111,9 @@ export function requestForNexboard(r: AcademicAccessRequest) {
     institution: {
       name: r.institutionName,
       type: r.institutionType,
+      /** ROR id and record link, so the reviewer can check the institution in the registry. */
+      rorId: r.rorId,
+      rorUrl: r.rorId ? `https://ror.org/${r.rorId}` : null,
       website: r.website,
       emailDomain: r.emailDomain,
       country: r.country,

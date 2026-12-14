@@ -10,6 +10,7 @@ import {
 } from "./academicRequest";
 
 const valid = {
+  rorId: "02bfwt286",
   institutionName: "Southern Coast University",
   institutionType: "university",
   website: "www.scu.edu.au",
@@ -65,6 +66,21 @@ describe("Lens Academic request", () => {
   it("does not take a look-alike domain as a subdomain", () => {
     const r = parseAcademicRequest({ ...valid, contactEmail: "jane@fakescu.edu.au" });
     assert.equal(r.ok, false);
+  });
+
+  it("needs the institution chosen from the ROR list", () => {
+    const r = parseAcademicRequest({ ...valid, rorId: "" });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.errors.institutionName ?? "", /from the list/);
+    assert.equal(parseAcademicRequest({ ...valid, rorId: "not-an-id" }).ok, false);
+  });
+
+  it("is open to Australia only", () => {
+    const r = parseAcademicRequest({ ...valid, country: "New Zealand" });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.errors.country ?? "", /Australian/);
+    const ok = parseAcademicRequest({ ...valid, country: " australia " });
+    assert.equal(ok.ok && ok.value.country, "Australia");
   });
 
   it("refuses bad numbers and a missing consent", () => {

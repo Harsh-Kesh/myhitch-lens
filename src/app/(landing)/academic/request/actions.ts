@@ -3,6 +3,8 @@
 import { auth } from "@/auth";
 import { createAcademicRequest } from "@/lib/academic";
 import { parseAcademicRequest, type FieldErrors } from "@/lib/academicRequest";
+import { isEligible } from "@/lib/ror";
+import { getRorInstitution } from "@/lib/rorApi";
 
 /** What was typed, sent back with an error so the form can show it again (a form action resets the form). */
 export type FormValues = Record<string, string | string[]>;
@@ -25,13 +27,15 @@ export type RequestState =
 /**
  * Saves a Lens Academic request as pending, for MYHitch NexBoard to review. Open to visitors who are not signed in (a
  * university may not have a Lens account yet); when someone is signed in, the request is linked to their account so
- * approval turns Lens Academic on for them as well. The contact email becomes the Owner (lib/institutions.ts).
+ * approval turns Lens Academic on for them as well. The contact email becomes the Owner (lib/institutions.ts). The
+ * institution is picked from ROR (lib/ror.ts) and must be an active Australian one; ROR's name for it is saved.
  */
 export async function submitAcademicRequest(_prev: RequestState, formData: FormData): Promise<RequestState> {
   // A field people never see: forms filled in by bots usually fill it.
   if (String(formData.get("company_fax") ?? "") !== "") return { status: "sent", institution: "", email: "" };
 
   const parsed = parseAcademicRequest({
+    rorId: formData.get("rorId"),
     institutionName: formData.get("institutionName"),
     institutionType: formData.get("institutionType"),
     website: formData.get("website"),
@@ -51,14 +55,28 @@ export async function submitAcademicRequest(_prev: RequestState, formData: FormD
   const values = valuesOf(formData);
   if (!parsed.ok) return { status: "error", message: "Some details need fixing. Check the highlighted fields.", errors: parsed.errors, values };
 
+  // The institution has to be a real, active Australian one in ROR; its registry name is the one saved.
+  let institution;
+  try {
+    institution = await getRorInstitution(parsed.value.rorId);
+  } catch (e) {
+    console.error("ROR check failed", e);
+    return { status: "error", message: "We couldn't check the institution list just now. Please try again in a minute.", values };
+  }
+  if (!institution || !isEligible(institution)) {
+    const errors = { institutionName: "Choose an active Australian institution from the list." };
+    return { status: "error", message: "Some details need fixing. Check the highlighted fields.", errors, values };
+  }
+  const input = { ...parsed.value, institutionName: institution.name };
+
   const session = await auth().catch(() => null);
   try {
-    const result = await createAcademicRequest(parsed.value, session?.user?.id ?? null);
-    if (result.ok) return { status: "sent", institution: parsed.value.institutionName, email: parsed.value.contactEmail };
+    const result = await createAcademicRequest(input, session?.user?.id ?? null);
+    if (result.ok) return { status: "sent", institution: input.institutionName, email: input.contactEmail };
     if (result.reason === "already_approved")
-      return { status: "error", message: `Lens Academic is already on for ${parsed.value.emailDomain} (${result.institution}). Sign in with your university email to use it.`, values };
+      return { status: "error", message: `Lens Academic is already on for ${result.institution}. Sign in with your university email to use it.`, values };
     if (result.reason === "already_pending")
-      return { status: "error", message: `We already have a request for ${parsed.value.emailDomain} (${result.institution}) and are reviewing it. We'll be in touch soon.`, values };
+      return { status: "error", message: `We already have a request for ${result.institution} and are reviewing it. We'll be in touch soon.`, values };
     return { status: "error", message: "Too many requests from this email today. Please try again tomorrow.", values };
   } catch (e) {
     console.error("Lens Academic request failed", e);

@@ -34,7 +34,7 @@ export default async function AcademicRequestPage() {
             Request <HeroAccent>Lens Academic</HeroAccent>
           </>
         }
-        subtitle="Tell us about your university or research institution. MYHitch reviews every request, then turns Lens Academic on for your institution's email domain."
+        subtitle="For Australian universities and academic institutions. Tell us about yours: MYHitch reviews every request, then turns Lens Academic on for your institution."
       />
       <main className="py-15">
         <div className="mx-auto flex max-w-[820px] flex-col gap-6 px-6 max-[480px]:px-5">

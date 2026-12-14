@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useRef, useState, type ReactNode } from "react";
 
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { formControl, formLabel, workspacePanel } from "@/components/ui/Form";
@@ -8,6 +8,8 @@ import { CheckCircleIcon } from "@/components/ui/icons";
 import { ACADEMIC_USES, INSTITUTION_TYPES, type FieldErrors } from "@/lib/academicRequest";
 import { cn } from "@/lib/cn";
 import { submitAcademicRequest, type FormValues, type RequestState } from "./actions";
+import { CountryField } from "./CountryField";
+import { InstitutionPicker, type InstitutionMatch } from "./InstitutionPicker";
 
 const sectionTitle = "mb-4 font-heading text-[17px] font-bold text-text-main";
 
@@ -48,6 +50,26 @@ function Field({
 
 export function AcademicRequestForm({ defaultEmail }: { defaultEmail?: string }) {
   const [state, action, pending] = useActionState<RequestState, FormData>(submitAcademicRequest, { status: "idle" });
+  const [institutionType, setInstitutionType] = useState("university");
+  const [picked, setPicked] = useState<InstitutionMatch | null>(null);
+  const websiteRef = useRef<HTMLInputElement>(null);
+  const domainRef = useRef<HTMLInputElement>(null);
+  /** What choosing an institution filled in, so choosing another replaces it but never what was typed by hand. */
+  const filled = useRef<{ website?: string; domain?: string }>({});
+
+  function onPick(match: InstitutionMatch | null) {
+    setPicked(match);
+    if (!match) return;
+    const fill = (el: HTMLInputElement | null, value: string | null, key: "website" | "domain") => {
+      if (!el || !value) return;
+      if (el.value.trim() === "" || el.value === filled.current[key]) {
+        el.value = value;
+        filled.current[key] = value;
+      }
+    };
+    fill(websiteRef.current, match.website, "website");
+    fill(domainRef.current, match.domain, "domain");
+  }
 
   if (state.status === "sent") {
     return (
@@ -91,11 +113,36 @@ export function AcademicRequestForm({ defaultEmail }: { defaultEmail?: string })
       <section>
         <h2 className={sectionTitle}>Institution</h2>
         <div className="grid grid-cols-2 gap-5 max-[640px]:grid-cols-1">
-          <Field name="institutionName" label="Institution name" required error={err("institutionName")} className="col-span-2 max-[640px]:col-span-1">
-            <input id="institutionName" name="institutionName" className={control("institutionName")} defaultValue={v("institutionName")} placeholder="Southern Coast University" maxLength={150} required {...aria("institutionName")} />
+          <Field
+            name="institutionName"
+            label="Institution name"
+            required
+            error={err("institutionName")}
+            hint={
+              picked
+                ? `Matched in the Research Organization Registry: ror.org/${picked.id}`
+                : "Type the name, then choose it from the list (Australian institutions, from ror.org)."
+            }
+            className="col-span-2 max-[640px]:col-span-1"
+          >
+            <InstitutionPicker
+              type={institutionType}
+              defaultName={v("institutionName")}
+              defaultRorId={v("rorId")}
+              invalid={Boolean(err("institutionName"))}
+              describedBy={err("institutionName") ? "institutionName-error" : undefined}
+              onPick={onPick}
+            />
           </Field>
           <Field name="institutionType" label="Type" required error={err("institutionType")}>
-            <select id="institutionType" name="institutionType" className={control("institutionType")} defaultValue={v("institutionType") || "university"} {...aria("institutionType")}>
+            <select
+              id="institutionType"
+              name="institutionType"
+              className={control("institutionType")}
+              value={institutionType}
+              onChange={(e) => setInstitutionType(e.target.value)}
+              {...aria("institutionType")}
+            >
               {INSTITUTION_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
@@ -103,14 +150,14 @@ export function AcademicRequestForm({ defaultEmail }: { defaultEmail?: string })
               ))}
             </select>
           </Field>
-          <Field name="country" label="Country" required error={err("country")}>
-            <input id="country" name="country" className={control("country")} defaultValue={v("country")} placeholder="Australia" maxLength={60} required {...aria("country")} />
+          <Field name="country" label="Country" required error={err("country")} hint="Lens Academic is open to Australian institutions for now.">
+            <CountryField />
           </Field>
           <Field name="website" label="Website" required error={err("website")}>
-            <input id="website" name="website" className={control("website")} defaultValue={v("website")} placeholder="https://www.scu.edu.au" maxLength={200} required {...aria("website")} />
+            <input ref={websiteRef} id="website" name="website" className={control("website")} defaultValue={v("website")} placeholder="https://www.scu.edu.au" maxLength={200} required {...aria("website")} />
           </Field>
           <Field name="emailDomain" label="Staff email domain" required error={err("emailDomain")} hint="Proves your institution. Staff join by the owner's invitation, not by this domain alone.">
-            <input id="emailDomain" name="emailDomain" className={control("emailDomain")} defaultValue={v("emailDomain")} placeholder="scu.edu.au" maxLength={253} required {...aria("emailDomain")} />
+            <input ref={domainRef} id="emailDomain" name="emailDomain" className={control("emailDomain")} defaultValue={v("emailDomain")} placeholder="scu.edu.au" maxLength={253} required {...aria("emailDomain")} />
           </Field>
           <Field name="department" label="Faculty or department" hint="Optional: leave blank if the request is for the whole institution." className="col-span-2 max-[640px]:col-span-1">
             <input id="department" name="department" className={formControl} defaultValue={v("department")} placeholder="Research Office" maxLength={150} />

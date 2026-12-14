@@ -12,13 +12,15 @@ const req: PortalAccountRequest = {
 };
 
 describe("sign-in flow", () => {
-  test("only Lens's four flows pass", () => {
-    for (const f of ["student", "member", "author", "business"]) assert.equal(signInFlow(f), f);
+  test("only Lens's three flows pass", () => {
+    for (const f of ["student", "member", "business"]) assert.equal(signInFlow(f), f);
+    // The old quick author sign-up is gone: authors give their business details.
+    assert.equal(signInFlow("author"), "business");
     for (const f of ["", "Student", "admin", "business ", null, undefined]) assert.equal(signInFlow(f), null);
   });
   test("landing: the chosen door wins; with none, a student goes to /student", () => {
     assert.equal(landingPath("student", false, "/reader-dashboard"), "/student");
-    assert.equal(landingPath("author", true, "/author-dashboard"), "/author-dashboard");
+    assert.equal(landingPath("member", true, "/author-dashboard"), "/author-dashboard");
     assert.equal(landingPath("business", true, "/company"), "/company");
     assert.equal(landingPath(null, true, "/reader-dashboard"), "/student");
     assert.equal(landingPath(null, false, "/reader-dashboard"), "/reader-dashboard");

@@ -176,6 +176,34 @@ export function restartOnce(loginPath: string, query: Record<string, string> = {
   return true;
 }
 
+// The sign-in door the person chose (/auth/choose, /auth/student: student, author, ...). A new account's email check
+// ends in a FRESH sign-in (often in another tab), whose state carries no door, so the door is also kept on its own for
+// an hour and read once by the callback. It only picks the landing page; it grants nothing.
+const DOOR_COOKIE = "psso_door";
+const DOOR_TTL_SECONDS = 3600;
+const DOOR_RE = /^[a-z]{1,16}$/;
+
+/** Remember the door chosen for this sign-in (replaces any earlier one). */
+export function rememberDoor(flow: string): void {
+  if (!DOOR_RE.test(flow)) return;
+  try {
+    writeCookie(DOOR_COOKIE, flow, DOOR_TTL_SECONDS);
+  } catch {
+    /* cookie blocked: the state's own copy still works for a same-tab sign-in */
+  }
+}
+
+/** The remembered door, read once (it is cleared). */
+export function takeDoor(): string | null {
+  try {
+    const value = readCookie(DOOR_COOKIE);
+    deleteCookie(DOOR_COOKIE);
+    return value && DOOR_RE.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Call after a successful sign-in so a later failure may restart again. */
 export function clearRestartGuard(): void {
   try {

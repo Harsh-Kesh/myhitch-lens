@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Outfit } from "next/font/google";
+import { Inter, Montserrat, Outfit, Playfair_Display } from "next/font/google";
 
-import { DevelopmentNotice } from "@/components/layout/DevelopmentNotice";
 import { StoreProvider } from "@/components/providers/StoreProvider";
 import { templateFontVariables } from "@/lib/templateFonts";
 
@@ -21,6 +20,19 @@ const outfit = Outfit({
   display: "swap",
 });
 
+/** The site's own faces (the brand portal design): Montserrat for interface and body, Playfair Display for headlines. */
+const siteSans = Montserrat({
+  subsets: ["latin"],
+  variable: "--font-site-sans",
+  display: "swap",
+});
+
+const siteDisplay = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-site-display",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "MYHitch Lens - Trusted Knowledge. Verified Voices.",
   description:
@@ -32,6 +44,7 @@ export const metadata: Metadata = {
  * pinch-to-zoom keeps working; only the initial scale is pinned.
  */
 export const viewport: Viewport = {
+  themeColor: "#020c3f",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -48,12 +61,11 @@ export default function RootLayout({
     // those extension-only diffs from surfacing as dev warnings.
     <html
       lang="en"
-      className={`${inter.variable} ${outfit.variable} ${templateFontVariables}`}
+      className={`${siteSans.variable} ${siteDisplay.variable} ${inter.variable} ${outfit.variable} ${templateFontVariables}`}
       suppressHydrationWarning
     >
       <body suppressHydrationWarning>
         <StoreProvider>{children}</StoreProvider>
-        <DevelopmentNotice />
       </body>
     </html>
   );

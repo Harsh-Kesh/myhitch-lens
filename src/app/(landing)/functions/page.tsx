@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import {
   ActivityIcon,
   BarChartIcon,
@@ -275,7 +276,7 @@ export default function FunctionsPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/functions_hero.png"
+        image={photo(PHOTOS.analytics, 1800)}
         badge="Technical Specification Handbook"
         title={
           <>
@@ -286,7 +287,7 @@ export default function FunctionsPage() {
       />
 
       <main>
-        <div className="mx-auto max-w-[900px] px-5 py-10">
+        <div className="lx-wrap grid items-start gap-x-[30px] py-10 min-[1100px]:grid-cols-2">
           {SPECS.map((spec, index) => (
             <div key={spec.title} className={specCard}>
               <span className="mb-2 inline-block text-sm font-extrabold tracking-[1px] text-primary uppercase">

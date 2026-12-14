@@ -23,4 +23,4 @@ export function FeatureCard({
 
 /** `.features-grid` */
 export const featuresGrid =
-  "grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-[30px] max-[480px]:gap-5";
+  "grid grid-cols-3 gap-[30px] max-[1100px]:grid-cols-2 max-[700px]:grid-cols-1 max-[480px]:gap-5";

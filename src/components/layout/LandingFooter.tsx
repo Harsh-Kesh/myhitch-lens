@@ -1,7 +1,7 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import {
@@ -13,9 +13,8 @@ import {
   XIcon,
   YouTubeIcon,
 } from "@/components/ui/icons";
-import { cn } from "@/lib/cn";
 
-/** `.landing-footer` - four link columns, a socials/app strip and a legal bar. */
+/** The public footer (brand portal design): logo and socials, four link columns, and the legal line. */
 
 const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[] }[] = [
   {
@@ -92,97 +91,55 @@ const LEGAL_LINKS = [
   "Sitemap",
 ];
 
-/** `.social-icon-btn` */
-const socialButton =
-  "flex size-8 cursor-pointer items-center justify-center rounded-[50%] border border-line bg-transparent text-text-muted transition-all duration-200 hover:border-primary hover:bg-primary-glow hover:text-primary";
-
-/** `.footer-bottom-links a` */
-const legalLink =
-  "text-text-muted no-underline transition-colors duration-200 hover:text-primary max-[1024px]:py-1.5";
-
-/**
- * Two pages ended their content with a full-bleed section, so their footer sat
- * flush against it with no top border or gap. Preserved from the original
- * per-file inline overrides.
- */
-const FLUSH_FOOTER_ROUTES = new Set(["/", "/features"]);
-
 export function LandingFooter() {
-  const pathname = usePathname();
-  const isFlush = FLUSH_FOOTER_ROUTES.has(pathname);
-
   return (
-    <footer
-      className={cn(
-        "bg-bg-primary pt-15 pb-[30px] font-body",
-        isFlush ? "mt-0" : "mt-15 border-t border-line",
-      )}
-    >
-      {/* Four columns of ten links each become a very long scroll once they
-          stack, so the pairing is held until the labels genuinely stop fitting
-          at ~400px. */}
-      <div className="mx-auto grid max-w-[1100px] grid-cols-4 gap-[30px] px-5 max-[768px]:grid-cols-2 max-[768px]:gap-6 max-[400px]:grid-cols-1">
+    <footer className="lx-footer">
+      <div className="lx-wrap lx-ftr">
+        <div>
+          <Link href="/" className="lx-f-logo" aria-label="MYHitch Lens, home">
+            <Image src="/images/logo.png" alt="MYHitch Lens" width={200} height={113} />
+          </Link>
+          <p>
+            Trusted Knowledge, Verified Voices. An advanced article sharing, editorial review, and analytics platform
+            powered by AI.
+          </p>
+          <div className="lx-social" aria-label="Follow us">
+            {SOCIALS.map((social) => (
+              <button
+                key={social.label}
+                type="button"
+                aria-label={social.label}
+                onClick={() => alert(`${social.label} - Simulated`)}
+              >
+                {social.icon}
+              </button>
+            ))}
+          </div>
+        </div>
         {FOOTER_COLUMNS.map((column) => (
-          <div key={column.heading} className="flex flex-col gap-3">
-            <h4 className="mb-1.5 font-heading text-[13.5px] font-bold text-text-main">
-              {column.heading}
-            </h4>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          <div key={column.heading}>
+            <h2>{column.heading}</h2>
+            <ul>
               {column.links.map((link, index) => (
                 <li key={`${link.href}-${index}`}>
-                  {/* 12.5px type gives a 15px line box; the extra padding on
-                      touch widths brings each row up to a 24px target. */}
-                  <Link
-                    href={link.href}
-                    className="text-[12.5px] font-medium text-text-muted no-underline transition-colors duration-200 hover:text-primary max-[1024px]:inline-block max-[1024px]:py-1"
-                  >
-                    {link.label}
-                  </Link>
+                  <Link href={link.href}>{link.label}</Link>
                 </li>
               ))}
             </ul>
           </div>
         ))}
       </div>
-
-      <div className="mx-auto mt-10 flex max-w-[1100px] flex-wrap items-center justify-between gap-5 border-y border-line px-5 py-5 max-[768px]:flex-col max-[768px]:items-start">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] font-semibold text-text-muted">Follow us</span>
-          {SOCIALS.map((social) => (
-            <button
-              key={social.label}
-              type="button"
-              aria-label={social.label}
-              onClick={() => alert(`${social.label} - Simulated`)}
-              className={socialButton}
-            >
-              {social.icon}
-            </button>
-          ))}
-        </div>
-
-      </div>
-
-      <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-4 px-5 pt-5 text-xs text-text-muted max-[768px]:flex-col max-[768px]:items-center max-[768px]:text-center">
-        <span>&copy; 2015 - 2026 MYHitch&reg; Global LLC</span>
-        <div className="flex flex-wrap gap-4">
-          {LEGAL_LINKS.map((label) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => alert(`${label} - Simulated`)}
-              className={
-                label === "Your Privacy Choices"
-                  ? `${legalLink} inline-flex cursor-pointer items-center gap-1 bg-transparent`
-                  : `${legalLink} cursor-pointer bg-transparent`
-              }
-            >
-              {label}
-              {label === "Your Privacy Choices" && (
-                <CheckSquareIcon className="size-3.5 align-middle text-primary" />
-              )}
-            </button>
-          ))}
+      <div className="lx-ftr-base">
+        <div className="lx-wrap">
+          <span>&copy; 2015 - 2026 MYHitch&reg; Global LLC</span>
+          <nav aria-label="Legal">
+            {LEGAL_LINKS.map((label) => (
+              <button key={label} type="button" onClick={() => alert(`${label} - Simulated`)}>
+                {label}
+                {label === "Your Privacy Choices" && <CheckSquareIcon className="size-3.5" />}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>

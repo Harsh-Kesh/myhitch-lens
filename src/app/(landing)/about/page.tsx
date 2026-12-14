@@ -1,6 +1,7 @@
 "use client";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 
@@ -29,7 +30,7 @@ export default function AboutPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/about_hero.png"
+        image={photo(PHOTOS.team, 1800)}
         badge="Trusted Knowledge. Verified Voices."
         title={
           <>
@@ -40,12 +41,12 @@ export default function AboutPage() {
       />
 
       <main className="py-15">
-        <div className="mx-auto max-w-[800px] px-6 max-[480px]:px-5">
+        <div className="lx-wrap">
           {/* `.editor-workspace` reused as a long-form reading panel */}
-          <div className="flex flex-col gap-6 rounded-xl border border-line bg-bg-secondary p-10 text-[15.5px] leading-[1.8] text-text-muted max-[768px]:p-7 max-[480px]:p-5 max-[480px]:text-[15px]">
+          <div className="gap-x-14 rounded-xl border border-line bg-bg-secondary p-10 min-[1100px]:columns-2 text-[15.5px] leading-[1.8] text-text-muted max-[768px]:p-7 max-[480px]:p-5 max-[480px]:text-[15px]">
             {SECTIONS.map((section) => (
-              <div key={section.heading} className="contents">
-                <h3 className="font-heading text-lg leading-[1.25] font-bold text-text-main">
+              <div key={section.heading} className="mb-6 break-inside-avoid last:mb-0">
+                <h3 className="mb-2 font-heading text-lg leading-[1.25] font-bold text-text-main">
                   {section.heading}
                 </h3>
                 <p>{section.body}</p>

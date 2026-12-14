@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { buttonClasses } from "@/components/ui/Button";
 import { FeatureCard, featuresGrid } from "@/components/ui/FeatureCard";
 import {
@@ -134,7 +135,7 @@ export default function FeaturesPage() {
   return (
     <div ref={mainRef}>
       <LandingHero
-        image="/images/features_hero.png"
+        image={photo(PHOTOS.desk, 1800)}
         badge="Platform Capabilities"
         title={
           <>
@@ -158,7 +159,7 @@ export default function FeaturesPage() {
 
       {/* Interactive Platform Capabilities Blueprint */}
       <section className="border-y border-line bg-bg-secondary py-20 max-[768px]:py-14">
-        <div className="mx-auto max-w-[1100px] px-5">
+        <div className="lx-wrap">
           <div className="mb-[50px] text-center max-[768px]:mb-10">
             <BadgePill className="mb-3">Technical Blueprint</BadgePill>
             <h2 className="mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">

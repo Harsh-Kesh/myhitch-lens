@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { Button } from "@/components/ui/Button";
 import { formControl, FormGroup, workspacePanel } from "@/components/ui/Form";
 import { MailIcon, MapPinIcon } from "@/components/ui/icons";
@@ -41,7 +42,7 @@ export default function ContactPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/contact_hero.png"
+        image={photo(PHOTOS.contact, 1800)}
         badge="Get in Touch"
         title={
           <>
@@ -52,7 +53,7 @@ export default function ContactPage() {
       />
 
       <main className="py-15">
-        <div className="mx-auto max-w-[1100px] px-6 max-[480px]:px-5">
+        <div className="lx-wrap">
           <div className="flex flex-wrap gap-10 max-[768px]:gap-6">
             {/* Section 1: Form Column. The columns wrap at their preferred
                 widths but stay shrinkable, so neither one forces a horizontal

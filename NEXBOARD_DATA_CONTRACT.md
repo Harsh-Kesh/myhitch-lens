@@ -129,6 +129,8 @@ NexBoard sends a change once its Finance, Legal and Director review approved it.
   from `GET plans`, edited) or `retire` (no longer offered; institutions on it keep it).
 - `add` and changes to `lens:` plans are refused with the reason (400, `problems`).
 - The same `changeId` twice applies once: the second answer has `repeated: true`.
+- With `"check": true` nothing is applied: the answer is `data: { checked: true }` or the 400 with `problems`. NexBoard asks
+  this when a change is proposed, so a reviewer never approves a change Lens would refuse.
 - Answer: contract `plans_change_v1`, `data: { version, repeated }`.
 
 `POST academic/institutions/{id}/invoices` now takes no `amountCents` when the institution's plan has a price: the plan's

@@ -347,10 +347,14 @@ export function renderInviteEmail(input: InviteEmailInput): RenderedEmail {
   const until = DATE.format(input.expiresAt);
   const stepsText = student
     ? `Sign in (or create your MYHitch login) with ${input.to}, choose "I have an invitation", and you're in.`
-    : `Sign in (or create your MYHitch login) with ${input.to}, and accept it in the Institution Console.`;
+    : owner
+      ? `Sign in with ${input.to}. New to MYHitch? Create your account and your business profile (your institution's details) when asked, then accept the invitation in the Institution Console.`
+      : `Sign in with ${input.to}. New to MYHitch? Just choose a password (no business details), then accept the invitation in the Institution Console.`;
   const steps = student
     ? `Sign in (or create your MYHitch login) with <strong>${escapeHtml(input.to)}</strong>, choose <strong>I have an invitation</strong>, and you're in.`
-    : `Sign in (or create your MYHitch login) with <strong>${escapeHtml(input.to)}</strong>, and accept it in the Institution Console.`;
+    : owner
+      ? `Sign in with <strong>${escapeHtml(input.to)}</strong>. New to MYHitch? Create your account and your <strong>business profile</strong> (your institution's details) when asked, then accept the invitation in the Institution Console.`
+      : `Sign in with <strong>${escapeHtml(input.to)}</strong>. New to MYHitch? Just choose a password (<strong>no business details</strong>), then accept the invitation in the Institution Console.`;
 
   const perkRows = perks(input.role)
     .map(

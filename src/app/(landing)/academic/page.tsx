@@ -36,7 +36,7 @@ const ABOUT = [
 const STEPS = [
   { title: "Request access", body: "Someone authorised at the university fills in the request form with the institution's details." },
   { title: "MYHitch reviews it", body: "Our team checks the institution and the contact on MYHitch NexBoard, usually within a few working days." },
-  { title: "Turned on for your domain", body: "Once approved, Lens Academic opens for every Lens account on your university's email domain." },
+  { title: "Your owner sets it up", body: "Once approved, the contact you named becomes the Owner (with a MYHitch business profile), invites your staff, and students join with their student email." },
   { title: "Publish and be found", body: "Staff and students publish to the Lens Academic feed, with the usual checks and editorial review." },
 ];
 
@@ -79,8 +79,8 @@ export default function AcademicPage() {
               </h2>
               <p className="text-[15.5px] leading-[1.8] text-text-muted">
                 Lens Academic is part of MYHitch Lens, focused on universities. It is not shown to every user: an
-                institution requests it, and once MYHitch approves the request it is turned on for that
-                institution&apos;s people.
+                institution requests it, and once MYHitch approves the request its owner turns it on for the
+                staff and students they invite.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-5 max-[768px]:grid-cols-1">

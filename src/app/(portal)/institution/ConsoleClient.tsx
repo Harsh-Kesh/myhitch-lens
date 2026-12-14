@@ -7,6 +7,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { dashCard, dashHeading, EmptyState } from "@/components/ui/DashboardKit";
 import { formControl, formControlSm, formLabel } from "@/components/ui/Form";
+import { ManageBusinessLink } from "@/components/ui/ManageBusinessLink";
 import { cn } from "@/lib/cn";
 import { ROLE_HELP, ROLE_LABELS, canChangeRole, type InstitutionRoleName } from "@/lib/institutionRules";
 import type { DepartmentView, DomainView, InviteView, MemberView } from "@/lib/institutions";
@@ -126,9 +127,15 @@ export function InviteCards({ invites }: { invites: InviteView[] }) {
                 Join as <strong>{ROLE_LABELS[inv.role]}</strong>: {ROLE_HELP[inv.role]} Open until {date(inv.expiresAt)}.
               </p>
               {inv.role === "owner" && (
-                <p className="mt-1 text-[12.5px] text-text-muted">
-                  Accepting activates the institution, starts the free 3-month pilot, and verifies its email domain when you are signed in with an address on it.
-                </p>
+                <>
+                  <p className="mt-1 text-[12.5px] text-text-muted">
+                    Accepting activates the institution, starts the free 3-month pilot, and verifies its email domain when you are signed in with an address on it.
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-text-muted">
+                    The owner needs a MYHitch business profile (your institution&apos;s details).{" "}
+                    <ManageBusinessLink className="font-semibold text-primary hover:underline">Set it up in MYHitch Business</ManageBusinessLink>
+                  </p>
+                </>
               )}
             </div>
             <div className="flex gap-2">

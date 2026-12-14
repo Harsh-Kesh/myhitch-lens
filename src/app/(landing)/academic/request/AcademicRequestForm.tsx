@@ -55,7 +55,7 @@ export function AcademicRequestForm({ defaultEmail }: { defaultEmail?: string })
         <CheckCircleIcon className="size-10 text-primary" />
         <h2 className="font-heading text-[22px] font-bold text-text-main">Request received</h2>
         <p className="max-w-[520px] text-[14.5px] leading-[1.7] text-text-muted">
-          {`Thanks${state.institution ? `, we've got the request for ${state.institution}` : ""}. The MYHitch team will review it and email ${state.email || "you"} once it is decided. When it is approved, Lens Academic turns on for every Lens account on your university's email domain.`}
+          {`Thanks${state.institution ? `, we've got the request for ${state.institution}` : ""}. The MYHitch team will review it and email ${state.email || "you"} once it is decided. When it is approved, ${state.email || "the contact email"} gets the Owner invitation: the owner signs in with a MYHitch business profile (your institution's details), then invites your staff. Students join with their student email.`}
         </p>
         <ButtonLink href="/academic" variant="secondary" className="mt-2">
           Back to Lens Academic
@@ -109,7 +109,7 @@ export function AcademicRequestForm({ defaultEmail }: { defaultEmail?: string })
           <Field name="website" label="Website" required error={err("website")}>
             <input id="website" name="website" className={control("website")} defaultValue={v("website")} placeholder="https://www.scu.edu.au" maxLength={200} required {...aria("website")} />
           </Field>
-          <Field name="emailDomain" label="Staff email domain" required error={err("emailDomain")} hint="Accounts on this domain get Lens Academic once approved.">
+          <Field name="emailDomain" label="Staff email domain" required error={err("emailDomain")} hint="Proves your institution. Staff join by the owner's invitation, not by this domain alone.">
             <input id="emailDomain" name="emailDomain" className={control("emailDomain")} defaultValue={v("emailDomain")} placeholder="scu.edu.au" maxLength={253} required {...aria("emailDomain")} />
           </Field>
           <Field name="department" label="Faculty or department" hint="Optional: leave blank if the request is for the whole institution." className="col-span-2 max-[640px]:col-span-1">

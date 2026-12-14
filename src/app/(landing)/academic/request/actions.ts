@@ -25,7 +25,7 @@ export type RequestState =
 /**
  * Saves a Lens Academic request as pending, for MYHitch NexBoard to review. Open to visitors who are not signed in (a
  * university may not have a Lens account yet); when someone is signed in, the request is linked to their account so
- * approval turns Lens Academic on for them as well.
+ * approval turns Lens Academic on for them as well. The contact email becomes the Owner (lib/institutions.ts).
  */
 export async function submitAcademicRequest(_prev: RequestState, formData: FormData): Promise<RequestState> {
   // A field people never see: forms filled in by bots usually fill it.

@@ -71,11 +71,14 @@ describe("renderInviteEmail", () => {
     assert.match(r.subject, /is approved: set up Lens Academic/);
     assert.match(r.html, /Accept the invitation/);
     assert.match(r.html, /Owner invitation/);
+    assert.match(r.text, /business profile/);
   });
 
-  it("staff: named role", () => {
+  it("staff: named role, a password and no business details", () => {
     const r = renderInviteEmail({ ...base, role: "editor", acceptUrl: `${origin}/auth/login?next=%2Finstitution` });
     assert.equal(r.subject, "Join Uni of Testing on Lens Academic as Editor");
+    assert.match(r.text, /no business details/);
+    assert.doesNotMatch(r.text, /business profile/);
   });
 });
 

@@ -46,7 +46,7 @@ export default async function ChooseSignInPage() {
           href="/auth/login?mode=signin&flow=member&next=/institution"
           icon={<UsersIcon className="size-6" />}
           title="University staff"
-          text="Owners, admins, editors and staff. Opens your Institution Console."
+          text="Invited by your university. Opens your Institution Console. Owners: use the link in your invitation email."
         />
         <p className="text-center text-[12.5px] leading-relaxed text-text-muted">
           One MYHitch login for all of them. Lens never sees your password.

@@ -6,6 +6,7 @@ import { resolveTxt } from "node:dns/promises";
 import { Prisma, type InstitutionRole } from "@prisma/client";
 
 import { queueInviteEmail } from "@/lib/email/outbox";
+import { loadPortalBusiness, loadPortalProfile, PortalDbError } from "@/lib/portalDb";
 import { prisma } from "@/lib/prisma";
 import {
   PLAN_LIMITS,
@@ -62,9 +63,38 @@ async function notify(userIds: string[], text: string, opts: { emailed?: boolean
   if (ids.length) await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type: "system", text, emailedAt })) });
 }
 
-/** Where an invitation email's button goes: students to their own sign-in, everyone else to the Institution Console. */
+/**
+ * Where an invitation email's button goes. Students: their university's sign-in. The Owner: the MYHitch business
+ * sign-up (the owner holds a business profile, see hasBusinessProfile). Staff: the light sign-up (a password the
+ * first time, no business details: they work under the owner). Both then open the Institution Console.
+ */
 function invitePath(role: string, slug: string): string {
-  return role === "student" ? `/auth/student?u=${encodeURIComponent(slug)}` : "/auth/login?next=%2Finstitution";
+  if (role === "student") return `/auth/student?u=${encodeURIComponent(slug)}`;
+  return `/auth/login?mode=signin&flow=${role === "owner" ? "business" : "member"}&next=%2Finstitution`;
+}
+
+export const BUSINESS_PROFILE_NEEDED =
+  "To be the owner, set up your MYHitch business profile first (MYHitch Business), then accept the invitation here.";
+
+/**
+ * An institution's Owner holds a MYHitch business profile (the portal's business sign-up: the institution's details).
+ * Staff and students don't: they work under the owner. Null when the portal couldn't be checked (fail closed).
+ */
+export async function hasBusinessProfile(userId: string): Promise<boolean | null> {
+  const identity = await prisma.platformIdentity.findUnique({ where: { userId }, select: { myhitchId: true } });
+  if (!identity) return false;
+  try {
+    const profile = await loadPortalProfile(identity.myhitchId);
+    if (!profile) return false;
+    const business = await loadPortalBusiness(profile.profileId);
+    return Boolean(business && (business.legalEntityName?.trim() || business.tradingName?.trim()));
+  } catch (e) {
+    if (e instanceof PortalDbError) {
+      console.error("[institutions] couldn't check the business profile", { error: e.name });
+      return null;
+    }
+    throw e;
+  }
 }
 
 /** Owners and admins of an institution (for alerts). */
@@ -103,6 +133,8 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
 
   const domainTaken = await prisma.institutionDomain.findUnique({ where: { domain: request.emailDomain }, select: { id: true } });
   let institutionId: string;
+  let slug: string;
+  let ownerInvite: { id: string; email: string; expiresAt: Date } | null;
   try {
     const created = await prisma.institution.create({
       data: {
@@ -123,21 +155,11 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
           },
         },
       },
-      select: { id: true, slug: true, invites: { select: { email: true, expiresAt: true } } },
+      select: { id: true, slug: true, invites: { select: { id: true, email: true, expiresAt: true } } },
     });
     institutionId = created.id;
-    // The Owner invitation goes to the contact's inbox (they may not have a Lens account yet).
-    const ownerInvite = created.invites[0];
-    if (ownerInvite) {
-      await queueInviteEmail({
-        to: ownerInvite.email,
-        institution: request.institutionName,
-        role: "owner",
-        invitedBy: null,
-        acceptPath: invitePath("owner", created.slug),
-        expiresAt: ownerInvite.expiresAt,
-      });
-    }
+    slug = created.slug;
+    ownerInvite = created.invites[0] ?? null;
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     const again = await prisma.institution.findUnique({ where: { requestId: request.id }, select: { id: true } });
@@ -145,11 +167,29 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
     return { id: again.id, created: false };
   }
 
-  // In Lens too: to the account that sent the request, and to any account on the contact email (which just got the
-  // invitation by email, so its bell notification isn't emailed again).
+  // The contact already has a Lens account with a MYHitch business profile (say, an author who applied): they are the
+  // Owner straight away, and the Institution Console opens from their own dashboard. Otherwise the Owner invitation
+  // waits for them (by email: they may have no account yet, and the owner signs up through the business sign-up).
   const contact = await prisma.user.findUnique({ where: { email: request.contactEmail.trim().toLowerCase() }, select: { id: true } });
-  const text = `${request.institutionName} is approved for Lens Academic. Accept the Owner invitation in the Institution Console to set it up.`;
-  if (contact) await notify([contact.id], text, { emailed: true });
+  let ownerNow = false;
+  if (contact && ownerInvite) ownerNow = (await acceptInvite(contact.id, ownerInvite.id)).ok;
+  if (ownerInvite && !ownerNow) {
+    await queueInviteEmail({
+      to: ownerInvite.email,
+      institution: request.institutionName,
+      role: "owner",
+      invitedBy: null,
+      acceptPath: invitePath("owner", slug),
+      expiresAt: ownerInvite.expiresAt,
+    });
+  }
+
+  // In Lens too: to the account that sent the request, and to any account on the contact email (which got the
+  // invitation by email, so then its bell notification isn't emailed again).
+  const text = ownerNow
+    ? `${request.institutionName} is approved for Lens Academic, and you're its Owner. Open the Institution Console to invite your staff and students.`
+    : `${request.institutionName} is approved for Lens Academic. Set up your MYHitch business profile if you haven't, then accept the Owner invitation in the Institution Console.`;
+  if (contact) await notify([contact.id], text, { emailed: !ownerNow });
   if (request.requestedById && request.requestedById !== contact?.id) {
     await notify(
       [request.requestedById],
@@ -331,6 +371,11 @@ export async function acceptInvite(userId: string, inviteId: string): Promise<Re
   if (inst.status === "revoked") return fail("This institution's access has ended.", 410);
   if (inst.status === "suspended") return fail("This institution is suspended. New members can join once it is active again.", 409);
   if (inst.status === "pending_owner" && invite.role !== "owner") return fail("The institution's owner hasn't set it up yet.", 409);
+  if (invite.role === "owner") {
+    const business = await hasBusinessProfile(userId);
+    if (business === null) return fail("We couldn't check your MYHitch business profile just now. Try again in a minute.", 503);
+    if (!business) return fail(BUSINESS_PROFILE_NEEDED, 409);
+  }
 
   const current = await prisma.institutionMember.findFirst({
     where: { userId, removedAt: null, institutionId: { not: inst.id }, institution: { status: { not: "revoked" } } },

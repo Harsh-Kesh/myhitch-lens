@@ -13,6 +13,7 @@ import { ROLE_HELP, ROLE_LABELS, canChangeRole, type InstitutionRoleName } from 
 import type { DepartmentView, DomainView, InviteView, MemberView } from "@/lib/institutions";
 import type { InstitutionReviewItem } from "@/lib/academicSubmission";
 import type { TicketView } from "@/lib/institutionSupport";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import {
   acceptInstitutionInvite,
@@ -721,7 +722,7 @@ export function SupportPanel({ tickets, priority, initialSubject }: { tickets: T
                     {t.messages.map((msg) => (
                       <div key={msg.id} className={cn("rounded-lg px-3 py-2 text-[13px]", msg.fromMyhitch ? "bg-primary-glow" : "bg-bg-tertiary")}>
                         <p className="mb-1 text-[11.5px] font-semibold text-text-muted">
-                          {msg.fromMyhitch ? `MYHitch · ${msg.authorName}` : msg.authorName} · {new Date(msg.createdAt).toLocaleString()}
+                          {msg.fromMyhitch ? `MYHitch · ${msg.authorName}` : msg.authorName} · <LocalTime iso={new Date(msg.createdAt).toISOString()} />
                         </p>
                         <p className="whitespace-pre-line text-text-main">{msg.body}</p>
                       </div>

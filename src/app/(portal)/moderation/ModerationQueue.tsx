@@ -9,6 +9,7 @@ import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { ShieldIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import { dismissReport, removeArticle, resolveAppeal, suspendAuthor, unsuspendAuthor } from "./actions";
 
@@ -125,7 +126,7 @@ export function ModerationQueue({
                   <Link href={`/article?id=${a.articleId}`} className="font-heading text-[14.5px] font-bold text-text-main hover:text-primary">
                     {a.articleTitle}
                   </Link>
-                  <span className="text-[11px] text-text-muted">{new Date(a.appealedAt).toLocaleDateString()}</span>
+                  <span className="text-[11px] text-text-muted"><LocalTime iso={new Date(a.appealedAt).toISOString()} dateOnly /></span>
                 </div>
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-text-muted">
                   <span>Author: <span className="font-semibold text-text-main">{a.authorName}</span></span>
@@ -179,7 +180,7 @@ export function ModerationQueue({
                     {r.articleTitle}
                   </Link>
                   <span className="text-[11px] text-text-muted">
-                    reported by {r.reporter} · {new Date(r.createdAt).toLocaleDateString()}
+                    reported by {r.reporter} · <LocalTime iso={new Date(r.createdAt).toISOString()} dateOnly />
                   </span>
                 </div>
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-text-muted">

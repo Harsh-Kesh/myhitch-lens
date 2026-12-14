@@ -213,7 +213,7 @@ export default function FeaturesPage() {
             <div className="flex h-full min-h-[300px] flex-col justify-center gap-4 rounded-lg border border-line bg-bg-secondary p-6 font-mono text-[12.5px] text-text-main max-[480px]:min-h-[240px] max-[480px]:p-4 max-[480px]:text-[11.5px]">
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3 font-bold text-primary">
                 <span>{active.simulatorTitle}</span>
-                <span className="shrink-0 rounded border border-[#2da4df] px-1.5 py-0.5 text-[11px] text-[#2da4df]">
+                <span className="shrink-0 rounded border border-sky px-1.5 py-0.5 text-[11px] text-sky">
                   ACTIVE
                 </span>
               </div>

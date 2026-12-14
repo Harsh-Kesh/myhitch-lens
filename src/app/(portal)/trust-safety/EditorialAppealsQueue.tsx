@@ -8,6 +8,7 @@ import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { formControlSm } from "@/components/ui/Form";
 import { ShieldIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import { resolveEditorialAppeal } from "./appealActions";
 
@@ -85,7 +86,7 @@ export function EditorialAppealsQueue({
                   </span>
                 </div>
                 <span className="text-[11px] text-text-muted">
-                  by {a.authorName} · {new Date(a.createdAt).toLocaleDateString()}
+                  by {a.authorName} · <LocalTime iso={new Date(a.createdAt).toISOString()} dateOnly />
                 </span>
               </div>
               <div className="mb-2 text-[11px] font-bold tracking-wide text-primary uppercase">

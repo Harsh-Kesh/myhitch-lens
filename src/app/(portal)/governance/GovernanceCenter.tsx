@@ -8,6 +8,7 @@ import { formControlSm, formLabel, workspacePanel } from "@/components/ui/Form";
 import { KeyIcon, ShieldIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { fileEditorialAppeal, type EditorialAppealReason } from "../article/actions";
 
 const REASONS: { value: EditorialAppealReason; label: string }[] = [
@@ -117,7 +118,7 @@ export function GovernanceCenter({
                       </span>
                       <p className="text-xs leading-[1.4] text-text-muted">{appeal.justify}</p>
                       <span className="text-right text-[10px] text-text-muted">
-                        Filed: {new Date(appeal.createdAt).toLocaleDateString()}
+                        Filed: <LocalTime iso={new Date(appeal.createdAt).toISOString()} dateOnly />
                       </span>
                     </div>
                   );

@@ -9,6 +9,7 @@ import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { formControl, formLabel } from "@/components/ui/Form";
 import { cn } from "@/lib/cn";
 import type { PendingStudent } from "@/lib/studentSignIn";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import { approvePendingStudent, createStudentAccountList, declinePendingStudent, inviteStudentList, saveStudentJoinApproval } from "../actions";
 
@@ -366,7 +367,7 @@ function PendingList({ pending, canEdit }: { pending: PendingStudent[]; canEdit:
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-[13.5px] font-semibold text-text-main">{p.displayName}</span>
                 <span className="truncate text-[12px] text-text-muted">
-                  {p.email} · since {new Date(p.since).toLocaleDateString()}
+                  {p.email} · since <LocalTime iso={new Date(p.since).toISOString()} dateOnly />
                 </span>
               </span>
               {canEdit ? (

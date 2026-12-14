@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import { publishArticle, retryReview, unpublishArticle } from "./actions";
 
@@ -136,7 +137,7 @@ export function SubmittedArticlesTable({ articles }: { articles: SubmittedArticl
                 <td className="px-5 py-3.5">
                   <p className="font-semibold text-text-main">{article.title}</p>
                   <p className="text-[11px] text-text-muted">
-                    Submitted {new Date(article.submittedAt).toLocaleDateString()}
+                    Submitted <LocalTime iso={new Date(article.submittedAt).toISOString()} dateOnly />
                   </p>
                 </td>
                 <td className="px-5 py-3.5">

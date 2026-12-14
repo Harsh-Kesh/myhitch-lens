@@ -301,7 +301,7 @@ const ROLE_PRESENTATION: Record<
   },
   author: {
     avatarChar: "S",
-    avatarBg: "linear-gradient(135deg, #2da4df 0%, #0056b3 100%)",
+    avatarBg: "linear-gradient(135deg, #28abdf 0%, #020c3f 100%)",
     badge: "Author (Vetted)",
   },
   editor: {

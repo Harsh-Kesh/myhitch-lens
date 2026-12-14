@@ -11,6 +11,7 @@ import { BriefcaseIcon, ClockIcon, CheckCircleIcon } from "@/components/ui/icons
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
 import type { AuthorOpportunity, ExchangeListableArticle } from "@/lib/exchange";
+import { LocalTime } from "@/components/ui/LocalTime";
 import type { ExchangeOpportunityType } from "@prisma/client";
 
 import { cancelExchangeSubmission, revertToMainApp, submitToExchangeHub } from "./actions";
@@ -151,7 +152,7 @@ export function ExchangeHub({
 
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-text-muted">
                   {o.expectedValue != null && <span>Expected value: {formatAUD(o.expectedValue)}</span>}
-                  {o.closingAt && <span>Closes: {new Date(o.closingAt).toLocaleDateString()}</span>}
+                  {o.closingAt && <span>Closes: <LocalTime iso={new Date(o.closingAt).toISOString()} dateOnly /></span>}
                 </div>
 
                 {o.agreedBrandName && (

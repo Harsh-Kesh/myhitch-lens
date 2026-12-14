@@ -69,7 +69,7 @@ export default function AcademicPage() {
       />
 
       <main className="py-15">
-        <div className="mx-auto flex max-w-[1100px] flex-col gap-20 px-6 max-[640px]:gap-14 max-[480px]:px-5">
+        <div className="lx-wrap flex flex-col gap-20 max-[640px]:gap-14">
           {/* About */}
           <section aria-labelledby="academic-about" className="flex flex-col gap-8">
             <div className="flex max-w-[720px] flex-col gap-3">

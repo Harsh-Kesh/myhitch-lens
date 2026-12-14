@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 
-/** `.container` - 1200px centred column with 24px gutters (20px on phones). */
+/** `.container` - the shared landing column (`.lx-wrap`): same width as the header, page hero and footer. */
 export function Container({
   children,
   className,
@@ -11,7 +11,7 @@ export function Container({
   className?: string;
 }) {
   return (
-    <div className={cn("mx-auto max-w-[1200px] px-6 max-[480px]:px-5", className)}>
+    <div className={cn("lx-wrap", className)}>
       {children}
     </div>
   );

@@ -287,7 +287,7 @@ export default function FunctionsPage() {
       />
 
       <main>
-        <div className="mx-auto max-w-[900px] px-5 py-10">
+        <div className="lx-wrap grid items-start gap-x-[30px] py-10 min-[1100px]:grid-cols-2">
           {SPECS.map((spec, index) => (
             <div key={spec.title} className={specCard}>
               <span className="mb-2 inline-block text-sm font-extrabold tracking-[1px] text-primary uppercase">

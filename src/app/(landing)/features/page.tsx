@@ -159,7 +159,7 @@ export default function FeaturesPage() {
 
       {/* Interactive Platform Capabilities Blueprint */}
       <section className="border-y border-line bg-bg-secondary py-20 max-[768px]:py-14">
-        <div className="mx-auto max-w-[1100px] px-5">
+        <div className="lx-wrap">
           <div className="mb-[50px] text-center max-[768px]:mb-10">
             <BadgePill className="mb-3">Technical Blueprint</BadgePill>
             <h2 className="mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">

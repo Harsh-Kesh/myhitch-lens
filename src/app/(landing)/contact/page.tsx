@@ -53,7 +53,7 @@ export default function ContactPage() {
       />
 
       <main className="py-15">
-        <div className="mx-auto max-w-[1100px] px-6 max-[480px]:px-5">
+        <div className="lx-wrap">
           <div className="flex flex-wrap gap-10 max-[768px]:gap-6">
             {/* Section 1: Form Column. The columns wrap at their preferred
                 widths but stay shrinkable, so neither one forces a horizontal

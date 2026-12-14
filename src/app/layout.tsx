@@ -11,6 +11,8 @@ const inter = Inter({
   weight: ["300", "400", "500", "600", "700", "800"],
   variable: "--font-inter",
   display: "swap",
+  // only article templates use Inter: fetch it there, not on every page
+  preload: false,
 });
 
 const outfit = Outfit({
@@ -18,6 +20,8 @@ const outfit = Outfit({
   weight: ["400", "500", "600", "700", "800"],
   variable: "--font-outfit",
   display: "swap",
+  // only article templates use Outfit: fetch it there, not on every page
+  preload: false,
 });
 
 /** The site's own faces (the brand portal design): Montserrat for interface and body, Playfair Display for headlines. */

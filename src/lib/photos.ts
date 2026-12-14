@@ -15,6 +15,16 @@ export function photo(id: string, width = 900, height?: number): string {
   return `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${width}${height ? `&h=${height}` : ""}&q=70`;
 }
 
+/**
+ * A `srcset` for an Unsplash photo URL built by `photo()`, so the browser picks
+ * a width that fits the screen. Returns undefined for any other image.
+ */
+export function photoSrcSet(url: string): string | undefined {
+  const id = url.match(/images\.unsplash\.com\/photo-([0-9a-f-]+)/)?.[1];
+  if (!id) return undefined;
+  return [640, 960, 1280, 1800, 2400].map((w) => `${photo(id, w)} ${w}w`).join(", ");
+}
+
 /** One photo per public page hero, with its Unsplash source and photographer. */
 export const PHOTOS = {
   /** Home - fountain pen on lined paper, by Aaron Burden. https://unsplash.com/photos/y02jEX_B0O0 */

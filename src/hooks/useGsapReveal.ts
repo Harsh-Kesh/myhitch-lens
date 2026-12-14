@@ -46,9 +46,15 @@ export function useGsapReveal<T extends HTMLElement>(
           start = "top 85%",
         } = step;
 
-        if (!container.querySelector(targets)) continue;
+        // Only animate what is still below the fold. Anything already on screen was
+        // painted before this ran; hiding it now would make it flash out and back in.
+        const fold = window.innerHeight * 0.92;
+        const pending = Array.from(container.querySelectorAll<HTMLElement>(targets)).filter(
+          (el) => el.getBoundingClientRect().top > fold,
+        );
+        if (!pending.length) continue;
 
-        gsap.from(targets, {
+        gsap.from(pending, {
           opacity: 0,
           y,
           duration,

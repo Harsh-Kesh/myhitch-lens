@@ -55,23 +55,38 @@ export function LandingHeader() {
 
   useEffect(() => {
     let frame = 0;
+    // Page height and breakpoint are measured on load/resize only, so a scroll
+    // frame never forces a layout read.
+    let threshold = 104;
+    let max = 0;
+    const measure = () => {
+      threshold = window.matchMedia("(max-width: 900px)").matches ? 64 : 104;
+      max = document.documentElement.scrollHeight - window.innerHeight;
+    };
     const update = () => {
       frame = 0;
       const y = window.scrollY;
-      const threshold = window.matchMedia("(max-width: 900px)").matches ? 64 : 104;
       setScrolled(y > threshold);
-      const max = document.documentElement.scrollHeight - window.innerHeight;
       headerRef.current?.style.setProperty("--p", max > 0 ? Math.min(1, y / max).toFixed(4) : "0");
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+    measure();
     update();
+    // content below can change height (images, fonts): re-measure when it does
+    const ro = new ResizeObserver(onResize);
+    ro.observe(document.body);
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", onResize);
     return () => {
+      ro.disconnect();
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);

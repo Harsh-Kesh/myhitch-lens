@@ -17,23 +17,27 @@ export function ScrollFx() {
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const reveals = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]:not(.is-in)"));
+    if (reduced || !("IntersectionObserver" in window)) return;
 
-    if (reduced || !("IntersectionObserver" in window)) {
-      reveals.forEach((el) => el.classList.add("is-in"));
-      return;
-    }
+    // Content renders visible. Only what is still below the fold is tucked away
+    // to fade in on scroll, so nothing on screen waits for JavaScript or flickers.
+    const fold = window.innerHeight * 0.92;
+    const reveals = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]:not(.is-in)")).filter(
+      (el) => el.getBoundingClientRect().top > fold,
+    );
+    reveals.forEach((el) => el.classList.add("lx-pending"));
 
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
+            entry.target.classList.remove("lx-pending");
             entry.target.classList.add("is-in");
             io.unobserve(entry.target);
           }
         }
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
+      { rootMargin: "0px 0px -6% 0px", threshold: 0.05 },
     );
     reveals.forEach((el) => io.observe(el));
 

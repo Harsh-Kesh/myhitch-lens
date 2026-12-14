@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { photoSrcSet } from "@/lib/photos";
+
 /** Path under /public → hero photo; the navy wash keeps the white type readable over any of them. */
 
 interface LandingHeroProps {
@@ -25,7 +27,7 @@ export function LandingHero({ image, badge, title, subtitle, actions }: LandingH
   return (
     <section className="hero-section lx-pagehero">
       {/* eslint-disable-next-line @next/next/no-img-element -- decorative backdrop, may be a remote URL */}
-      <img src={image} alt="" data-parallax="0.1" fetchPriority="high" />
+      <img src={image} srcSet={photoSrcSet(image)} sizes="100vw" alt="" data-parallax="0.1" fetchPriority="high" decoding="async" />
       <div className="lx-wrap">
         <span className="hero-badge lx-label">{badge}</span>
         <h1 className="hero-title">{title}</h1>

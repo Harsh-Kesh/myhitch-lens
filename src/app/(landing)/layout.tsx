@@ -9,9 +9,6 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
   return (
     <>
       {/* Without JavaScript, nothing waits for a scroll reveal. */}
-      <noscript>
-        <style>{"[data-reveal]{opacity:1!important;transform:none!important}"}</style>
-      </noscript>
       <LandingHeader />
       {children}
       <LandingFooter />

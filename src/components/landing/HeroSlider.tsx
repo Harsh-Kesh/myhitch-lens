@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
+import { photoSrcSet } from "@/lib/photos";
 
 export interface Slide {
   chip: string;
@@ -81,7 +82,10 @@ export function HeroSlider({ slides }: { slides: Slide[] }) {
             {/* eslint-disable-next-line @next/next/no-img-element -- remote editorial photo */}
             <img
               src={slide.image}
+              srcSet={photoSrcSet(slide.image)}
+              sizes="(min-width: 1600px) 1500px, 100vw"
               alt=""
+              decoding="async"
               fetchPriority={i === 0 ? "high" : "auto"}
               onError={(event) => event.currentTarget.remove()}
             />

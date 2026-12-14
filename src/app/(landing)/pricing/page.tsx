@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { type ButtonVariant } from "@/components/ui/Button";
 import { Container, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
@@ -171,7 +172,7 @@ export default function PricingPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/pricing_hero.png"
+        image={photo(PHOTOS.pricing, 1800)}
         badge="Subscription Packages"
         title={
           <>

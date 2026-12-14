@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { Button } from "@/components/ui/Button";
 import { formControl, FormGroup, workspacePanel } from "@/components/ui/Form";
 import { MailIcon, MapPinIcon } from "@/components/ui/icons";
@@ -41,7 +42,7 @@ export default function ContactPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/contact_hero.png"
+        image={photo(PHOTOS.contact, 1800)}
         badge="Get in Touch"
         title={
           <>

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import {
   ActivityIcon,
   BarChartIcon,
@@ -275,7 +276,7 @@ export default function FunctionsPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/functions_hero.png"
+        image={photo(PHOTOS.analytics, 1800)}
         badge="Technical Specification Handbook"
         title={
           <>

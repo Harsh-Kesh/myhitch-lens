@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { buttonClasses } from "@/components/ui/Button";
 import { FeatureCard, featuresGrid } from "@/components/ui/FeatureCard";
 import {
@@ -134,7 +135,7 @@ export default function FeaturesPage() {
   return (
     <div ref={mainRef}>
       <LandingHero
-        image="/images/features_hero.png"
+        image={photo(PHOTOS.desk, 1800)}
         badge="Platform Capabilities"
         title={
           <>

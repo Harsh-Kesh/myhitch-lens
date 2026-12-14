@@ -16,18 +16,18 @@ const base =
 
 /** `.btn-sm` / `.btn` / `.btn-lg` */
 const sizes: Record<ButtonSize, string> = {
-  sm: "rounded-md px-3 py-1.5 text-xs",
-  md: "rounded-lg px-5 py-2.5 text-sm",
-  lg: "rounded-[10px] px-7 py-3.5 text-base",
+  sm: "rounded-full px-3.5 py-1.5 text-xs",
+  md: "rounded-full px-5 py-2.5 text-sm",
+  lg: "rounded-full px-7 py-3.5 text-[15px]",
 };
 
 const variants: Record<ButtonVariant, string> = {
   // `.btn-primary`
   primary:
-    "bg-primary text-text-inverse shadow-[0_4px_14px_var(--primary-glow)] hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[0_6px_20px_var(--primary-glow)]",
+    "bg-navy text-text-inverse shadow-[0_8px_20px_-10px_rgba(2,12,63,0.6)] hover:-translate-y-0.5 hover:bg-black hover:shadow-[0_12px_26px_-12px_rgba(2,12,63,0.7)]",
   // `.btn-secondary`
   secondary:
-    "border-line bg-bg-tertiary text-text-main hover:-translate-y-0.5 hover:border-line-hover hover:bg-surface-hover",
+    "border-line-hover bg-bg-primary text-text-main hover:-translate-y-0.5 hover:border-navy hover:bg-navy hover:text-text-inverse",
   // `.btn-icon-only`
   iconOnly:
     "size-10 rounded-lg border-line bg-transparent text-text-main hover:border-line-hover hover:bg-bg-tertiary",

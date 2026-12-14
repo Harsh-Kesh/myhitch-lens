@@ -28,7 +28,7 @@ export function BadgePill({
   return (
     <span
       className={cn(
-        "inline-block rounded-[50px] border border-primary bg-primary-glow px-4 py-1.5 text-[13px] font-semibold text-primary",
+        "lx-label",
         className,
       )}
     >
@@ -48,7 +48,7 @@ export function HeroBadge({
   return (
     <span
       className={cn(
-        "inline-block rounded-[50px] border border-primary bg-primary-glow px-4 py-1.5 text-xs font-bold tracking-[1px] text-primary uppercase",
+        "lx-label",
         className,
       )}
     >
@@ -68,7 +68,7 @@ export function SectionTitle({
   return (
     <h2
       className={cn(
-        "mb-4 font-heading text-[36px] leading-[1.25] font-bold tracking-[-1px] text-text-main max-[768px]:text-[29px] max-[480px]:text-[25px] max-[480px]:tracking-[-0.5px]",
+        "mb-4 font-display text-[40px] leading-[1.12] font-bold tracking-[-0.5px] text-text-main max-[768px]:text-[31px] max-[480px]:text-[27px]",
         className,
       )}
     >
@@ -106,29 +106,15 @@ export function PageHero({
   className?: string;
 }) {
   return (
-    <section
-      className={cn(
-        "relative overflow-hidden border-b border-line px-5 pt-25 pb-15 text-center max-[768px]:pt-16 max-[768px]:pb-10",
-        !backgroundImage &&
-          "bg-[radial-gradient(circle_at_top,var(--primary-glow)_0%,transparent_60%)]",
-        className,
+    <section className={cn("lx-pagehero", className)}>
+      {backgroundImage && (
+        // eslint-disable-next-line @next/next/no-img-element -- decorative backdrop
+        <img src={backgroundImage} alt="" data-parallax="0.1" />
       )}
-      style={
-        backgroundImage
-          ? {
-              background: `url('${backgroundImage}') no-repeat center center / cover`,
-            }
-          : undefined
-      }
-    >
-      <div className="mx-auto max-w-[800px]">
-        <HeroBadge className="mb-5">{badge}</HeroBadge>
-        <h1 className="mb-5 font-heading text-[44px] leading-[1.2] font-extrabold tracking-[-1px] text-text-main max-[768px]:text-[34px] max-[480px]:text-[27px] max-[480px]:tracking-[-0.5px]">
-          {title}
-        </h1>
-        <p className="mx-auto max-w-[650px] text-base leading-[1.8] text-text-muted max-[480px]:text-[15px]">
-          {subtitle}
-        </p>
+      <div className="lx-wrap">
+        <span className="lx-label">{badge}</span>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
       </div>
     </section>
   );
@@ -136,5 +122,5 @@ export function PageHero({
 
 /** `.hero-accent` - the primary-coloured span inside hero headlines. */
 export function HeroAccent({ children }: { children: ReactNode }) {
-  return <span className="text-primary">{children}</span>;
+  return <span className="text-[var(--accent-ink,var(--sky-ink))]">{children}</span>;
 }

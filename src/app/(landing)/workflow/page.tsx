@@ -1,6 +1,7 @@
 "use client";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { Container, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 
@@ -64,7 +65,7 @@ export default function WorkflowPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/workflow_hero.jpg"
+        image={photo(PHOTOS.workflow, 1800)}
         imagePosition="left"
         badge="Platform Lifecycle"
         title={

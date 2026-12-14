@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./brand.css";
 
 /* ==========================================================================
    MYHitch Lens - Design Tokens
@@ -35,8 +36,13 @@
   --color-danger: var(--danger-color);
 
   /* Typography */
-  --font-heading: var(--font-outfit), sans-serif;
-  --font-body: var(--font-inter), sans-serif;
+  --font-heading: var(--font-site-sans), sans-serif;
+  --font-body: var(--font-site-sans), sans-serif;
+  /* Editorial serif for headlines on public pages and page titles. */
+  --font-display: var(--font-site-display), Georgia, serif;
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
+  --color-sky: var(--sky);
 
   /* Tailwind pairs each font-size step with an opinionated line-height. The
      original design set font sizes alone and let leading inherit (1.6 from
@@ -69,27 +75,34 @@
     /* Palette */
     --bg-primary: #ffffff;
     --bg-secondary: #ffffff;
-    --bg-tertiary: #f8fafc;
+    --bg-tertiary: #f5f7fb;
     --surface-card: #ffffff;
-    --surface-hover: #f1f5f9;
-    --border-color: #e2e8f0;
-    --border-hover: #cbd5e1;
+    --surface-hover: #eef1f6;
+    --border-color: #e1e6ef;
+    --border-hover: #c6cfdd;
 
     /* Softened from pure #000 to a warm near-black — easier on the eyes and
        reads as more considered while keeping strong contrast (AAA on white). */
-    --text-main: #0f172a;
-    --text-muted: #52617a;
+    --text-main: #020c3f;
+    --text-muted: #4a5672;
     --text-inverse: #ffffff;
 
-    --primary-color: #2da4df;
-    --primary-hover: #1e8fc6;
-    --primary-glow: rgba(45, 164, 223, 0.15);
+    --primary-color: #28abdf;
+    --primary-hover: #1593c6;
+    --primary-glow: rgba(40, 171, 223, 0.14);
     /* Darker shade of the primary for filled dashboard cards and their bubble shapes. */
-    --primary-deep: #1a7fb4;
+    --primary-deep: #020c3f;
     /* The portal's content canvas (dashboard layout): a light tint of the primary, so white cards stand off it. */
-    --dash-canvas: #eef4f9;
+    --dash-canvas: #eef1f6;
 
-    --accent-color: #2da4df;
+    /* MYHitch Lens brand (from the logo): navy, sky, and the sky gradient. */
+    --navy: #020c3f;
+    --navy-2: #0b1a5c;
+    --sky: #28abdf;
+    --sky-2: #57cdf3;
+    --grad-sky: linear-gradient(135deg, #57cdf3 0%, #28abdf 55%, #1d8fc4 100%);
+
+    --accent-color: #57cdf3;
     --success-color: #059669;
     --warning-color: #d97706;
     --danger-color: #dc2626;
@@ -141,14 +154,20 @@
   h4,
   h5,
   h6 {
-    font-family: var(--font-outfit), sans-serif;
+    font-family: var(--font-site-sans), sans-serif;
     font-weight: 700;
     line-height: 1.2;
-    /* A touch of negative tracking makes the Outfit display face feel tighter
-       and more intentional at larger sizes; balance avoids awkward line breaks. */
     letter-spacing: -0.015em;
     text-wrap: balance;
     color: var(--text-main);
+  }
+
+  /* Page-level headlines take the editorial serif (Playfair Display); smaller
+     headings stay in the interface face. A font utility on the element still wins. */
+  h1,
+  h2 {
+    font-family: var(--font-site-display), Georgia, serif;
+    letter-spacing: -0.01em;
   }
 
   /* Preflight applies `font: inherit` to form controls, which would pull the
@@ -177,7 +196,7 @@
   body {
     background-color: var(--bg-primary);
     color: var(--text-main);
-    font-family: var(--font-inter), sans-serif;
+    font-family: var(--font-site-sans), sans-serif;
     font-size: 15px;
     line-height: 1.65;
     /* Crisper text rendering across platforms. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 
@@ -29,7 +30,7 @@ export default function AboutPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/about_hero.png"
+        image={photo(PHOTOS.team, 1800)}
         badge="Trusted Knowledge. Verified Voices."
         title={
           <>

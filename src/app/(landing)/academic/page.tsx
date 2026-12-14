@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { AcademicSampleCard } from "@/components/academic/AcademicSampleCard";
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { ButtonLink } from "@/components/ui/Button";
 import { CheckCircleIcon, GraduationCapIcon, ShieldIcon, SparklesIcon, UsersGroupIcon } from "@/components/ui/icons";
 import { BadgePill, HeroAccent } from "@/components/ui/Primitives";
@@ -46,7 +48,7 @@ export default function AcademicPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/about_hero.png"
+        image={photo(PHOTOS.campus, 1800)}
         badge="Lens Academic · For universities"
         title={
           <>
@@ -56,10 +58,12 @@ export default function AcademicPage() {
         subtitle="Lens Academic gives universities and research institutions their own verified space on MYHitch Lens. It is available on request: your institution applies, MYHitch approves, and it opens for your staff and students."
         actions={
           <>
-            <ButtonLink href="/academic/request">Request access</ButtonLink>
-            <ButtonLink href="#how-it-works" variant="secondary">
+            <Link href="/academic/request" className="lx-btn lx-btn-sky">
+              Request access
+            </Link>
+            <a href="#how-it-works" className="lx-btn lx-btn-ghost">
               How it works
-            </ButtonLink>
+            </a>
           </>
         }
       />

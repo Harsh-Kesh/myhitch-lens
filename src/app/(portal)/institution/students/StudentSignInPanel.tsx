@@ -285,7 +285,7 @@ function BulkInvite({ departments, accountsOn }: { departments: { id: string; na
         <div role="status" className="mt-2 text-[13px] text-text-main">
           {result.kind === "invite" ? (
             <p className="text-success">
-              {result.sent} invitation{result.sent === 1 ? "" : "s"} sent. They join when they sign in as a student.
+              {result.sent} invitation{result.sent === 1 ? "" : "s"} made. Lens doesn&apos;t email invitations: send your students the sign-in link above. They join when they sign in as a student.
             </p>
           ) : (
             <>
@@ -296,7 +296,7 @@ function BulkInvite({ departments, accountsOn }: { departments: { id: string; na
               ) : null}
               {result.existing ? (
                 <p className="mt-1 text-[12.5px] text-text-muted">
-                  {result.existing} already had a MYHitch login: invited instead. They join when they sign in as a student.
+                  {result.existing} already had a MYHitch login, so no email went out: send them the sign-in link above. They join when they sign in as a student.
                 </p>
               ) : null}
               <Listing title="invited, but no account made" items={result.notCreated} note="They can still sign up themselves as a student." />

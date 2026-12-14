@@ -315,7 +315,7 @@ function perks(role: string): string[] {
   if (role === "owner") {
     return [
       "Set up your institution's Lens Academic workspace",
-      "Verify your email domain so staff and students join on their own",
+      "Verify your student email domain so students join on their own",
       "Invite your team and choose who reviews what",
     ];
   }

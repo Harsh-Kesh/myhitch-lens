@@ -211,8 +211,12 @@ export async function findMembership(userId: string): Promise<Membership | null>
 }
 
 /**
- * Step 7: anyone signed in with an email on a verified domain of an active institution joins it, as staff (or as a
- * student on a student domain). Not when they were removed from it, or when the plan has no member places left.
+ * Step 7: a student who signs in with an email on a verified student domain of an active institution joins it as a
+ * student. Not when they were removed from it, or when the plan has no member places left.
+ *
+ * A staff domain doesn't add anyone by itself: an author on a university's email domain stays a plain author (their
+ * own workspace, no university section) until the university invites them. The staff domain still proves the
+ * university, and still lets invited staff and the owner verify it.
  */
 export async function autoJoin(userId: string, email: string): Promise<Membership | null> {
   const above = domainsAbove(email);
@@ -222,7 +226,7 @@ export async function autoJoin(userId: string, email: string): Promise<Membershi
     select: { domain: true, studentDomain: true, institutionId: true, institution: { select: { name: true, plan: true, studentsJoinNeedApproval: true } } },
   });
   const match = matchDomain(email, domains);
-  if (!match) return null;
+  if (!match || !match.studentDomain) return null;
 
   const existing = await prisma.institutionMember.findUnique({
     where: { institutionId_userId: { institutionId: match.institutionId, userId } },

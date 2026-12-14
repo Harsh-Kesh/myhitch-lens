@@ -3,7 +3,7 @@ import "server-only";
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
-import { domainsAbove, institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
+import { institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
 import {
   createInstitutionFromRequest,
   resolveMembership,
@@ -13,8 +13,9 @@ import {
 /**
  * Lens Academic access. It is off for everyone until a university requests it and MYHitch NexBoard approves the request.
  * Approval creates the institution (lib/institutions.ts). Its members read the feed: the owner who accepted the
- * invitation, people the admins invite, and anyone who signs in with an email on one of its verified domains. Until the
- * owner has verified a domain, the account that sent the request and accounts on the requested domain can read too.
+ * invitation, people the admins invite, and students who sign in with an email on one of its verified student domains.
+ * Until the owner has verified a domain, the account that sent the request can read too. Anyone else, even on the
+ * university's email domain, is a plain author or reader with no university section.
  */
 
 /** Requests one contact email may send in a day: stops a form being replayed. */
@@ -55,10 +56,9 @@ export async function academicAccessFor(userId: string): Promise<AcademicAccess>
     };
   }
 
-  // Before the owner has verified a domain: the requester, and accounts on the requested domain, can read.
-  const domains = domainsAbove(email);
+  // Before the owner has verified a domain: the account that sent the request can read (not everyone on its domain).
   const approved = await prisma.academicAccessRequest.findFirst({
-    where: { status: "approved", OR: [{ requestedById: userId }, ...(domains.length ? [{ emailDomain: { in: domains } }] : [])] },
+    where: { status: "approved", requestedById: userId },
     orderBy: { decidedAt: "desc" },
     select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
   });

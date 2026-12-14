@@ -15,6 +15,7 @@ import {
 } from "@/lib/institutionRules";
 import { institutionManagers } from "@/lib/institutions";
 import { institutionOverview, institutionUsage } from "@/lib/institutionStats";
+import { rorUrl } from "@/lib/ror";
 
 /**
  * What MYHitch NexBoard's Lens Academic module reads and changes about institutions (plan section 2, "MYHitch
@@ -40,6 +41,7 @@ const LIST_SELECT = {
   recheckDueAt: true,
   ssoConnection: true,
   requestId: true,
+  request: { select: { rorId: true } },
   createdAt: true,
   consortium: { select: { id: true, name: true } },
   domains: { select: { domain: true, verifiedAt: true, studentDomain: true }, orderBy: { createdAt: "asc" } },
@@ -73,6 +75,9 @@ function listItem(r: ListRow) {
     ssoConnection: r.ssoConnection,
     consortium: r.consortium,
     requestId: r.requestId,
+    /** The institution's ROR id and record (from its request); null for institutions requested before the ROR list. */
+    rorId: r.request?.rorId ?? null,
+    rorUrl: r.request?.rorId ? rorUrl(r.request.rorId) : null,
     domains: r.domains.map((d) => ({ domain: d.domain, verified: !!d.verifiedAt, studentDomain: d.studentDomain })),
     owners: r.members.map((m) => ({ id: m.user.id, name: m.user.displayName, email: m.user.email })),
     counts: { members: r._count.members, departments: r._count.departments, articles: r._count.articles, openTickets: r._count.tickets },

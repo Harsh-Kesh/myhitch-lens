@@ -3,6 +3,7 @@ import "server-only";
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
+import { rorUrl } from "@/lib/ror";
 import { institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
 import {
   createInstitutionFromRequest,
@@ -113,7 +114,7 @@ export function requestForNexboard(r: AcademicAccessRequest) {
       type: r.institutionType,
       /** ROR id and record link, so the reviewer can check the institution in the registry. */
       rorId: r.rorId,
-      rorUrl: r.rorId ? `https://ror.org/${r.rorId}` : null,
+      rorUrl: r.rorId ? rorUrl(r.rorId) : null,
       website: r.website,
       emailDomain: r.emailDomain,
       country: r.country,

@@ -197,6 +197,7 @@ model User {
   isVerified    Boolean   @default(false) // blue mark — identity verified (denormalized from AuthorVerification)
   copyrightStrikes Int    @default(0) // incremented each time a copyright takedown against this author is upheld
   suspended     Boolean   @default(false) // editor/admin action after repeated copyright violations
+  notificationEmails Boolean @default(true) // email me my Lens updates (Profile, or the link in each email)
   emailVerified DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -662,8 +663,31 @@ model Notification {
   text      String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
+  emailedAt DateTime? // set when it went into an email (lib/email/outbox.ts), or made already set when it needs none
 
   @@index([userId, read])
+  @@index([emailedAt, createdAt])
+}
+
+/// Every email Lens sends waits here until Resend accepts it (lib/email/outbox.ts). Rendered when queued.
+model EmailOutbox {
+  id             String    @id @default(cuid())
+  to             String
+  kind           String    // updates | invite_student | invite_staff | invite_owner
+  userId         String?
+  subject        String
+  html           String
+  text           String
+  unsubscribeUrl String?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  sentAt         DateTime?
+  failedAt       DateTime? // gave up
+  lastError      String?   // a short code from Resend, never an address
+  providerId     String?
+  createdAt      DateTime  @default(now())
+
+  @@index([sentAt, failedAt, nextAttemptAt])
 }
 
 // ---------------------------------------------------------------------------

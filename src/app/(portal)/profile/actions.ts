@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import { setAvatarFor, updateProfileFor, type ProfileUpdateResult as UpdateResult } from "@/lib/profile";
 
 export type ActionResult = { error: string } | { ok: true };
@@ -27,6 +28,14 @@ export async function updateProfile(input: {
 
   revalidatePath("/profile", "layout");
   return result;
+}
+
+/** Email me my Lens updates (the bell's notifications), or stop. */
+export async function setNotificationEmails(on: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  await prisma.user.update({ where: { id: user.id }, data: { notificationEmails: on === true } });
+  revalidatePath("/profile");
+  return { ok: true };
 }
 
 /** Persists the URL of a photo already uploaded via /api/upload. */

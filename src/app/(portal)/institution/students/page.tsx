@@ -3,6 +3,8 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading, StatChip } from "@/components/ui/DashboardKit";
 import { CheckCircleIcon, FileTextIcon, GraduationCapIcon, SparklesIcon } from "@/components/ui/icons";
+import { lensOrigin } from "@/lib/email/outbox";
+import { emailConfigured } from "@/lib/email/resend";
 import { listDomains, placesInUse } from "@/lib/institutions";
 import { PLAN_LIMITS, monthStart, roleCan } from "@/lib/institutionRules";
 import { portalAccountsConfigured } from "@/lib/portalAccounts";
@@ -55,6 +57,7 @@ export default async function InstitutionStudentsPage() {
         canRules={canRules}
         canDomains={roleCan(m.role, "manage_domains")}
         accountsOn={portalAccountsConfigured()}
+        emailsOn={emailConfigured() && lensOrigin() !== null}
       />
       <div className="mb-6 grid grid-cols-4 gap-4 max-[1100px]:grid-cols-2 max-[520px]:grid-cols-1">
         <StatChip accent icon={<GraduationCapIcon className="size-4" />} value={students} label="Students" />

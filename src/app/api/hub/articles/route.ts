@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 20, 1), 50);
   const offset = Math.min(Math.max(Number(url.searchParams.get("offset")) || 0, 0), 5000);
   const org = url.searchParams.get("org") ?? undefined;
-  const q = (url.searchParams.get("q") ?? "").replace(/s+/g, " ").trim().slice(0, 100) || undefined;
+  const q = (url.searchParams.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 100) || undefined;
   const category = url.searchParams.get("category") ?? undefined;
   try {
     return NextResponse.json(

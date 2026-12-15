@@ -106,6 +106,14 @@ export async function hasActivePaidPlan(userId: string): Promise<boolean> {
   return !!sub && !!sub.stripeSubscriptionId && sub.plan !== "free" && (sub.status === "active" || sub.status === "past_due");
 }
 
+/** A live-mode Stripe key: a secret key (sk_live_) or a restricted key (rk_live_). */
+export function isLiveStripeKey(key: string | undefined): boolean {
+  return /^(sk|rk)_live_/.test((key ?? "").trim());
+}
+
+/** A plan switched on without payment lasts this long, then needs switching on again. */
+export const TEST_PLAN_DAYS = 30;
+
 /**
  * TEST MODE: let people switch plan without paying, to try each package's benefits.
  * Off unless ALLOW_FREE_PLAN_SWITCH=true, and refused outright when Stripe is in
@@ -116,7 +124,7 @@ export function freePlanSwitchEnabled(): boolean {
   if (subscriptionsViaPortal()) {
     // No Stripe key here to tell test from live, so ask where the Portal is: only a development Portal qualifies.
     if (!portalIsTestEnvironment()) return false;
-  } else if ((process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_live_")) {
+  } else if (isLiveStripeKey(process.env.STRIPE_SECRET_KEY)) {
     return false;
   }
   return process.env.ALLOW_FREE_PLAN_SWITCH === "true";
@@ -171,7 +179,8 @@ export async function switchPlanWithoutPayment(userId: string, plan: PlanCode): 
     interval: null,
     stripeSubscriptionId: null,
     stripePriceId: null,
-    currentPeriodEnd: null, // no payment, so no paid period to run out
+    // No payment, so the plan simply runs out after a while (a free plan has no end).
+    currentPeriodEnd: plan === "free" ? null : new Date(Date.now() + TEST_PLAN_DAYS * 24 * 3600_000),
     cancelAtPeriodEnd: false,
     extraSeats: 0,
   };
@@ -185,6 +194,19 @@ export async function createCheckoutUrl(userId: string, plan: PaidPlan, interval
   if (subscriptionsViaPortal()) return createCheckoutUrlViaPortal(userId, plan, interval);
   const stripe = requireStripe();
   const [priceId, customer] = await Promise.all([findPriceId(stripe, plan, interval), ensureCustomer(stripe, userId)]);
+
+  // Two tabs (or a double click) must not end in two subscriptions. Ask Stripe itself, since our row may not have
+  // caught up with a checkout that just finished, and close any checkout still open so only this newest one can pay.
+  const live = await stripe.subscriptions.list({ customer, status: "all", limit: 10 });
+  if (live.data.some((s) => s.status === "active" || s.status === "trialing" || s.status === "past_due")) {
+    throw new BillingError("You already have a paid plan. Use Manage billing to change or cancel it.");
+  }
+  const open = await stripe.checkout.sessions.list({ customer, status: "open", limit: 10 });
+  await Promise.all(
+    open.data.map((s) =>
+      stripe.checkout.sessions.expire(s.id).catch((e: unknown) => console.warn("[billing] couldn't close an old checkout", { error: e instanceof Error ? e.message : String(e) })),
+    ),
+  );
 
   const base = appBaseUrl();
   const session = await stripe.checkout.sessions.create({

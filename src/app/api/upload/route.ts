@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { isSuspended } from "@/lib/authGuards";
 import { getEntitlements } from "@/lib/entitlements";
+import { bytesMatchType } from "@/lib/fileSniff";
 import { StorageUploadError, storeUpload } from "@/lib/mediaUpload";
+import { prisma } from "@/lib/prisma";
+
+/** Uploads one account may make in 24 hours (a duplicate of a file already stored doesn't count). */
+const DAILY_UPLOADS = 200;
 
 // SVG deliberately excluded: it can embed <script>, and the local-disk
 // fallback below serves uploads same-origin, making it a stored-XSS vector.
@@ -27,8 +33,12 @@ export async function POST(request: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
+  if (await isSuspended(session.user.id)) {
+    return NextResponse.json({ error: "Your account is suspended, so you can't upload files." }, { status: 403 });
+  }
 
-  const formData = await request.formData();
+  const formData = await request.formData().catch(() => null);
+  if (!formData) return NextResponse.json({ error: "No file provided" }, { status: 400 });
   const file = formData.get("file");
   const wantsWatermark = formData.get("watermark") === "true";
 
@@ -61,10 +71,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const bytes = Buffer.from(await file.arrayBuffer());
+  // The browser names the type; the file's own first bytes have to agree.
+  if (!bytesMatchType(file.type, bytes)) {
+    return NextResponse.json({ error: "That file doesn't look like the type it says it is, or it's damaged." }, { status: 400 });
+  }
+  const recent = await prisma.assetFingerprint.count({ where: { uploaderId: session.user.id, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
+  if (recent >= DAILY_UPLOADS) {
+    return NextResponse.json({ error: "You've reached today's upload limit. Please try again tomorrow." }, { status: 429 });
+  }
+
   // Fingerprint, copyright metadata/watermark and storage: src/lib/mediaUpload.ts.
   try {
     const stored = await storeUpload({
-      bytes: Buffer.from(await file.arrayBuffer()),
+      bytes,
       type: file.type,
       uploaderId: session.user.id,
       uploaderName: session.user.name ?? "Author",
@@ -72,7 +92,8 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(stored);
   } catch (err) {
-    if (err instanceof StorageUploadError) return NextResponse.json({ error: err.message }, { status: 502 });
+    // The storage error itself is logged in storeUpload; users get a plain message. 503, as the proxy replaces 502s.
+    if (err instanceof StorageUploadError) return NextResponse.json({ error: "The upload failed. Please try again." }, { status: 503 });
     throw err;
   }
 }

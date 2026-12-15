@@ -157,14 +157,28 @@ export async function listAcademicRequests(status: AcademicRequestStatus | null)
  * turns it off again (it also revokes an earlier approval and its institution). The account that sent the request,
  * if any, gets a notification.
  */
-export async function decideAcademicRequest(id: string, decision: "approved" | "rejected", note: string | null) {
-  const current = await prisma.academicAccessRequest.findUnique({ where: { id }, select: { id: true } });
+export async function decideAcademicRequest(
+  id: string,
+  decision: "approved" | "rejected",
+  note: string | null,
+  /** The status NexBoard saw when the reviewer decided; when given and no longer current, nothing changes. */
+  previous?: AcademicRequestStatus,
+): Promise<ReturnType<typeof requestForNexboard> | "stale" | null> {
+  const current = await prisma.academicAccessRequest.findUnique({ where: { id } });
   if (!current) return null;
-  const row = await prisma.academicAccessRequest.update({
-    where: { id },
+  if (previous && current.status !== previous) return "stale";
+  // The same decision again (a retry after a timeout, a double click) changes nothing: in particular it doesn't bring
+  // back an institution revoked since, and doesn't notify the requester twice.
+  if (current.status === decision) return requestForNexboard(current);
+  // Claimed on the status read above, so two decisions sent at once can't both apply.
+  const claimed = await prisma.academicAccessRequest.updateMany({
+    where: { id, status: current.status },
     data: { status: decision, decisionNote: note, decidedAt: new Date() },
   });
-  if (decision === "approved") await createInstitutionFromRequest(row.id);
+  if (claimed.count === 0) return "stale";
+  const row = (await prisma.academicAccessRequest.findUnique({ where: { id } }))!;
+  // A request rejected earlier and now approved is a deliberate new decision: its revoked institution comes back.
+  if (decision === "approved") await createInstitutionFromRequest(row.id, { revive: current.status === "rejected" });
   else await revokeInstitutionOfRequest(row.id, note);
   if (row.requestedById) {
     await prisma.notification.create({

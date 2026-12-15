@@ -22,7 +22,9 @@ import {
   domainsAbove,
   institutionOpen,
   isStudyLevel,
+  matchDomain,
   parseEmailList,
+  PLAN_LIMITS,
   type StudentEmailMatch,
 } from "@/lib/institutionRules";
 
@@ -79,7 +81,29 @@ export async function isStudentAccount(userId: string): Promise<boolean> {
   if ((await invitesForEmail(user.email)).some((i) => i.role === "student")) return true;
   const removed = await prisma.institutionMember.findFirst({ where: { userId, removedAt: { not: null } }, select: { id: true } });
   if (removed) return false;
-  return (await lookupStudentEmail(user.email)).kind === "student";
+  if ((await lookupStudentEmail(user.email)).kind !== "student") return false;
+  // A student domain whose university has no places left can't join them, so they aren't sent to the student pages
+  // (which would send them back here).
+  return !(await fullStudentDomain(user.email));
+}
+
+/**
+ * The university whose verified student domain this email is on, when that university is open but its plan has no
+ * member places left (autoJoin then can't add the student).
+ */
+async function fullStudentDomain(email: string): Promise<{ name: string } | null> {
+  const above = domainsAbove(email);
+  if (!above.length) return null;
+  const domains = await prisma.institutionDomain.findMany({
+    where: { domain: { in: above }, verifiedAt: { not: null }, institution: { status: "active" } },
+    select: { domain: true, studentDomain: true, institutionId: true, institution: { select: { name: true, plan: true } } },
+  });
+  const match = matchDomain(email, domains);
+  if (!match?.studentDomain) return null;
+  const limit = PLAN_LIMITS[match.institution.plan].members;
+  if (limit === null) return null;
+  const used = await prisma.institutionMember.count({ where: { institutionId: match.institutionId, removedAt: null } });
+  return used >= limit ? { name: match.institution.name } : null;
 }
 
 // ── After sign-in: the welcome ─────────────────────────────────────────────────────────────────────────────────────
@@ -95,6 +119,10 @@ export type WelcomeState =
   | { kind: "done" }
   /** A member who isn't a student (staff and the rest use their own dashboards). */
   | { kind: "not_student" }
+  /** A student of a university that is suspended or not set up yet: the Student Dashboard is closed for now. */
+  | { kind: "closed"; institution: { name: string } }
+  /** On a student domain, but the university's plan has no places left. */
+  | { kind: "full"; institution: { name: string } }
   /** No university for this account. */
   | { kind: "none"; email: string };
 
@@ -109,6 +137,7 @@ export async function welcomeStateFor(userId: string): Promise<WelcomeState> {
   const m = await resolveMembership(userId);
   if (m) {
     if (m.role !== "student") return { kind: "not_student" };
+    if (!institutionOpen(m.institution.status)) return { kind: "closed", institution: { name: m.institution.name } };
     const row = await prisma.institutionMember.findUnique({ where: { id: m.memberId }, select: { studentOnboardedAt: true } });
     if (row?.studentOnboardedAt) return { kind: "done" };
     return {
@@ -138,6 +167,8 @@ export async function welcomeStateFor(userId: string): Promise<WelcomeState> {
       inviteId: invite.id,
     };
   }
+  const full = await fullStudentDomain(user.email);
+  if (full) return { kind: "full", institution: full };
   return { kind: "none", email: user.email };
 }
 

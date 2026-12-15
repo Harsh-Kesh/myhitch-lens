@@ -111,9 +111,14 @@ export async function institutionManagers(institutionId: string): Promise<string
 /**
  * Step 4 of the plan: make the institution from an approved request, with its email domain (not yet verified), the
  * department named on the request, and an Owner invitation for the contact. Running it again for the same request
- * does nothing new, except that a revoked institution comes back (waiting for its owner again if it has none).
+ * does nothing new. A revoked institution comes back (waiting for its owner again if it has none) only with
+ * `revive`, which decideAcademicRequest passes for a request that was rejected and is now approved again; never for a
+ * repeated or late approval.
  */
-export async function createInstitutionFromRequest(requestId: string): Promise<{ id: string; created: boolean } | null> {
+export async function createInstitutionFromRequest(
+  requestId: string,
+  opts: { revive?: boolean } = {},
+): Promise<{ id: string; created: boolean } | null> {
   const request = await prisma.academicAccessRequest.findUnique({
     where: { id: requestId },
     include: { institution: { select: { id: true, status: true } } },
@@ -121,7 +126,7 @@ export async function createInstitutionFromRequest(requestId: string): Promise<{
   if (!request) return null;
 
   if (request.institution) {
-    if (request.institution.status === "revoked") {
+    if (request.institution.status === "revoked" && opts.revive) {
       const owners = await prisma.institutionMember.count({ where: { institutionId: request.institution.id, role: "owner", removedAt: null } });
       await prisma.institution.update({
         where: { id: request.institution.id },
@@ -734,6 +739,9 @@ export async function listDomains(institutionId: string): Promise<DomainView[]> 
  * Adds an email domain. It is verified at once when it sits under a domain the institution already verified, or when
  * the person adding it is signed in with an address exactly on it; otherwise it waits for its DNS record.
  */
+/** How long an unverified domain claim holds the domain against other institutions. */
+const UNVERIFIED_HOLD_MS = 72 * 3600_000;
+
 export async function addDomain(actor: Membership, raw: string, studentDomain: boolean): Promise<Result<{ id: string; verified: boolean }>> {
   if (!can(actor, "manage_domains")) return fail("Not allowed.", 403);
   const domain = claimableDomain(raw);
@@ -747,6 +755,18 @@ export async function addDomain(actor: Membership, raw: string, studentDomain: b
     : user && emailProvesDomain(user.email, domain)
       ? "owner_email"
       : null;
+
+  // An unverified claim proves nothing, so it mustn't lock a domain away from the university that owns it: one that
+  // proves the domain takes it over at once, and anyone may take over a claim left unverified for UNVERIFIED_HOLD_MS.
+  const held = await prisma.institutionDomain.findUnique({ where: { domain }, select: { id: true, institutionId: true, verifiedAt: true, createdAt: true } });
+  if (held && held.institutionId !== actor.institution.id && !held.verifiedAt) {
+    const stale = Date.now() - held.createdAt.getTime() > UNVERIFIED_HOLD_MS;
+    if (method || stale) {
+      await prisma.institutionDomain.deleteMany({ where: { id: held.id, verifiedAt: null } });
+    } else {
+      return fail("Another institution has started verifying that domain. If it's yours, add it while signed in with an email on it, or try again in a few days.", 409);
+    }
+  }
   try {
     const d = await prisma.institutionDomain.create({
       data: { institutionId: actor.institution.id, domain, studentDomain, dnsToken: token(), ...(method ? { verifiedAt: new Date(), method } : {}) },

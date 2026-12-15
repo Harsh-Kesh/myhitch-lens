@@ -201,10 +201,16 @@ export async function applyDecision(articleId: string, status: "approved" | "rej
 }
 
 /** Starts Lens's originality scan for an article that has none (older and company articles), unless one is already running. */
-export async function startOriginalityCheck(articleId: string): Promise<"started" | "running" | "missing"> {
+/**
+ * Each scan is a paid Copyleaks call, so one runs only when the article has no result yet: a finished check is
+ * answered with "done" (its result is in the article's review), a running one with "running". Only a check that
+ * failed, or stalled, starts again.
+ */
+export async function startOriginalityCheck(articleId: string): Promise<"started" | "running" | "done" | "missing"> {
   const article = await prisma.article.findUnique({ where: { id: articleId }, select: { id: true } });
   if (!article) return "missing";
   const latest = await prisma.articleReview.findFirst({ where: { articleId }, orderBy: { createdAt: "desc" }, select: { state: true, createdAt: true } });
+  if (latest?.state === "completed") return "done";
   if (latest?.state === "pending" && !isReviewStale(latest.createdAt)) return "running";
   await startReview(articleId);
   return "started";

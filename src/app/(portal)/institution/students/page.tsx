@@ -31,7 +31,7 @@ export default async function InstitutionStudentsPage() {
     cohortPapers(instId),
     prisma.institution.findUnique({ where: { id: instId }, select: { studentAiAllowance: true, slug: true, studentsJoinNeedApproval: true } }),
     prisma.institutionMember.count({ where: { institutionId: instId, role: "student", removedAt: null, pendingApproval: false } }),
-    prisma.aiUseLog.count({ where: { createdAt: { gte: since }, user: { institutionMemberships: { some: { institutionId: instId, removedAt: null } } } } }),
+    prisma.aiUseLog.count({ where: { createdAt: { gte: since }, NOT: { feature: { startsWith: "author:" } }, user: { institutionMemberships: { some: { institutionId: instId, removedAt: null } } } } }),
     listDomains(instId),
     placesInUse(instId),
     listPendingStudents(instId),

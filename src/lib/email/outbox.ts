@@ -29,6 +29,8 @@ const MAX_ATTEMPTS = 6;
 const LEASE = "10 minutes";
 /** Between two sends: Resend's default limit is a few requests a second. */
 const PACE_MS = 550;
+/** How long to wait when Resend is down, busy or refusing the key, before trying again. */
+const OUTAGE_WAIT_MS = 2 * 60_000;
 /** Sent emails (and their HTML) are kept this long, then deleted. */
 const KEEP_DAYS = 30;
 
@@ -190,6 +192,16 @@ export async function sendQueued(limit = 40): Promise<{ sent: number; failed: nu
     }
 
     result.failed++;
+    if (r.stop) {
+      // Resend is busy, down or refusing the key: that says nothing about this email, so the try isn't counted
+      // against it (an outage longer than the back-off used to mark every queued email failed for good). This one
+      // and the rest wait for a later run.
+      await prisma.emailOutbox.update({ where: { id: row.id }, data: { lastError: r.error, nextAttemptAt: new Date(Date.now() + OUTAGE_WAIT_MS) } });
+      const rest = claimed.slice(i + 1).map((c) => c.id);
+      if (rest.length) await prisma.emailOutbox.updateMany({ where: { id: { in: rest }, sentAt: null }, data: { nextAttemptAt: new Date(Date.now() + OUTAGE_WAIT_MS) } });
+      console.error("[email] Resend refused; trying again later", { error: r.error });
+      break;
+    }
     const giveUp = !r.retry || attempts >= MAX_ATTEMPTS;
     await prisma.emailOutbox.update({
       where: { id: row.id },
@@ -199,16 +211,11 @@ export async function sendQueued(limit = 40): Promise<{ sent: number; failed: nu
         ...(giveUp ? { failedAt: new Date() } : { nextAttemptAt: new Date(Date.now() + backoffMinutes(attempts) * 60_000) }),
       },
     });
-    if (r.stop) {
-      // Resend is busy, down or refusing the key: hand the rest back for the next run.
-      const rest = claimed.slice(i + 1).map((c) => c.id);
-      if (rest.length) await prisma.emailOutbox.updateMany({ where: { id: { in: rest }, sentAt: null }, data: { nextAttemptAt: new Date(Date.now() + 60_000) } });
-      console.error("[email] Resend refused; trying again later", { error: r.error });
-      break;
-    }
   }
   return result;
 }
+
+/** Emails given up on can be put back in the queue with scripts/requeueEmails.ts. */
 
 /** Delete emails sent (or given up on) more than 30 days ago: their HTML holds names and addresses. */
 export async function pruneOutbox(): Promise<void> {

@@ -402,15 +402,30 @@ export async function sendToPublishingAction(paperId: string, contentJson: strin
   const fields = { title: p.title, summary: p.abstract.slice(0, 300), content: contentJson, contentType: template.contentType, license: p.license, template: `${RESEARCH_TEMPLATE_PREFIX}${p.paperType}`, templateVersion: null };
   let articleId: string;
   if (p.article && (p.article.status === "draft" || p.article.status === "changes_requested")) {
-    await prisma.article.update({ where: { id: p.article.id }, data: fields });
+    // Only while the author can still edit it: the update is conditional, so it can't overwrite one just submitted.
+    const updated = await prisma.article.updateMany({ where: { id: p.article.id, status: p.article.status }, data: fields });
+    if (updated.count === 0) return { ok: false, error: "The article was submitted meanwhile. Reload the page." };
     articleId = p.article.id;
+  } else if (p.article && p.article.status !== "rejected" && p.article.status !== "archived") {
+    // Already submitted, in review, scheduled or published: sending again would make a second copy of the paper.
+    return {
+      ok: false,
+      error: p.article.status === "published" ? "This paper is already published on Lens." : "This paper is already with Lens publishing. You can change it again if the editors send it back.",
+    };
   } else {
+    // First time, or the earlier article was rejected or archived: a new article.
     const category = await prisma.category.findFirst({ select: { id: true } });
     if (!category) return { ok: false, error: "Publishing isn't set up yet (no categories)." };
     const article = await prisma.article.create({
       data: { ...fields, slug: `draft-${Date.now().toString(36)}`, status: "draft", lane: "public", format: "magazine", authorId: userId, categoryId: category.id },
       select: { id: true },
     });
+    // Link it only if no other send (a double click, another tab) linked one first; otherwise drop this copy.
+    const linked = await prisma.researchPaper.updateMany({ where: { id: paperId, articleId: p.articleId }, data: { articleId: article.id } });
+    if (linked.count === 0) {
+      await prisma.article.delete({ where: { id: article.id } }).catch(() => undefined);
+      return { ok: false, error: "This paper was just sent from somewhere else. Reload the page." };
+    }
     articleId = article.id;
   }
   await prisma.researchPaper.update({ where: { id: paperId }, data: { articleId, status: "sent" } });

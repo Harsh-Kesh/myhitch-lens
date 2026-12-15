@@ -312,25 +312,59 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
     return result.id;
   }, [articleId, format, template]);
 
-  // Auto-save
+  // Auto-save. A save that fails (the server refused it, or the request itself failed) shows "Save failed", keeps the
+  // changes and tries again a few times; leaving the page with unsaved changes asks first.
+  const ensureDraftRef = useRef(ensureDraft);
+  useEffect(() => {
+    ensureDraftRef.current = ensureDraft;
+  }, [ensureDraft]);
+  const saveRetriesRef = useRef(0);
+
+  const flushAutoSave = useCallback(async function flush(): Promise<void> {
+    saveTimerRef.current = null;
+    const pending = pendingSaveRef.current;
+    if (!Object.keys(pending).length) return;
+    pendingSaveRef.current = {};
+    setSaveStatus("saving");
+    let ok = false;
+    try {
+      const id = await ensureDraftRef.current();
+      if (id) ok = !(await saveDraft({ articleId: id, ...pending }))?.error;
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      saveRetriesRef.current = 0;
+      setSaveStatus("saved");
+      return;
+    }
+    pendingSaveRef.current = { ...pending, ...pendingSaveRef.current };
+    setSaveStatus("error");
+    if (!saveTimerRef.current && saveRetriesRef.current < 5) {
+      saveRetriesRef.current++;
+      saveTimerRef.current = setTimeout(() => void flush(), 10_000 * saveRetriesRef.current);
+    }
+  }, []);
+
   const scheduleAutoSave = useCallback(
     (field: "title" | "content", value: string) => {
       // Changes made together (an import sets both the title and the text) are saved together.
       pendingSaveRef.current[field] = value;
+      saveRetriesRef.current = 0;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(async () => {
-        const id = await ensureDraft();
-        if (!id) return;
-        const pending = pendingSaveRef.current;
-        pendingSaveRef.current = {};
-        setSaveStatus("saving");
-        const result = await saveDraft({ articleId: id, ...pending });
-        if (result?.error) pendingSaveRef.current = { ...pending, ...pendingSaveRef.current };
-        setSaveStatus(result?.error ? "error" : "saved");
-      }, 2000);
+      saveTimerRef.current = setTimeout(() => void flushAutoSave(), 2000);
     },
-    [ensureDraft],
+    [flushAutoSave],
   );
+
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (!Object.keys(pendingSaveRef.current).length) return;
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   function handleTitleChange(value: string) {
     setTitle(value);
@@ -529,11 +563,13 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
       }
       // The check reviews the saved copy, so save the latest title and text first.
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
       const saved = await saveDraft({ articleId: id, title, content });
       if (saved?.error) {
         alert(saved.error);
         return;
       }
+      pendingSaveRef.current = {};
       setSaveStatus("saved");
       setShowLegal(true);
     } finally {

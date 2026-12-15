@@ -2,7 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { takeAiSlot } from "@/lib/aiClient";
+import { aiErrorMessage, takeAiSlot } from "@/lib/aiClient";
 import { companyArticleWhere } from "@/lib/companyArticles";
 import { hubError, HubError, need, type HubCompany } from "@/lib/hubCompany";
 import { countWords, findPlaceholders, reviewContent, type ChecklistItem } from "@/lib/preSubmitCheck";
@@ -48,15 +48,15 @@ function needAi(ctx: HubCompany) {
   if (!process.env.ANTHROPIC_API_KEY) throw new AiNotConfigured();
 }
 
-function slot(ctx: HubCompany, feature: string, opts?: { dailyLimit?: number; cooldownMs?: number }) {
-  const taken = takeAiSlot(ctx.user.id, feature, opts);
+async function slot(ctx: HubCompany, feature: string, opts?: { dailyLimit?: number; cooldownMs?: number }): Promise<void> {
+  const taken = await takeAiSlot(ctx.user.id, feature, opts);
   if (!taken.ok) throw new HubError(429, taken.error);
 }
 
 /** The AI call failed: its message (the AI libs throw readable ones), or a fallback. */
 function failed(err: unknown, where: string, fallback: string): never {
   console.error(`[hub ${where}]`, err);
-  throw new HubError(502, err instanceof Error && err.message ? err.message : fallback);
+  throw new HubError(502, aiErrorMessage(err, fallback, "hub-ai"));
 }
 
 /** The app's plain text: one paragraph per block, as the editor's text would be. */
@@ -82,7 +82,7 @@ export async function check(ctx: HubCompany, input: { title?: unknown; content?:
   if (words(text) < MIN_CHECK_WORDS) {
     throw new HubError(400, `Write at least ${MIN_CHECK_WORDS} words before running a writing check.`);
   }
-  slot(ctx, "writing-check");
+  await slot(ctx, "writing-check");
   try {
     const result = await checkWriting(text);
     return { summary: result.summary, issues: result.issues, truncated: result.truncated };
@@ -111,7 +111,7 @@ export async function rewrite(ctx: HubCompany, input: { text?: unknown; action?:
     );
   }
   // Rewriting is iterative (try, tweak, try again), so a quicker cadence than the other tools.
-  slot(ctx, "rewrite", { dailyLimit: 100, cooldownMs: 1_500 });
+  await slot(ctx, "rewrite", { dailyLimit: 100, cooldownMs: 1_500 });
   try {
     return { text: await rewriteText(passage, action, wanted) };
   } catch (err) {
@@ -125,7 +125,7 @@ export async function titleAndExcerpt(ctx: HubCompany, input: { title?: unknown;
   if (words(text) < MIN_CHECK_WORDS) {
     throw new HubError(400, `Write at least ${MIN_CHECK_WORDS} words before asking for title and excerpt ideas.`);
   }
-  slot(ctx, "title-excerpt");
+  await slot(ctx, "title-excerpt");
   try {
     const result = await suggestTitleAndExcerpt(text, String(input.title ?? "").slice(0, 300));
     return { titles: result.titles, excerpt: result.excerpt };
@@ -172,7 +172,7 @@ export async function checklist(ctx: HubCompany, input: { title?: unknown; conte
   if (count < 20) {
     items.push({ id: "ai-review", status: "warn", label: "AI content review skipped", detail: "Write at least 20 words first." });
   } else {
-    const taken = takeAiSlot(ctx.user.id, "presubmit-review");
+    const taken = await takeAiSlot(ctx.user.id, "presubmit-review");
     if (!taken.ok) {
       items.push({ id: "ai-review", status: "warn", label: "AI content review skipped", detail: taken.error });
     } else {
@@ -218,7 +218,7 @@ async function publishedArticle(ctx: HubCompany, id: string) {
 export async function socialPosts(ctx: HubCompany, articleId: string) {
   needAi(ctx);
   const article = await publishedArticle(ctx, articleId);
-  slot(ctx, "social");
+  await slot(ctx, "social");
   try {
     const posts = await generateSocialPosts(article.title, article.summary, article.text);
     return { linkedin: posts.linkedin, facebook: posts.facebook, instagram: posts.instagram, x: posts.x };
@@ -236,7 +236,7 @@ export async function translate(ctx: HubCompany, articleId: string, input: { lan
     throw new HubError(400, "This article is too long to translate in one go. Translate it in sections.");
   }
   // Translations are the longest requests, so this one is kept tighter than the others.
-  slot(ctx, "translate", { dailyLimit: 20, cooldownMs: 8_000 });
+  await slot(ctx, "translate", { dailyLimit: 20, cooldownMs: 8_000 });
   try {
     const translation = await translateArticleText(article.title, article.text, code);
     return { title: translation.title, text: translation.text };

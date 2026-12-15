@@ -3,7 +3,7 @@
 import { auth } from "@/auth";
 import { createAcademicRequest } from "@/lib/academic";
 import { parseAcademicRequest, type FieldErrors } from "@/lib/academicRequest";
-import { isEligible } from "@/lib/ror";
+import { domainFitsInstitution, isEligible } from "@/lib/ror";
 import { getRorInstitution } from "@/lib/rorApi";
 
 /** What was typed, sent back with an error so the form can show it again (a form action resets the form). */
@@ -65,6 +65,14 @@ export async function submitAcademicRequest(_prev: RequestState, formData: FormD
   }
   if (!institution || !isEligible(institution)) {
     const errors = { institutionName: "Choose an active Australian institution from the list." };
+    return { status: "error", message: "Some details need fixing. Check the highlighted fields.", errors, values };
+  }
+  // The email domain (and so the contact's email, which must be on it) has to be the institution's own, as ROR has it.
+  if (!domainFitsInstitution(parsed.value.emailDomain, institution)) {
+    const known = institution.domains[0] ?? (institution.website ? new URL(institution.website).hostname.replace(/^www\./, "") : null);
+    const errors = {
+      emailDomain: `${parsed.value.emailDomain} isn't ${institution.name}'s domain in the registry${known ? ` (${known})` : ""}. Use the institution's own email domain.`,
+    };
     return { status: "error", message: "Some details need fixing. Check the highlighted fields.", errors, values };
   }
   const input = { ...parsed.value, institutionName: institution.name };

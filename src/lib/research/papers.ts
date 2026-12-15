@@ -807,8 +807,12 @@ export async function requestSupervisorReview(userId: string, paperId: string): 
   const supervisors = await peopleOf(paperId, ["supervisor", "co_supervisor"]);
   if (!supervisors.length) return fail("Add a supervisor first (People tab).");
   if (!p!.aiDeclaredAt) return fail("Complete the AI use declaration first (AI declaration tab).");
+  if (p!.status === "in_review") return fail("The paper is already with your supervisor.");
+  if (p!.status === "sent") return fail("The paper has already been sent to publishing.");
+  // Claimed on the status read above, so a double click doesn't notify the supervisors twice.
+  const claimed = await prisma.researchPaper.updateMany({ where: { id: paperId, status: p!.status }, data: { status: "in_review" } });
+  if (claimed.count === 0) return fail("The paper changed meanwhile. Reload the page.");
   await createVersion(userId, paperId, "Sent to supervisor");
-  await prisma.researchPaper.update({ where: { id: paperId }, data: { status: "in_review" } });
   await notify(supervisors, `"${access.paper.title || "A paper"}" is ready for your review in the Research Studio.`);
   return { ok: true };
 }
@@ -820,7 +824,12 @@ export async function supervisorDecision(userId: string, paperId: string, input:
   if (input.decision !== "approve" && input.decision !== "return") return fail("Choose approve or return.");
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 4000) : "";
   if (input.decision === "return" && !note) return fail("Say what needs to change.");
-  await prisma.researchPaper.update({ where: { id: paperId }, data: { status: input.decision === "approve" ? "approved" : "draft" } });
+  // Only a paper the author sent for review can be decided (a draft can't be approved straight away), and only once.
+  const decided = await prisma.researchPaper.updateMany({
+    where: { id: paperId, status: "in_review" },
+    data: { status: input.decision === "approve" ? "approved" : "draft" },
+  });
+  if (decided.count === 0) return fail("This paper isn't waiting for your review. The author sends it to you when it's ready.");
   if (note) await prisma.paperComment.create({ data: { paperId, authorId: userId, body: `${input.decision === "approve" ? "Approved" : "Returned for changes"}: ${note}` } });
   const authors = [access.paper.ownerId, ...(await peopleOf(paperId, ["coauthor"]))];
   await notify(authors, input.decision === "approve" ? `Your supervisor approved "${access.paper.title || "your paper"}".` : `Your supervisor returned "${access.paper.title || "your paper"}" with changes to make.`);

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { nexboardDenied, startOriginalityCheck } from "@/lib/nexboardReview";
 
-/** Starts Lens's own originality scan for an article that never had one (plan 13zj), so NexBoard can decide on it. */
+/**
+ * Starts Lens's own originality scan for an article that never had one (plan 13zj), so NexBoard can decide on it.
+ * result: "started" | "running" (a scan is under way) | "done" (it already has a result; no new paid scan is made).
+ */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = nexboardDenied(request);
   if (denied) return denied;

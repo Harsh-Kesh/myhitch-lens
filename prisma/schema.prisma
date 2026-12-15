@@ -496,6 +496,7 @@ model Article {
   @@index([orgId])
   @@index([institutionId, status])
   @@index([departmentId])
+  @@index([ownerId])
 }
 
 model ArticleTag {
@@ -515,6 +516,7 @@ model MediaAsset {
   storageKey String
   meta      Json?
   createdAt DateTime  @default(now())
+  @@index([articleId])
 }
 
 // Content-hash fingerprint of every uploaded asset — proves origin and lets the
@@ -544,6 +546,7 @@ model Revision {
   note      String?
   snapshot  Json?    // content at this revision
   createdAt DateTime @default(now())
+  @@index([articleId])
 }
 
 enum ReviewState {
@@ -610,6 +613,7 @@ model Review {
   verdict    String   // approve | revise | reject
   notes      String?
   createdAt  DateTime @default(now())
+  @@index([articleId])
 }
 
 // ---------------------------------------------------------------------------
@@ -656,6 +660,7 @@ model Follow {
   createdAt   DateTime @default(now())
 
   @@id([followerId, followingId])
+  @@index([followingId])
 }
 
 model Notification {
@@ -776,6 +781,7 @@ model Listing {
   allowedCategories String[] // brand-safety: categories permitted to bid
   createdAt    DateTime  @default(now())
   auctions     Auction[]
+  @@index([articleId])
 }
 
 model Auction {
@@ -808,6 +814,7 @@ model Bid {
   createdAt     DateTime  @default(now())
 
   @@index([auctionId, status])
+  @@index([bidderId])
 }
 
 model Campaign {
@@ -894,6 +901,7 @@ model ExchangeOpportunity {
 
   @@index([status])
   @@index([articleId])
+  @@index([authorId])
 }
 
 /** Append-only audit trail — every action taken on an opportunity. */
@@ -924,6 +932,7 @@ model BrandingPlacement {
   liveFrom   DateTime?
   liveUntil  DateTime?
   createdAt  DateTime        @default(now())
+  @@index([articleId])
 }
 
 // ---------------------------------------------------------------------------
@@ -948,6 +957,7 @@ model DisputeTicket {
   @@index([status])
   @@index([reason])
   @@index([subject])
+  @@index([userId])
 }
 
 model ModerationFlag {
@@ -957,6 +967,7 @@ model ModerationFlag {
   reason     String
   resolved   Boolean  @default(false)
   createdAt  DateTime @default(now())
+  @@index([targetType, targetId, resolved])
 }
 
 model ProvenanceRecord {
@@ -1010,6 +1021,7 @@ model EmbedInstance {
   embedType String   // mart | jetnrest | pass | nexus | consulting | donations
   config    Json?
   createdAt DateTime @default(now())
+  @@index([articleId])
 }
 
 /// MYHitch NexBoard's decision on a published article (NexBoard plan 13zj). NexBoard checks every published, public article
@@ -1645,6 +1657,7 @@ model StudentEventEntry {
   createdAt DateTime       @default(now())
 
   @@unique([eventId, userId])
+  @@index([userId])
 }
 
 /// A student asking a staff mentor of their institution for guidance.
@@ -1710,4 +1723,5 @@ model SupervisionMessage {
   createdAt DateTime           @default(now())
 
   @@index([requestId, createdAt])
+  @@index([authorId])
 }

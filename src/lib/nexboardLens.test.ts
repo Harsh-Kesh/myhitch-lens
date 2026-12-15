@@ -101,7 +101,18 @@ describe("magazine", () => {
   });
 
   it("bodies are {id, content}", async () => {
-    const { db } = fake({ "select id, content": [{ id: "a1", content: "<p>x</p>", extra: "no" }] });
+    const { db } = fake({ "select a.id, a.content": [{ id: "a1", content: "<p>x</p>", extra: "no" }] });
     assert.deepEqual(await magazineBodies(db, ["a1"]), [{ id: "a1", content: "<p>x</p>" }]);
+  });
+
+  it("never carries Lens Academic-only or NexBoard-rejected articles, in the list, its count or the bodies", async () => {
+    const list = fake({ "count(*) as n": [{ n: 0 }] });
+    await magazineArticles(list.db, "2026-11-01", "2026-11-30", ["x"]);
+    const bodies = fake({});
+    await magazineBodies(bodies.db, ["x"]);
+    for (const s of [...list.seen, ...bodies.seen]) {
+      assert.ok(s.text.includes('a."academicOnly" = false'));
+      assert.ok(s.text.includes('"NexboardReview"') && s.text.includes("'rejected'"));
+    }
   });
 });

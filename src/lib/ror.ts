@@ -141,6 +141,29 @@ export function toRorInstitution(raw: unknown): RorInstitution | null {
   };
 }
 
+/**
+ * Whether an email domain belongs to the institution as ROR records it: the domain is one of ROR's domains or its
+ * website's host, or a subdomain of one (staff.uni.edu.au fits uni.edu.au). Also true the other way round
+ * (ROR lists "it.uni.edu.au", the request says uni.edu.au), and when ROR records neither domains nor a website,
+ * so there is nothing to compare (NexBoard's reviewer still checks the request).
+ */
+export function domainFitsInstitution(emailDomain: string, inst: Pick<RorInstitution, "domains" | "website">): boolean {
+  const known = new Set(inst.domains.map((d) => d.toLowerCase().replace(/^www\./, "")));
+  if (inst.website) {
+    try {
+      known.add(new URL(inst.website).hostname.toLowerCase().replace(/^www\./, ""));
+    } catch {
+      // a website ROR stores in an unexpected shape: ignore it
+    }
+  }
+  if (known.size === 0) return true;
+  const d = emailDomain.toLowerCase();
+  for (const k of known) {
+    if (d === k || d.endsWith(`.${k}`) || k.endsWith(`.${d}`)) return true;
+  }
+  return false;
+}
+
 /** True for an active Australian institution: the only kind Lens Academic takes for now. */
 export function isEligible(inst: RorInstitution): boolean {
   return inst.status === "active" && inst.countryCode === ACADEMIC_COUNTRY.code;

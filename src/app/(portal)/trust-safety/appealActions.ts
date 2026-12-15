@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 
 import { auth } from "@/auth";
+import { hasStandingTakedown } from "@/lib/appeals";
 import { prisma } from "@/lib/prisma";
 
 export type ActionResult = { error: string } | { ok: true };
@@ -49,9 +50,15 @@ export async function resolveEditorialAppeal(input: {
   });
   if (!article) return { error: "Article not found." };
 
+  // Claim the appeal so two editors (or a double click) can't both decide it.
+  const claimed = await prisma.disputeTicket.updateMany({
+    where: { id: ticket.id, status: { in: ["open", "under_review"] } },
+    data: { status: input.decision === "deny" ? "rejected" : "resolved" },
+  });
+  if (claimed.count === 0) return { error: "This appeal has already been decided." };
+
   if (input.decision === "deny") {
     await prisma.$transaction([
-      prisma.disputeTicket.update({ where: { id: ticket.id }, data: { status: "rejected" } }),
       prisma.notification.create({
         data: {
           userId: article.authorId,
@@ -65,12 +72,11 @@ export async function resolveEditorialAppeal(input: {
   }
 
   // decision === "resolve" — apply whatever remedy actually fits the reason.
-  const ops: Prisma.PrismaPromise<unknown>[] = [
-    prisma.disputeTicket.update({ where: { id: ticket.id }, data: { status: "resolved" } }),
-  ];
+  const ops: Prisma.PrismaPromise<unknown>[] = [];
 
   let resolutionNote = note;
-  if (ticket.reason === "editorial" && article.status === "rejected") {
+  // A copyright takedown is never undone here: only its own appeal (moderation resolveAppeal) can reinstate it.
+  if (ticket.reason === "editorial" && article.status === "rejected" && !(await hasStandingTakedown(articleId))) {
     ops.push(prisma.article.update({ where: { id: articleId }, data: { status: "in_review" } }));
     resolutionNote += " Your article has been sent back for a fresh editorial review.";
   } else if (ticket.reason === "category" && input.newCategoryId) {

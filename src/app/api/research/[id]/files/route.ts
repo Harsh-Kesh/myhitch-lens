@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -19,6 +19,8 @@ import { downloadStoredFile, isSupabaseStorageConfigured, removeStoredFile, uplo
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const MAX_FILES = 50;
+const DAILY_FIGURES = 100;
+const FIGURE_SOURCE = "research_figure";
 
 const TYPES: Record<string, { mime: string; image?: boolean }> = {
   pdf: { mime: "application/pdf" },
@@ -120,13 +122,29 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: `A paper can hold up to ${MAX_FILES} files. Delete some first.` }, { status: 400 });
   }
 
+  // Figures are public images with no row of their own, so they're recorded as asset fingerprints: the same image
+  // twice reuses the stored copy, and each account has a daily limit.
+  let sha256 = "";
+  if (purpose === "figure") {
+    sha256 = createHash("sha256").update(bytes).digest("hex");
+    const same = await prisma.assetFingerprint.findUnique({ where: { sha256 }, select: { url: true } });
+    if (same && !same.url.startsWith("/uploads/")) return NextResponse.json({ url: same.url });
+    const today = await prisma.assetFingerprint.count({ where: { uploaderId: userId, source: FIGURE_SOURCE, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
+    if (today >= DAILY_FIGURES) return NextResponse.json({ error: `You can upload up to ${DAILY_FIGURES} figures a day. Please try again tomorrow.` }, { status: 429 });
+  }
+
   const stored = `${Date.now()}-${randomBytes(6).toString("hex")}.${ext === "jpeg" ? "jpg" : ext}`;
   let url: string;
   try {
     url = await store(stored, bytes, type.mime, purpose === "file");
   } catch (err) {
     console.error("[research files] upload failed", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "The upload failed. Please try again." }, { status: 502 });
+    return NextResponse.json({ error: "The upload failed. Please try again." }, { status: 503 });
+  }
+  if (purpose === "figure") {
+    await prisma.assetFingerprint
+      .upsert({ where: { sha256 }, update: { url, uploaderId: userId }, create: { sha256, url, mediaType: "image", uploaderId: userId, source: FIGURE_SOURCE } })
+      .catch((e: unknown) => console.error("[research files] couldn't record the figure", e instanceof Error ? e.message : e));
   }
   if (purpose === "file") {
     const name = file.name.replace(/[\u0000-\u001f<>]/g, "").slice(0, 200) || stored;

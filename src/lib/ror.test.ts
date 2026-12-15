@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  domainFitsInstitution,
   institutionDetail,
   isEligible,
   normalizeRorId,
@@ -134,5 +135,22 @@ describe("ranking", () => {
   it("keeps ROR's order when nothing fits better", () => {
     const items = [inst("Alpha College"), inst("Beta College")];
     assert.deepEqual(rankInstitutions("zzz", items).map((i) => i.name), ["Alpha College", "Beta College"]);
+  });
+});
+
+describe("domainFitsInstitution", () => {
+  const inst = { domains: ["monash.edu"], website: "https://www.monash.edu" };
+  it("takes the institution's own domain and its subdomains", () => {
+    assert.equal(domainFitsInstitution("monash.edu", inst), true);
+    assert.equal(domainFitsInstitution("student.monash.edu", inst), true);
+  });
+  it("refuses another institution's domain", () => {
+    assert.equal(domainFitsInstitution("unimelb.edu.au", inst), false);
+    assert.equal(domainFitsInstitution("notmonash.edu", inst), false);
+  });
+  it("uses the website when ROR lists no domains, and allows anything when it has neither", () => {
+    assert.equal(domainFitsInstitution("monash.edu", { domains: [], website: "https://www.monash.edu/" }), true);
+    assert.equal(domainFitsInstitution("other.edu.au", { domains: [], website: "https://www.monash.edu/" }), false);
+    assert.equal(domainFitsInstitution("other.edu.au", { domains: [], website: null }), true);
   });
 });

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { mintProvenance } from "@/lib/provenance";
+import { announcePublished, isFutureSchedule } from "@/lib/scheduledPublishing";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -32,38 +32,21 @@ export async function approveAndPublish(articleId: string, scheduleISO?: string)
   }
 
   const when = scheduleISO ? new Date(scheduleISO) : new Date();
-  const publishAt = Number.isNaN(when.getTime()) ? new Date() : when;
+  if (Number.isNaN(when.getTime())) return { error: "That publication date isn't valid." };
+  // A future date schedules it: not public and nobody notified until then (lib/scheduledPublishing.ts releases it).
+  const later = isFutureSchedule(when);
 
   // Claim the article: only one that is still in review can be published, so a rejected, taken-down or draft
   // article can't be published by id, and two editors (or a double click) can't publish and notify twice.
   const claimed = await prisma.article.updateMany({
     where: { id: articleId, status: REVIEWABLE },
-    data: { status: "published", verified: true, publishedAt: publishAt },
+    data: later
+      ? { status: "scheduled", verified: true, scheduledAt: when, publishedAt: null }
+      : { status: "published", verified: true, publishedAt: new Date(), scheduledAt: null },
   });
   if (claimed.count === 0) return { error: NOT_WAITING };
 
-  const article = await prisma.article.findUniqueOrThrow({
-    where: { id: articleId },
-    select: { title: true, authorId: true, author: { select: { displayName: true } } },
-  });
-
-  // Mint a tamper-evident content credential (provenance) at publication.
-  await mintProvenance(articleId);
-
-  // Notify everyone who follows the author.
-  const followers = await prisma.follow.findMany({
-    where: { followingId: article.authorId },
-    select: { followerId: true },
-  });
-  if (followers.length > 0) {
-    await prisma.notification.createMany({
-      data: followers.map((f) => ({
-        userId: f.followerId,
-        type: "publish",
-        text: `${article.author.displayName} published a new article: “${article.title}”.`,
-      })),
-    });
-  }
+  if (!later) await announcePublished(articleId);
 
   revalidatePath("/editorial");
   revalidatePath("/explore");

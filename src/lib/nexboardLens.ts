@@ -134,10 +134,15 @@ const magazineSelect = Prisma.sql`
     order by b."liveFrom" desc nulls last limit 1
   ) bp on true`;
 
+/** An article the magazine may carry: not Lens Academic-only, and not rejected by NexBoard. Needs the alias `a`. */
+const MAGAZINE_ALLOWED = Prisma.sql`a."academicOnly" = false and not exists (select 1 from "NexboardReview" nr where nr."articleId" = a.id and nr.status = 'rejected')`;
+
 export async function magazineArticles(q: Db, from: string, to: string, also: string[]) {
   // no `also` ids: leave the clause out rather than send Prisma an empty array
   // standalone articles (Independent Article Exchange) are never in the magazine, even when asked for by id
-  const where = Prisma.sql`where a.format::text <> 'standalone' and ((a.status::text = 'published' and a."publishedAt" >= ${from}::date and a."publishedAt" < (${to}::date + 1)) ${also.length ? Prisma.sql`or a.id = any(${also}::text[])` : Prisma.empty})`;
+  // Nor are articles only for Lens Academic readers, or ones NexBoard rejected (the same rules as every public list:
+  // ON_PUBLIC_LENS and NOT_REJECTED in lib/nexboardFilter.ts), whether in the dates or asked for by id.
+  const where = Prisma.sql`where a.format::text <> 'standalone' and ${MAGAZINE_ALLOWED} and ((a.status::text = 'published' and a."publishedAt" >= ${from}::date and a."publishedAt" < (${to}::date + 1)) ${also.length ? Prisma.sql`or a.id = any(${also}::text[])` : Prisma.empty})`;
   const [rows, count] = await Promise.all([
     q.$queryRaw<Raw[]>(Prisma.sql`${magazineSelect} ${where} order by a."publishedAt" asc, a.id limit ${MAGAZINE_CAP}`),
     q.$queryRaw<Raw[]>(Prisma.sql`select count(*) as n from "Article" a ${where}`),
@@ -155,6 +160,6 @@ export async function magazineArticles(q: Db, from: string, to: string, also: st
 }
 
 export async function magazineBodies(q: Db, ids: string[]) {
-  const rows = await q.$queryRaw<Raw[]>(Prisma.sql`select id, content from "Article" where id = any(${ids}::text[]) order by id`);
+  const rows = await q.$queryRaw<Raw[]>(Prisma.sql`select a.id, a.content from "Article" a where a.id = any(${ids}::text[]) and ${MAGAZINE_ALLOWED} order by a.id`);
   return rows.map((r) => ({ id: r.id as string, content: (r.content ?? null) as string | null }));
 }

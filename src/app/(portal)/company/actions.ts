@@ -13,7 +13,13 @@ import {
   submissionAllowanceError,
   type CompanyAbility,
 } from "@/lib/companyArticles";
-import { inviteToCompany, pendingInvites, resolveLegalEntity, revokeCompanyInvite } from "@/lib/companyTeam";
+import {
+  inviteToCompany,
+  pendingInvites,
+  removeCompanyMember,
+  resolveLegalEntity,
+  revokeCompanyInvite,
+} from "@/lib/companyTeam";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { mintProvenance } from "@/lib/provenance";
 import type { OrgRole } from "@prisma/client";
@@ -175,7 +181,7 @@ export async function removeSubAccount(userId: string): Promise<ActionResult> {
   if (!target) return { error: "That member isn't part of your company." };
   if (target.isAdmin) return { error: "Can't remove another owner." };
 
-  await prisma.orgMembership.delete({ where: { id: target.id } });
+  await removeCompanyMember(target.id, userId);
 
   revalidatePath("/company");
   return { ok: true };

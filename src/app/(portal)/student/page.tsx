@@ -35,7 +35,11 @@ export default async function StudentDashboardPage() {
   const membership = await studentMembership(userId);
   // Not a student (yet): members of a university who aren't students keep the Research Studio; anyone else goes to
   // the student welcome, which says whether they're waiting for approval, invited, or not matched to a university.
-  if (!membership) redirect((await resolveMembership(userId)) ? "/research" : "/student/welcome");
+  // A student of a paused university also goes to the welcome, which explains it (and never sends them back here).
+  if (!membership) {
+    const other = await resolveMembership(userId);
+    redirect(other && other.role !== "student" ? "/research" : "/student/welcome");
+  }
   if (!(await studentOnboarded(membership.memberId))) redirect("/student/welcome");
 
   const d = await studentDashboard(userId, membership);

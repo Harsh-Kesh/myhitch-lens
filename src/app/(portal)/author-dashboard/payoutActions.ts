@@ -4,12 +4,14 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveAuthorAccount } from "@/lib/authorPaymentAccount";
 import { round2 } from "@/lib/marketplace";
-import { isSuspended } from "@/lib/authGuards";
-
+/**
+ * Both functions here only READ the signed-in author's own records. A suspended
+ * author keeps a read-only session (see auth.ts), so suspension doesn't block
+ * them: blocking it made the whole Author Studio fail to load.
+ */
 async function requireAuthor() {
   const session = await auth();
   if (!session?.user || session.user.role !== "author") throw new Error("Not authorized");
-  if (await isSuspended(session.user.id)) throw new Error("Your account is suspended.");
   return session.user;
 }
 

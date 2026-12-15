@@ -21,6 +21,9 @@ export const MAX_PENDING_REQUESTS = 3;
 export const MAX_MESSAGES_PER_MINUTE = 20;
 export const MAX_MESSAGE_CHARS = 4000;
 export const MAX_RESEARCH_AREAS = 10;
+/** Shortest topic and introduction a supervision request may have. The request form shows these too. */
+export const MIN_TOPIC_CHARS = 3;
+export const MIN_INTRO_CHARS = 20;
 
 export function isSupervisionStatus(value: unknown): value is SupervisionStatus {
   return typeof value === "string" && (SUPERVISION_STATUSES as readonly string[]).includes(value);
@@ -44,9 +47,9 @@ export interface RequestInput {
 /** Checks what a student writes when they ask for supervision. */
 export function parseRequestInput(raw: { topic: unknown; message: unknown }): { ok: true; value: RequestInput } | { ok: false; error: string } {
   const topic = typeof raw.topic === "string" ? raw.topic.replace(/\s+/g, " ").trim().slice(0, 150) : "";
-  if (topic.length < 3) return { ok: false, error: "Say what your research is about in a few words." };
+  if (topic.length < MIN_TOPIC_CHARS) return { ok: false, error: "Say what your research is about in a few words." };
   const message = typeof raw.message === "string" ? raw.message.trim().slice(0, 2000) : "";
-  if (message.length < 20) return { ok: false, error: "Introduce yourself and say why you'd like them as your supervisor (a couple of sentences)." };
+  if (message.length < MIN_INTRO_CHARS) return { ok: false, error: "Introduce yourself and say why you'd like them as your supervisor (a couple of sentences)." };
   return { ok: true, value: { topic, message } };
 }
 

@@ -7,7 +7,7 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/DashboardKit";
 import { formControl } from "@/components/ui/Form";
 import { cn } from "@/lib/cn";
-import { STATUS_LABELS, isSupervisionStatus } from "@/lib/research/supervisionRules";
+import { MIN_INTRO_CHARS, MIN_TOPIC_CHARS, STATUS_LABELS, isSupervisionStatus } from "@/lib/research/supervisionRules";
 
 import {
   answerSupervisionAction,
@@ -118,6 +118,15 @@ function LecturerCardView({ l, papers }: { l: Lecturer; papers: { id: string; ti
   const [paperId, setPaperId] = useState("");
   const [message, setMessage] = useState("");
   const act = useAction();
+  const topicShort = topic.trim().length < MIN_TOPIC_CHARS;
+  const introLength = message.trim().length;
+  const introShort = introLength < MIN_INTRO_CHARS;
+  // Say why Send is greyed out, so a short intro doesn't look like a broken button.
+  const missing = topicShort
+    ? "Add your research topic."
+    : introShort
+      ? `Write a bit more in your introduction: at least ${MIN_INTRO_CHARS} characters (${introLength}/${MIN_INTRO_CHARS}).`
+      : null;
 
   return (
     <li className="rounded-lg border border-line/70 p-4">
@@ -164,11 +173,17 @@ function LecturerCardView({ l, papers }: { l: Lecturer; papers: { id: string; ti
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Introduce yourself: your course, what you want to research and why you'd like them as your supervisor."
             aria-label="Message to the lecturer"
+            aria-describedby={missing ? `request-hint-${l.userId}` : undefined}
           />
+          {missing && (
+            <p id={`request-hint-${l.userId}`} className="text-[12px] text-text-muted" aria-live="polite">
+              {missing}
+            </p>
+          )}
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={act.pending || topic.trim().length < 3 || message.trim().length < 20}
+              disabled={act.pending || missing !== null}
               onClick={() => void act.run(() => requestSupervisionAction({ lecturerId: l.userId, paperId, topic, message }), { done: "Request sent." })}
             >
               Send request

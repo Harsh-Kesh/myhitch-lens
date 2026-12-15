@@ -30,13 +30,13 @@ const STATUS_PRESENTATION: Record<string, { label: string; tone: string }> = {
 const BYLAWS = [
   {
     icon: <ShieldIcon className="size-4 align-middle text-primary" />,
-    title: "Double-Blind Peer Review Policy",
-    body: "To eliminate confirmation bias, MYHitch Lens utilizes double-blind evaluation protocols for research publications. Neither reviewers nor authors are disclosed during validation. Disputes are routed to senior editorial councils.",
+    title: "Editorial Review Policy",
+    body: "Every article is reviewed by a Lens editor before it is published, alongside plagiarism and AI-text checks. Editors approve, ask for changes with a note, or decline. You can appeal a decision below.",
   },
   {
     icon: <KeyIcon className="size-4 align-middle text-primary" />,
-    title: "DRM Token Cryptographic Rights",
-    body: "Publications are timestamped and minted with decentralized Digital Rights Management (DRM) tokens. This secures metadata, proves authorship timestamps globally, and restricts unlawful scraper extraction.",
+    title: "Copyright & Reports",
+    body: "Authors keep the copyright in their work and choose its licence. Anyone can report an article that copies someone else's work; the Trust & Safety team reviews every report and can remove the article.",
   },
 ];
 

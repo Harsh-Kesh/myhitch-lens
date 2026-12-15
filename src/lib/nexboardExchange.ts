@@ -181,12 +181,16 @@ export async function decideOpportunity(id: string, decision: "approved" | "reje
       data: { status: "rejected", resolvedAt: now, nexboardDecidedAt: now },
     });
     if (claim.count !== 1) return false;
-    await tx.article.update({ where: { id: opportunity.articleId }, data: { status: "in_review", destination: "main_app" } });
+    // Back to "approved": it passed review before it went in (EXCHANGE_ELIGIBLE_STATUSES), so it can be published normally.
+    await tx.article.updateMany({
+      where: { id: opportunity.articleId, status: "pending_exchange" },
+      data: { status: "approved", destination: "main_app" },
+    });
     await tx.notification.create({
       data: {
         userId: opportunity.authorId,
         type: "exchange_rejected",
-        text: `MYHitch did not approve your Exchange Hub submission for "${title}": ${reasonText}. It's back in the normal editorial queue.`,
+        text: `MYHitch did not approve your Exchange Hub submission for "${title}": ${reasonText}. The article is still approved: you can publish it on Lens from Submit Article.`,
       },
     });
     await tx.exchangeOpportunityEvent.create({

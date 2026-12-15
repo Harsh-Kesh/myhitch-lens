@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { BillingError, setExtraSeats } from "@/lib/billing";
 import {
@@ -42,12 +43,14 @@ async function requireMembership() {
 async function requireOwner() {
   const ctx = await requireMembership();
   if (!ctx.membership.isAdmin) throw new Error("Only the company owner can do this.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 
 async function requireAbility(ability: CompanyAbility) {
   const ctx = await requireMembership();
   if (!companyCan(ctx.membership, ability)) throw new Error("Not authorized for this action.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 

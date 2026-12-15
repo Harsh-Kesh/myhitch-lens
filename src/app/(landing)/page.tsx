@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { CountUp } from "@/components/landing/CountUp";
 import { HeroSlider, type Slide } from "@/components/landing/HeroSlider";
 import {
   ActivityIcon,
@@ -18,13 +17,6 @@ import {
   UsersIcon,
 } from "@/components/ui/icons";
 import { photo, PHOTOS } from "@/lib/photos";
-
-const STATS = [
-  { value: "15K+", label: "Verified Authors" },
-  { value: "120K+", label: "Published Articles" },
-  { value: "99.8%", label: "Plagiarism Free" },
-  { value: "35M+", label: "Monthly Readers" },
-];
 
 const iconClass = "size-6";
 
@@ -68,7 +60,7 @@ const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
   {
     icon: <CpuIcon className={iconClass} />,
     title: "AI Quality Assistants",
-    desc: "Generative helpers evaluating plagiarism check scores, generating summaries, and rendering vocal audio narrations.",
+    desc: "Writing helpers for grammar, summaries and SEO tags, plus plagiarism and AI-text checks on every submission.",
   },
   {
     icon: <BookIcon className={iconClass} />,
@@ -83,12 +75,12 @@ const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
   {
     icon: <ShieldIcon className={iconClass} />,
     title: "Governance Bylaws",
-    desc: "Appeals dispute workflows, compliance monitoring, DRM copyright protection, and double-blind peer review.",
+    desc: "Reports, copyright claims, appeals and moderation, handled by the Lens Trust & Safety team.",
   },
   {
     icon: <PowerIcon className={iconClass} />,
     title: "MYHitch Integrations",
-    desc: "Embed Mart product procurement links, JetNRest travel offset forms, and consulting event booking calendars.",
+    desc: "Sign in with your MYHitch account, and open Lens from the MYHitch business hub and NexBoard.",
   },
 ];
 
@@ -102,16 +94,16 @@ const TIMELINE = [
     desc: "Quality Assistant checks grammar, generates summaries, and handles SEO tags.",
   },
   {
-    title: "3. Peer Review",
-    desc: "Double-blind vetting workflow routing drafts to specialized reviewers.",
+    title: "3. Editorial Review",
+    desc: "Lens editors review each submission, alongside plagiarism and AI-text checks.",
   },
   {
-    title: "4. DRM Minting",
-    desc: "Approved drafts are hashed, timestamped, and issued DRM tokens.",
+    title: "4. Publishing",
+    desc: "Approved articles are published straight away or on a scheduled date.",
   },
   {
-    title: "5. Publishing Payout",
-    desc: "Article goes live and becomes searchable, with direct Mart commerce linking and payouts.",
+    title: "5. Readers & Earnings",
+    desc: "The article becomes searchable, and its author follows views and earnings in their dashboard.",
   },
 ];
 
@@ -129,13 +121,6 @@ const HERO: Slide[] = [
 /** Stagger index for `[data-reveal]` (read by the CSS as `--i`). */
 const stagger = (i: number) => ({ ["--i" as string]: i });
 
-/** "15K+" → 15 and "K+", so the number can count up. */
-function splitStat(value: string): { to: number; decimals: number; suffix: string } {
-  const match = value.match(/^([\d.]+)(.*)$/);
-  const number = match ? match[1] : "0";
-  return { to: Number(number), decimals: number.includes(".") ? number.split(".")[1].length : 0, suffix: match ? match[2] : "" };
-}
-
 export default function HomePage() {
   return (
     <main>
@@ -143,18 +128,6 @@ export default function HomePage() {
       <section className="lx-portal">
         <div className="lx-wrap">
           <HeroSlider slides={HERO} />
-        </div>
-      </section>
-
-      {/* Platform Statistics */}
-      <section className="lx-band" aria-label="Platform statistics">
-        <div className="lx-wrap lx-counters">
-          {STATS.map((stat, i) => (
-            <div key={stat.label} data-reveal style={stagger(i)}>
-              <CountUp {...splitStat(stat.value)} />
-              <span>{stat.label}</span>
-            </div>
-          ))}
         </div>
       </section>
 
@@ -223,8 +196,8 @@ export default function HomePage() {
               <h2 className="lx-h2">Enterprise Solutions for Modern Publisher Standards</h2>
               <p className="lx-lede">
                 Connect your logistics journals, academic institution reviews, or technical departments directly to the
-                MYHitch verification engine. Enforce credentials vetting, automate double-blind review queues, and secure
-                copyright DRM protection.
+                MYHitch Lens review workflow. Manage your authors, run your own review queue before Lens editors, and
+                handle copyright reports through Trust &amp; Safety.
               </p>
             </div>
             <div className="lx-actions">

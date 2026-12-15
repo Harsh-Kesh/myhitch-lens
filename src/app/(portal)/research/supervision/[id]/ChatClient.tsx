@@ -59,13 +59,19 @@ export function ChatClient({
   const list = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
 
-  const merge = useCallback((fresh: ChatMessage[]) => {
+  /**
+   * Add messages we haven't shown yet. Only messages that came from polling move the poll cursor: a message you just
+   * sent may be newer than one the other person sent a moment earlier that the next poll hasn't fetched yet, and
+   * moving the cursor past it would skip their message.
+   */
+  const merge = useCallback((fresh: ChatMessage[], fromPoll: boolean) => {
+    if (fromPoll) {
+      for (const m of fresh) if (!cursor.current || m.createdAt > cursor.current) cursor.current = m.createdAt;
+    }
     const add = fresh.filter((m) => !known.current.has(m.id));
     if (!add.length) return;
     for (const m of add) known.current.add(m.id);
-    const last = add.at(-1)!.createdAt;
-    if (!cursor.current || last > cursor.current) cursor.current = last;
-    setMessages((prev) => [...prev, ...add]);
+    setMessages((prev) => [...prev, ...add].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)));
   }, []);
 
   // Poll for new messages and status changes.
@@ -78,7 +84,7 @@ export function ChatClient({
         const res = await fetch(`/api/research/supervision/${requestId}/messages${after}`, { cache: "no-store" });
         if (res.ok) {
           const body = (await res.json()) as { status: string; open: boolean; messages: ChatMessage[] };
-          merge(body.messages);
+          merge(body.messages, true);
           setOpen(body.open);
           setStatus(body.status);
         }
@@ -117,7 +123,7 @@ export function ChatClient({
         return;
       }
       atBottom.current = true;
-      merge([out.message]);
+      merge([out.message], false);
       setDraft("");
     } catch {
       setError("Your message didn't send. Check your connection and try again.");

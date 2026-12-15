@@ -1,10 +1,31 @@
 import type { NextConfig } from "next";
 
+/**
+ * Security headers on every response. Lens pages are never shown inside another site's frame (Lens itself embeds
+ * videos, which is unaffected), so framing is limited to Lens. The CSP here is the part that can't break the app;
+ * a full script/style policy needs nonces and is a separate piece of work.
+ */
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https:" },
+  // Set LENS_NOINDEX=true on dev and pre-production so search engines don't index them.
+  ...(process.env.LENS_NOINDEX === "true" ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] : []),
+];
+
 const nextConfig: NextConfig = {
   // Hide the floating dev overlay badge that overlaps the sidebar footer.
   devIndicators: false,
+  // Don't advertise the framework.
+  poweredByHeader: false,
   // Reads Word files with Node APIs; keep it out of the bundle.
   serverExternalPackages: ["mammoth"],
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

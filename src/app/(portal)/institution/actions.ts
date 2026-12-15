@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import {
   acceptInvite,
   addDomain,
@@ -59,7 +60,9 @@ async function signedIn(): Promise<string> {
 }
 
 async function member(ability: InstitutionAbility): Promise<Membership | { error: string }> {
-  const m = await resolveMembership(await signedIn());
+  const userId = await signedIn();
+  if (await isSuspended(userId)) return { error: SUSPENDED_MESSAGE };
+  const m = await resolveMembership(userId);
   if (!m) return { error: "You're not a member of an institution." };
   if (!roleCan(m.role, ability)) return { error: "Your role can't do that." };
   return m;
@@ -70,7 +73,9 @@ const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) 
 // ── Invitations ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function acceptInstitutionInvite(inviteId: string): Promise<ActionResult> {
-  const r = await acceptInvite(await signedIn(), str(inviteId, 100));
+  const userId = await signedIn();
+  if (await isSuspended(userId)) return { error: SUSPENDED_MESSAGE };
+  const r = await acceptInvite(userId, str(inviteId, 100));
   if (r.ok) revalidatePath("/", "layout");
   return done(r);
 }

@@ -374,10 +374,8 @@ export async function submitForReview(input: {
       },
       aiScores: {
         readTimeMin: Math.max(1, Math.ceil(words / 150)),
-        aiScore: 89 + Math.floor(Math.random() * 10),
-        plagiarism: "0.4% detected",
-        readability: "Good (Flesch: 65)",
-        sentiment: "Highly Analytical",
+        // No quality numbers here: the editor board shows the real originality review (ArticleReview) or says
+        // it hasn't run. (It used to store a random "AI score" and a fixed "0.4% plagiarism" at this point.)
         ...(seo ? { seo } : {}),
         // What was checked and what the author agreed to, kept with the article for editors and for the record.
         legalReview: storedReview,

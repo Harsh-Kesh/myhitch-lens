@@ -185,12 +185,12 @@ const SPECS: Spec[] = [
     intro: "A suite of AI assistants to help format and optimize content.",
     bullets: [
       {
-        term: "Plagiarism Validation:",
-        text: "Semantic pattern checks ensuring high authenticity scores.",
+        term: "Originality checks:",
+        text: "Every submission is checked for plagiarism and AI-generated text, and editors see the results.",
       },
       {
-        term: "Translation & Voice Synthesis:",
-        text: "Multi-language translation matrices and voice narrators translating text to speech.",
+        term: "Writing help:",
+        text: "Suggestions for grammar, clarity and SEO keywords. The author decides what to keep.",
       },
       {
         term: "Summarization:",
@@ -232,12 +232,12 @@ const SPECS: Spec[] = [
     intro: "Maintains credibility, copyrights, and editorial standards.",
     bullets: [
       {
-        term: "Double-Blind peer reviews:",
-        text: "Restricts identity disclosure during publication vetting cycles.",
+        term: "Editorial review:",
+        text: "A Lens editor approves every article before it is published.",
       },
       {
-        term: "DRM copyright tokens:",
-        text: "Digital rights management keys protecting original texts against scrapers.",
+        term: "Copyright reports:",
+        text: "Readers can report copied work, and the Trust & Safety team investigates.",
       },
       {
         term: "Appeals Intake:",
@@ -248,19 +248,19 @@ const SPECS: Spec[] = [
   {
     icon: <PowerIcon className={specIcon} />,
     title: "MYHitch Integrations",
-    intro: "Connected API modules extending the usefulness of publications.",
+    intro: "How Lens connects with the rest of MYHitch.",
     bullets: [
       {
-        term: "Mart procurement links:",
-        text: "Instantly displays physical products or hardware modules mentioned in articles.",
+        term: "MYHitch sign-in:",
+        text: "Sign in to Lens with your MYHitch account.",
       },
       {
-        term: "JetNRest travel SAF:",
-        text: "Embeds carbon-offset flight search buttons inside travel operations articles.",
+        term: "Business hub:",
+        text: "Approved MYHitch businesses open Lens as a company account.",
       },
       {
-        term: "Consulting Schedulers & Wallet Donations:",
-        text: "Connects scheduling systems and web3 donation micro-grants directly into article footers.",
+        term: "NexBoard Article Exchange:",
+        text: "Reviewed articles can be offered to NexBoard publishers.",
       },
     ],
   },

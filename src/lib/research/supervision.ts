@@ -163,13 +163,17 @@ export async function answerSupervision(userId: string, requestId: unknown, acce
   if (yes) {
     const m = await activeMembership(userId);
     if (!m || m.role !== "lecturer" || m.institution.id !== req.institutionId) return fail("Only a lecturer of this university can accept.");
+    const active = await activeMembers(req.institutionId, [req.studentId]);
+    if (!active.has(req.studentId)) return fail("This student is no longer a member of your university.");
   }
   const answerNote = !yes && typeof note === "string" ? note.trim().slice(0, 500) || null : null;
   const now = new Date();
-  await prisma.supervisionRequest.update({
-    where: { id: req.id },
+  // Claim it: a double click (or two tabs) can only answer once.
+  const claimed = await prisma.supervisionRequest.updateMany({
+    where: { id: req.id, status: "pending" },
     data: { status: yes ? "accepted" : "declined", answeredAt: now, answerNote, ...(yes ? { lecturerReadAt: now } : {}) },
   });
+  if (claimed.count === 0) return fail("Request not found, or it was already answered.");
   if (yes && req.paperId) {
     await prisma.paperMember.upsert({
       where: { paperId_userId: { paperId: req.paperId, userId } },
@@ -193,14 +197,25 @@ export async function cancelSupervision(userId: string, requestId: unknown): Pro
   return res.count ? { ok: true } : fail("Request not found, or it was already answered.");
 }
 
-/** Either side ends a running supervision; the chat stays readable. The lecturer stays on the paper until removed. */
+/**
+ * Either side ends a running supervision; the chat stays readable. The lecturer also stops supervising the paper the
+ * request was about (their supervisor place on it goes), so they can no longer review, approve or edit it.
+ */
 export async function endSupervision(userId: string, requestId: unknown): Promise<R> {
   const req = await prisma.supervisionRequest.findFirst({
     where: { id: String(requestId), status: "accepted", OR: [{ studentId: userId }, { lecturerId: userId }] },
-    select: { id: true, studentId: true, lecturerId: true, topic: true },
+    select: { id: true, studentId: true, lecturerId: true, topic: true, paperId: true },
   });
   if (!req) return fail("This supervision isn't running.");
-  await prisma.supervisionRequest.update({ where: { id: req.id }, data: { status: "ended", endedAt: new Date() } });
+  const ended = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.supervisionRequest.updateMany({ where: { id: req.id, status: "accepted" }, data: { status: "ended", endedAt: new Date() } });
+    if (claimed.count === 0) return false;
+    if (req.paperId) {
+      await tx.paperMember.deleteMany({ where: { paperId: req.paperId, userId: req.lecturerId, role: { in: ["supervisor", "co_supervisor"] } } });
+    }
+    return true;
+  });
+  if (!ended) return fail("This supervision isn't running.");
   const other = req.studentId === userId ? req.lecturerId : req.studentId;
   await notify(other, `${await nameOf(userId)} ended the supervision ${quote(req.topic)}. Your chat stays readable in the Research Studio.`);
   return { ok: true };
@@ -227,6 +242,7 @@ export interface SupervisionItem {
 
 const ITEM_SELECT = {
   id: true,
+  institutionId: true,
   status: true,
   topic: true,
   message: true,
@@ -245,6 +261,7 @@ const ITEM_SELECT = {
 
 type ItemRow = {
   id: string;
+  institutionId: string;
   status: string;
   topic: string;
   message: string;
@@ -326,10 +343,31 @@ export interface Conversation {
 /** How many messages the chat page loads at first. */
 const FIRST_LOAD = 300;
 
+/** Which of these people are active members of the institution (not removed, not waiting for approval, not revoked). */
+async function activeMembers(institutionId: string, userIds: string[]): Promise<Set<string>> {
+  const rows = await prisma.institutionMember.findMany({
+    where: { institutionId, userId: { in: userIds }, removedAt: null, pendingApproval: false, institution: { status: { not: "revoked" } } },
+    select: { userId: true },
+  });
+  return new Set(rows.map((r) => r.userId));
+}
+
+/**
+ * The supervision, when the caller is its student or lecturer AND still an active member of its institution: someone
+ * removed from the university loses the chat at once. `bothActive` says whether the other side is still a member
+ * too; the chat only takes new messages while both are.
+ */
 async function participantRow(userId: string, requestId: string) {
   if (typeof requestId !== "string" || !requestId) return null;
-  return prisma.supervisionRequest.findFirst({ where: { id: requestId, OR: [{ studentId: userId }, { lecturerId: userId }] }, select: ITEM_SELECT });
+  const row = await prisma.supervisionRequest.findFirst({ where: { id: requestId, OR: [{ studentId: userId }, { lecturerId: userId }] }, select: ITEM_SELECT });
+  if (!row) return null;
+  const active = await activeMembers(row.institutionId, [row.studentId, row.lecturerId]);
+  if (!active.has(userId)) return null;
+  return { ...row, bothActive: active.has(row.studentId) && active.has(row.lecturerId) };
 }
+
+/** New messages only while the lecturer supervises and both people are still members of the university. */
+const openFor = (row: { status: string; bothActive: boolean }) => chatOpen(row.status) && row.bothActive;
 
 function viewOf(userId: string, row: ItemRow, m: { id: string; authorId: string; body: string; createdAt: Date }): MessageView {
   return {
@@ -365,7 +403,7 @@ export async function conversationFor(userId: string, requestId: string): Promis
     side: row.studentId === userId ? "student" : "lecturer",
     studentName: row.student.displayName,
     lecturerName: row.lecturer.displayName,
-    open: chatOpen(row.status),
+    open: openFor(row),
     messages: latest.reverse().map((m) => viewOf(userId, row, m)),
   };
 }
@@ -381,7 +419,7 @@ export async function messagesSince(userId: string, requestId: string, after: Da
     select: { id: true, authorId: true, body: true, createdAt: true },
   });
   if (rows.some((m) => m.authorId !== userId)) await markRead(userId, row);
-  return { ok: true, status: row.status, open: chatOpen(row.status), messages: rows.map((m) => viewOf(userId, row, m)) };
+  return { ok: true, status: row.status, open: openFor(row), messages: rows.map((m) => viewOf(userId, row, m)) };
 }
 
 /** Sends a chat message. The other side gets a notification when this starts new unread messages for them. */
@@ -389,6 +427,7 @@ export async function postMessage(userId: string, requestId: string, raw: unknow
   const row = await participantRow(userId, requestId);
   if (!row) return fail("Chat not found.");
   if (!chatOpen(row.status)) return fail(row.status === "pending" ? "The chat opens once the lecturer accepts." : "This supervision has ended; the chat is read-only.");
+  if (!row.bothActive) return fail("The other person is no longer a member of this university, so the chat is read-only.");
   const body = cleanMessage(raw);
   if (!body) return fail("Write a message first.");
 

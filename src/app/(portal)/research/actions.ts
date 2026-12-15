@@ -48,6 +48,7 @@ import {
   deletePaper,
   deleteReference,
   importReferences,
+  loadPaper,
   paperFor,
   parseSections,
   removeMember,
@@ -66,6 +67,8 @@ import {
   type R,
   type ReportView,
 } from "@/lib/research/papers";
+import { docOfView, metaOfView, paperDocumentHtml } from "@/lib/research/document";
+import { checkArticleAgainstPaper } from "@/lib/research/publishCheck";
 import { countWords, htmlToText } from "@/lib/research/render";
 import { answerSupervision, cancelSupervision, endSupervision, requestSupervision, setSupervisorProfile } from "@/lib/research/supervision";
 import { templateById } from "@/lib/research/templates";
@@ -362,7 +365,8 @@ export async function plainSummaryAction(paperId: string) {
 /**
  * Send the paper to Lens publishing: it becomes (or updates) an article draft, which the author then submits through
  * the usual flow (category, tags, their institution, Lens's checks). The browser converts the finished paper to the
- * article editor's format; this checks every rule first.
+ * article editor's format; this checks every rule first, and that the converted article is the paper as stored here
+ * (so a supervised paper publishes exactly what the supervisor approved).
  */
 export async function sendToPublishingAction(paperId: string, contentJson: string): Promise<ActionResult<{ articleId: string }>> {
   const userId = await me();
@@ -380,11 +384,16 @@ export async function sendToPublishingAction(paperId: string, contentJson: strin
   if (p.embargoUntil && p.embargoUntil.getTime() > Date.now()) return { ok: false, error: `This paper is under embargo until ${p.embargoUntil.toISOString().slice(0, 10)}.` };
   if (p.members.length && p.status !== "approved" && p.status !== "sent") return { ok: false, error: "Your supervisor needs to approve the paper first." };
   if (typeof contentJson !== "string" || contentJson.length > 3_000_000) return { ok: false, error: "The paper is too large to publish as one article." };
-  try {
-    const parsed = JSON.parse(contentJson) as { type?: string };
-    if (parsed?.type !== "doc") throw new Error("not a doc");
-  } catch {
-    return { ok: false, error: "The paper couldn't be converted. Please try again." };
+  const view = await loadPaper(userId, paperId);
+  if (!view) return { ok: false, error: "Paper not found." };
+  // Same rendering as the Publish tab uses in the browser.
+  const storedHtml = paperDocumentHtml(docOfView(view), metaOfView(view), { titlePage: false, mathAs: "text", headingLevel: 2 });
+  const check = checkArticleAgainstPaper(contentJson, storedHtml);
+  if (!check.ok) {
+    return {
+      ok: false,
+      error: check.reason === "unreadable" ? "The paper couldn't be converted. Please try again." : "The paper changed while it was being sent (perhaps in another tab). Reload the page and send it again.",
+    };
   }
 
   const template = templateById(p.paperType);

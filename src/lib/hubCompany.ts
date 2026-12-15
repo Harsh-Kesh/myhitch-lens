@@ -193,7 +193,17 @@ export async function openHubSession(input: {
       throw new HubError(409, "This email's Lens account belongs to another MYHitch account. Log in on the Lens website instead.");
     }
     await ensureCompany(existing.id, business);
-    if (!identity) await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+    if (!identity) {
+      await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+      // Linking by email trusts MYHitch to have verified that email; tell the owner so a wrong link is noticed.
+      await prisma.notification.create({
+        data: {
+          userId: existing.id,
+          type: "system",
+          text: `Your Lens account was linked to the MYHitch business "${businessName}", so it can open Lens from the MYHitch hub. If this wasn't you, contact Lens support.`,
+        },
+      });
+    }
     return existing.id;
   }
 

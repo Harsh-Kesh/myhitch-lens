@@ -10,6 +10,8 @@ import { prisma } from "@/lib/prisma";
 import { abilitiesOf, featureName, isMemberRole, paperCan, type MemberRole, type PaperAbility, type PaperRole } from "@/lib/research/access";
 import { isCitationStyle, isCiteKey, makeCiteKey, parseReferenceFile, sanitizeRef, type CitationStyle, type RefData } from "@/lib/research/citations";
 import { sanitizeSectionHtml, sectionWords, type PaperFigure } from "@/lib/research/render";
+import { sameJson } from "@/lib/research/publishCheck";
+import { removeStoredFile } from "@/lib/storage";
 import { isTemplateId, startingSections, templateById, type PaperSection } from "@/lib/research/templates";
 import type { HealthCheck } from "@/lib/research/health";
 
@@ -28,14 +30,26 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 const PAPER_ACCESS_SELECT = { id: true, ownerId: true, institutionId: true, circleId: true, status: true, title: true } as const;
 type PaperAccessRow = { id: string; ownerId: string; institutionId: string | null; circleId: string | null; status: string; title: string };
 
-/** The caller's role on the paper, or null when they can't open it. */
+/**
+ * The caller's role on the paper, or null when they can't open it.
+ *
+ * On a university paper, the university's roles (supervisor, co-supervisor, the institution's editors, circle peers)
+ * last only while the caller is an active member of that university: someone removed (or whose university is
+ * revoked) loses the paper at once, without anyone having to clean up its People tab. A co-author can be anyone
+ * on Lens, so that role doesn't depend on membership.
+ */
 export async function roleOn(userId: string, paper: PaperAccessRow): Promise<PaperRole | null> {
   if (paper.ownerId === userId) return "owner";
-  const member = await prisma.paperMember.findUnique({ where: { paperId_userId: { paperId: paper.id, userId } }, select: { role: true } });
-  if (member && isMemberRole(member.role)) return member.role;
+  const [member, membership] = await Promise.all([
+    prisma.paperMember.findUnique({ where: { paperId_userId: { paperId: paper.id, userId } }, select: { role: true } }),
+    paper.institutionId ? findMembership(userId) : Promise.resolve(null),
+  ]);
+  const inInstitution = !paper.institutionId || membership?.institution.id === paper.institutionId;
+  if (member && isMemberRole(member.role) && (member.role === "coauthor" || inInstitution)) return member.role;
+  if (!inInstitution) return null;
   if (paper.institutionId && paper.status !== "draft") {
     // Institution editors and admins see papers once they're shared with a supervisor (drafts stay private).
-    const m = await findMembership(userId);
+    const m = membership;
     if (m && m.institution.id === paper.institutionId && (m.role === "owner" || m.role === "admin" || m.role === "editor")) return "institution";
   }
   if (paper.circleId) {
@@ -223,7 +237,7 @@ export async function loadPaper(userId: string, paperId: string): Promise<PaperV
     institution: p.institution,
     references: p.references.map((r) => ({ id: r.id, key: r.key, data: sanitizeRef(r.data) ?? { type: "article", authors: [], title: "(unreadable reference)" }, doiStatus: r.doiStatus, retracted: r.retracted })),
     members: p.members.filter((m) => isMemberRole(m.role)).map((m) => ({ userId: m.userId, name: m.user.displayName, role: m.role as MemberRole })),
-    files: role === "peer" ? [] : p.files.map((f) => ({ id: f.id, name: f.name, url: f.url, mime: f.mime, size: f.size, createdAt: f.createdAt.toISOString() })),
+    files: role === "peer" ? [] : p.files.map((f) => ({ id: f.id, name: f.name, url: `/api/research/${encodeURIComponent(p.id)}/files?file=${encodeURIComponent(f.id)}`, mime: f.mime, size: f.size, createdAt: f.createdAt.toISOString() })),
     versions: p.versions.map((v) => ({ ...v, createdAt: v.createdAt.toISOString() })),
     comments: role === "peer" ? [] : p.comments.map((c) => ({ id: c.id, authorId: c.authorId, authorName: c.author.displayName, sectionId: c.sectionId, quote: c.quote, suggestion: c.suggestion, body: c.body, status: c.status, parentId: c.parentId, createdAt: c.createdAt.toISOString(), resolvedAt: c.resolvedAt?.toISOString() ?? null })),
     aiUses: uses.map((u) => ({ feature: u.feature, name: featureName(u.feature), count: u._count._all, last: u._max.createdAt?.toISOString() ?? "" })),
@@ -364,6 +378,7 @@ export async function savePaperContent(
 ): Promise<R<{ updatedAt: string }>> {
   const access = await paperFor(userId, paperId, "edit");
   if (!access.ok) return access;
+  const before = (await prisma.researchPaper.findUnique({ where: { id: paperId }, select: { title: true, abstract: true, keywords: true, sections: true, figures: true } }))!;
   const data: Prisma.ResearchPaperUpdateInput = {};
   if (typeof input.title === "string") data.title = input.title.replace(/\s+/g, " ").trim().slice(0, 300);
   if (typeof input.abstract === "string") data.abstract = input.abstract.slice(0, 6000);
@@ -372,7 +387,7 @@ export async function savePaperContent(
   }
   if (input.sections !== undefined) {
     if (!Array.isArray(input.sections)) return fail("The sections couldn't be read.");
-    const current = parseSections((await prisma.researchPaper.findUnique({ where: { id: paperId }, select: { sections: true } }))!.sections);
+    const current = parseSections(before.sections);
     const incoming = new Map((input.sections as unknown[]).map((s) => [String((s as { id?: unknown })?.id ?? ""), s as Record<string, unknown>]));
     // Section ids and order come from the paper; only the text (and headings of custom sections) change here.
     const next = current.map((s) => {
@@ -389,8 +404,22 @@ export async function savePaperContent(
     if (!figs) return fail("The figures couldn't be read.");
     data.figures = figs as unknown as Prisma.InputJsonValue;
   }
+  // Autosave runs even when nothing changed; only a real change ends a supervisor's approval.
+  const changed = (Object.keys(data) as (keyof typeof before)[]).some((k) => !sameJson(data[k], before[k]));
   const saved = await prisma.researchPaper.update({ where: { id: paperId }, data, select: { updatedAt: true } });
+  if (changed) await approvalLapses(paperId);
   return { ok: true, updatedAt: saved.updatedAt.toISOString() };
+}
+
+/**
+ * A supervisor's approval covers the paper they saw. Once anything that gets published changes, a supervised paper
+ * goes back to draft and has to be approved again (the Publish tab then shows the approval as missing).
+ */
+export async function approvalLapses(paperId: string): Promise<void> {
+  await prisma.researchPaper.updateMany({
+    where: { id: paperId, status: { in: ["approved", "sent"] }, members: { some: { role: { in: ["supervisor", "co_supervisor"] } } } },
+    data: { status: "draft" },
+  });
 }
 
 /** Add, rename, move or delete a section (owners and co-authors). Template sections can be renamed but not deleted. */
@@ -419,6 +448,7 @@ export async function changeSections(userId: string, paperId: string, op: { kind
     }
   }
   await prisma.researchPaper.update({ where: { id: paperId }, data: { sections: sections as unknown as Prisma.InputJsonValue } });
+  await approvalLapses(paperId);
   return { ok: true };
 }
 
@@ -451,7 +481,10 @@ export async function savePaperSettings(userId: string, paperId: string, input: 
 export async function deletePaper(userId: string, paperId: string): Promise<R> {
   const access = await paperFor(userId, paperId, "delete");
   if (!access.ok) return access;
+  const files = await prisma.paperFile.findMany({ where: { paperId }, select: { url: true } });
   await prisma.researchPaper.delete({ where: { id: paperId } });
+  // The rows go with the paper (cascade); the stored files have to be removed too.
+  await Promise.all(files.map((f) => removeStoredFile(f.url)));
   return { ok: true };
 }
 
@@ -477,6 +510,7 @@ export async function addReference(userId: string, paperId: string, raw: unknown
   }
   const key = isCiteKey(wantedKey) && !taken.has(wantedKey) ? wantedKey : makeCiteKey(data, taken);
   await prisma.paperReference.create({ data: { paperId, key, data: data as unknown as Prisma.InputJsonValue } });
+  await approvalLapses(paperId);
   return { ok: true, key };
 }
 
@@ -489,13 +523,15 @@ export async function updateReference(userId: string, paperId: string, refId: un
   if (!ref) return fail("Reference not found.");
   const doiChanged = (ref.data as { doi?: string } | null)?.doi !== data.doi;
   await prisma.paperReference.update({ where: { id: ref.id }, data: { data: data as unknown as Prisma.InputJsonValue, ...(doiChanged ? { doiStatus: null, retracted: false, checkedAt: null } : {}) } });
+  if (!sameJson(ref.data, data)) await approvalLapses(paperId);
   return { ok: true };
 }
 
 export async function deleteReference(userId: string, paperId: string, refId: unknown): Promise<R> {
   const access = await paperFor(userId, paperId, "edit");
   if (!access.ok) return access;
-  await prisma.paperReference.deleteMany({ where: { id: String(refId), paperId } });
+  const gone = await prisma.paperReference.deleteMany({ where: { id: String(refId), paperId } });
+  if (gone.count) await approvalLapses(paperId);
   return { ok: true };
 }
 
@@ -525,7 +561,10 @@ export async function importReferences(userId: string, paperId: string, text: un
     rows.push({ paperId, key, data: item.data as unknown as Prisma.InputJsonValue });
     added++;
   }
-  if (rows.length) await prisma.paperReference.createMany({ data: rows, skipDuplicates: true });
+  if (rows.length) {
+    await prisma.paperReference.createMany({ data: rows, skipDuplicates: true });
+    await approvalLapses(paperId);
+  }
   return { ok: true, added, skipped, format: parsed.format };
 }
 
@@ -588,6 +627,7 @@ export async function restoreVersion(userId: string, paperId: string, versionId:
     prisma.paperReference.deleteMany({ where: { paperId } }),
     prisma.paperReference.createMany({ data: refs.map((r) => ({ paperId, key: r.key, data: r.data as unknown as Prisma.InputJsonValue })), skipDuplicates: true }),
   ]);
+  await approvalLapses(paperId);
   return { ok: true, number: v.number };
 }
 
@@ -633,7 +673,18 @@ export async function removeMember(userId: string, paperId: string, memberUserId
   const self = memberUserId === userId;
   const access = await paperFor(userId, paperId, self ? "view" : "manage_people");
   if (!access.ok) return access;
+  const target = await prisma.paperMember.findUnique({ where: { paperId_userId: { paperId, userId: String(memberUserId) } }, select: { role: true } });
+  if (!target) return { ok: true };
+  const supervising = target.role === "supervisor" || target.role === "co_supervisor";
+  if (supervising && !self) {
+    // Otherwise removing the supervisor would also remove the need for their approval mid-review.
+    const p = await prisma.researchPaper.findUnique({ where: { id: paperId }, select: { status: true } });
+    if (p && (p.status === "in_review" || p.status === "approved" || p.status === "sent")) {
+      return fail("A supervisor can't be removed while the paper is with them or approved. Ask them to return the paper first, or to leave it themselves.");
+    }
+  }
   await prisma.paperMember.deleteMany({ where: { paperId, userId: String(memberUserId) } });
+  if (supervising && !self) await notify([String(memberUserId)], `You were removed as a supervisor of "${access.paper.title || "an untitled paper"}" in the Research Studio.`);
   return { ok: true };
 }
 
@@ -725,6 +776,7 @@ export async function setCommentStatus(userId: string, paperId: string, commentI
     }
     if (!applied) return fail("The quoted text isn't in the paper any more (it may have been edited). Make the change by hand, then resolve the comment.");
     await prisma.researchPaper.update({ where: { id: paperId }, data: { sections: sections as unknown as Prisma.InputJsonValue } });
+    await approvalLapses(paperId);
   }
   await prisma.paperComment.update({
     where: { id: c.id },
@@ -815,6 +867,7 @@ export async function saveAiStatement(userId: string, paperId: string, statement
   const text = typeof statement === "string" ? statement.trim().slice(0, 3000) : "";
   if (text.length < 20) return fail("Describe in a sentence or two how you used AI, or that you didn't.");
   await prisma.researchPaper.update({ where: { id: paperId }, data: { aiStatement: text, aiDeclaredAt: new Date() } });
+  await approvalLapses(paperId);
   return { ok: true };
 }
 

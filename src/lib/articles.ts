@@ -76,10 +76,11 @@ export interface ReviewQueueItem {
   type: string;
   /** ISO timestamp (UTC); formatted to the viewer's local time in the client. */
   submittedAt: string;
-  aiScore: number;
-  plagiarism: string;
-  readability: string;
-  sentiment: string;
+  /**
+   * The newest finished originality review (Copyleaks plagiarism + AI-content check), or null when none has
+   * finished: not configured, still running, or failed. Editors never see invented numbers.
+   */
+  originality: ReviewOriginality | null;
   content: string;
   /** Author's chosen destination — gates whether "Approve & Publish" applies. */
   destination: "main_app" | "exchange_hub";
@@ -114,11 +115,15 @@ function readLegal(aiScores: unknown): ReviewLegalSummary | null {
   };
 }
 
-function scoreField(aiScores: unknown, key: string, fallback: string | number) {
-  if (aiScores && typeof aiScores === "object" && key in aiScores) {
-    return (aiScores as Record<string, unknown>)[key] as string | number;
-  }
-  return fallback;
+export interface ReviewOriginality {
+  /** pending = sent and waiting; error = it couldn't run; completed = scored. */
+  state: "pending" | "completed" | "error";
+  plagiarismPercent: number | null;
+  /** Null when the AI-content detector couldn't run. */
+  aiPercent: number | null;
+  plagiarismPassed: boolean | null;
+  aiPassed: boolean | null;
+  passed: boolean | null;
 }
 
 /**
@@ -134,6 +139,12 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     include: {
       category: { select: { name: true } },
       author: { select: { displayName: true, isVerified: true, rank: { select: { tier: true } } } },
+      // Only the newest review counts (see ArticleReview).
+      articleReviews: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { state: true, plagiarismPercent: true, aiPercent: true, plagiarismPassed: true, aiPassed: true, passed: true },
+      },
     },
   });
 
@@ -158,10 +169,7 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     type: row.contentType,
     submittedAt: (row.submittedAt ?? row.createdAt).toISOString(),
     priority: priorityIds.has(row.authorId),
-    aiScore: Number(scoreField(row.aiScores, "aiScore", 90)),
-    plagiarism: String(scoreField(row.aiScores, "plagiarism", "0.4% detected")),
-    readability: String(scoreField(row.aiScores, "readability", "Good (Flesch: 65)")),
-    sentiment: String(scoreField(row.aiScores, "sentiment", "Analytical")),
+    originality: row.articleReviews[0] ?? null,
     content: row.content,
     destination: row.destination,
     format: row.format,
@@ -235,6 +243,30 @@ function readSeo(aiScores: unknown): SeoMetadata | null {
   return seo.title || seo.description || seo.keywords.length > 0 ? seo : null;
 }
 
+/**
+ * Who may open an article that isn't published: its author and commercial owner, MYHitch staff (review,
+ * moderation, appeals), a reviewer of the institution it was submitted through, and members of the company it
+ * was written for.
+ */
+async function mayOpenUnpublished(
+  row: { authorId: string; ownerId: string | null; institutionId: string | null; orgId: string | null },
+  userId: string | undefined,
+): Promise<boolean> {
+  if (!userId) return false;
+  if (userId === row.authorId || userId === row.ownerId) return true;
+  const [viewer, institutionMember, orgMember] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    row.institutionId
+      ? prisma.institutionMember.findFirst({
+          where: { institutionId: row.institutionId, userId, removedAt: null, pendingApproval: false, role: { in: ["owner", "admin", "editor"] } },
+          select: { id: true },
+        })
+      : null,
+    row.orgId ? prisma.orgMembership.findFirst({ where: { orgId: row.orgId, userId }, select: { id: true } }) : null,
+  ]);
+  return viewer?.role === "editor" || viewer?.role === "admin" || !!institutionMember || !!orgMember;
+}
+
 /** Full article for the reader page, with the current user's like/bookmark state. */
 export async function getArticle(
   idOrSlug: string,
@@ -274,6 +306,9 @@ export async function getArticle(
   if (!row) return null;
   // rejected by MYHitch (NexBoard plan 13zj): only its writer can still open it, to fix it
   if (row.nexboardReview?.status === "rejected" && row.author.id !== userId) return null;
+  // Drafts, articles in review, rejected and taken-down articles are not for readers: only the people who work on
+  // them can open one by its id or slug.
+  if (row.status !== "published" && !(await mayOpenUnpublished(row, userId))) return null;
 
   const [followingAuthor, followerCount, templateView, affiliation] = await Promise.all([
     userId && userId !== row.author.id

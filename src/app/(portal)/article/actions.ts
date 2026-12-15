@@ -5,8 +5,21 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { appealTakedownFor, fileEditorialAppealFor, type EditorialAppealReason as Reason } from "@/lib/appeals";
 import { countArticleShare, countArticleView } from "@/lib/articleStats";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { syncContributorRank } from "@/lib/ranking";
+
+const MAX_COMMENT_CHARS = 2000;
+const MAX_REPORT_CHARS = 4000;
+
+/**
+ * A published article's author, or null. Reader actions (views, shares, likes, comments, bookmarks, reports)
+ * only apply to published articles: a draft or a taken-down article isn't open to readers (see getArticle).
+ */
+async function publishedArticle(articleId: string): Promise<{ authorId: string; title: string } | null> {
+  if (typeof articleId !== "string" || !articleId) return null;
+  return prisma.article.findFirst({ where: { id: articleId, status: "published" }, select: { authorId: true, title: true } });
+}
 
 /**
  * Record a read: increment the article's view counter and log an analytics
@@ -16,6 +29,7 @@ import { syncContributorRank } from "@/lib/ranking";
  */
 export async function recordArticleView(articleId: string): Promise<void> {
   const session = await auth();
+  if (!(await publishedArticle(articleId))) return;
   await countArticleView(articleId, session?.user?.id ?? null);
 }
 
@@ -26,6 +40,7 @@ export async function recordArticleView(articleId: string): Promise<void> {
  */
 export async function recordArticleShare(articleId: string): Promise<void> {
   const session = await auth();
+  if (!(await publishedArticle(articleId))) return;
   await countArticleShare(articleId, session?.user?.id ?? null);
 }
 
@@ -36,13 +51,11 @@ export async function reportCopyright(
 ): Promise<{ error: string } | { ok: true }> {
   const session = await auth();
   if (!session?.user) return { error: "Please sign in to report." };
-  const text = details.trim();
+  if (await isSuspended(session.user.id)) return { error: SUSPENDED_MESSAGE };
+  const text = details.trim().slice(0, MAX_REPORT_CHARS);
   if (!text) return { error: "Describe the issue so a moderator can act on it." };
 
-  const article = await prisma.article.findUnique({
-    where: { id: articleId },
-    select: { title: true },
-  });
+  const article = await publishedArticle(articleId);
   if (!article) return { error: "Article not found." };
 
   await prisma.$transaction([
@@ -108,22 +121,24 @@ export async function toggleLike(articleId: string): Promise<void> {
   if (!session?.user) return;
   const userId = session.user.id;
 
-  const [existing, article] = await Promise.all([
+  const [existing, article, suspended] = await Promise.all([
     prisma.like.findUnique({ where: { userId_articleId: { userId, articleId } } }),
-    prisma.article.findUnique({ where: { id: articleId }, select: { authorId: true } }),
+    publishedArticle(articleId),
+    isSuspended(userId),
   ]);
-  if (!article) return;
+  if (!article || suspended) return;
 
+  // deleteMany/createMany(skipDuplicates) so a double click can't fail on the unique key or miscount.
   if (existing) {
-    await prisma.$transaction([
-      prisma.like.delete({ where: { userId_articleId: { userId, articleId } } }),
-      prisma.article.update({ where: { id: articleId }, data: { likesCount: { decrement: 1 } } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      const r = await tx.like.deleteMany({ where: { userId, articleId } });
+      if (r.count) await tx.article.update({ where: { id: articleId }, data: { likesCount: { decrement: r.count } } });
+    });
   } else {
-    await prisma.$transaction([
-      prisma.like.create({ data: { userId, articleId } }),
-      prisma.article.update({ where: { id: articleId }, data: { likesCount: { increment: 1 } } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      const r = await tx.like.createMany({ data: [{ userId, articleId }], skipDuplicates: true });
+      if (r.count) await tx.article.update({ where: { id: articleId }, data: { likesCount: { increment: r.count } } });
+    });
   }
   await syncContributorRank(article.authorId);
 
@@ -141,9 +156,11 @@ export async function toggleBookmark(articleId: string): Promise<void> {
     where: { userId_articleId: { userId, articleId } },
   });
   if (existing) {
-    await prisma.bookmark.delete({ where: { userId_articleId: { userId, articleId } } });
+    await prisma.bookmark.deleteMany({ where: { userId, articleId } });
   } else {
-    await prisma.bookmark.create({ data: { userId, articleId } });
+    // Only a published article can be saved (removing a saved one always works).
+    if (!(await publishedArticle(articleId))) return;
+    await prisma.bookmark.createMany({ data: [{ userId, articleId }], skipDuplicates: true });
   }
 
   revalidatePath("/article");
@@ -176,10 +193,12 @@ export async function toggleFollow(authorId: string): Promise<void> {
 export async function postComment(articleId: string, text: string): Promise<{ error: string } | void> {
   const session = await auth();
   if (!session?.user) return;
-  const body = text.trim();
+  const body = String(text ?? "").trim();
   if (!body) return;
+  if (body.length > MAX_COMMENT_CHARS) return { error: `Keep comments under ${MAX_COMMENT_CHARS} characters.` };
+  if (await isSuspended(session.user.id)) return { error: SUSPENDED_MESSAGE };
 
-  const article = await prisma.article.findUnique({ where: { id: articleId }, select: { authorId: true } });
+  const article = await publishedArticle(articleId);
   if (!article) return { error: "Article not found." };
   if (article.authorId === session.user.id) {
     return { error: "You can't comment on your own article." };
@@ -201,6 +220,7 @@ export async function contactResearcher(input: {
 }): Promise<{ error: string } | { ok: true }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Please sign in to contact the researcher." };
+  if (await isSuspended(session.user.id)) return { error: SUSPENDED_MESSAGE };
   const { createResearchContact } = await import("@/lib/researchContact");
   return createResearchContact(session.user.id, {
     articleId: String(input.articleId).slice(0, 100),

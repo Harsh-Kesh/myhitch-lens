@@ -157,4 +157,20 @@ describe("nexboardGet: key check, logging, errors", () => {
     delete process.env.NEXBOARD_API_KEY;
     assert.equal(nexboardDenied(req("s3cret"))?.status, 501);
   });
+  it("refuses an address with 429 after too many wrong keys, even with the right key", () => {
+    process.env.NEXBOARD_API_KEY = "s3cret";
+    const from = (key: string) => new Request("https://lens.test/api/nexboard/ping", { headers: { "x-api-key": key, "x-real-ip": "198.51.100.77" } });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      for (let i = 0; i < 20; i++) assert.equal(nexboardDenied(from("nope"))?.status, 401);
+      const locked = nexboardDenied(from("s3cret"));
+      assert.equal(locked?.status, 429);
+      assert.ok(Number(locked?.headers.get("retry-after")) > 0);
+      assert.equal(nexboardDenied(new Request("https://lens.test/x", { headers: { "x-api-key": "s3cret", "x-real-ip": "198.51.100.78" } })), null, "other addresses still get in");
+    } finally {
+      console.warn = warn;
+      delete process.env.NEXBOARD_API_KEY;
+    }
+  });
 });

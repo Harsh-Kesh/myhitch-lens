@@ -32,7 +32,7 @@ import { VersionsTab } from "./tabs/Versions";
 export interface WorkspaceProps {
   view: PaperView;
   allowance: AiAllowance;
-  supervisors: { name: string; email: string; role: string }[];
+  supervisors: { id: string; name: string; role: string }[];
   circles: { id: string; name: string }[];
   isAuthorAccount: boolean;
   reportHistory: { id: string; score: number; createdAt: string }[];
@@ -212,7 +212,7 @@ export function Workspace(props: WorkspaceProps) {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12.5px] text-text-muted">
             By {[view.owner.name, ...view.members.filter((m) => m.role === "coauthor").map((m) => m.name)].join(", ")}
-            {view.institution ? ` · ${view.institution.name}` : ""} · {totalWords.toLocaleString()} words
+            {view.institution ? ` · ${view.institution.name}` : ""} · {totalWords.toLocaleString("en-AU")} words
             {view.dueAt ? ` · due ${new Date(view.dueAt).toLocaleDateString("en-AU")}` : ""}
           </p>
           <div className="flex flex-wrap items-center gap-2">

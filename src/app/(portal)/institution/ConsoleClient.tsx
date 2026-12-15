@@ -39,7 +39,7 @@ import {
   type ActionResult,
 } from "./actions";
 
-const date = (iso: string) => new Date(iso).toLocaleDateString();
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" });
 
 /** Runs an action, shows its error, refreshes the page on success. */
 function useAction() {

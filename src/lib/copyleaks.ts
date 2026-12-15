@@ -4,7 +4,7 @@ import "server-only";
  * Minimal Copyleaks client: login, submit a document for a plagiarism scan, and run the AI-content detector.
  *
  * Env: COPYLEAKS_EMAIL and COPYLEAKS_API_KEY (the account's email and API key). Calls run in Copyleaks'
- * sandbox (mock data, no credits) unless COPYLEAKS_SANDBOX is exactly "false".
+ * sandbox (mock data, no credits) unless COPYLEAKS_SANDBOX is set to off (see sandbox()).
  */
 
 const LOGIN_URL = "https://id.copyleaks.com/v3/account/login/api";
@@ -19,8 +19,19 @@ export function copyleaksConfigured(): boolean {
   return Boolean(process.env.COPYLEAKS_EMAIL && process.env.COPYLEAKS_API_KEY);
 }
 
+let sandboxWarned = false;
+
+/**
+ * Sandbox unless COPYLEAKS_SANDBOX says off ("false", "0", "no" or "off", any case, spaces ignored; "False" used to leave
+ * it on). Sandbox scans return mock results, so a live site left in sandbox would pass every article: that is logged once.
+ */
 function sandbox(): boolean {
-  return process.env.COPYLEAKS_SANDBOX !== "false";
+  const off = ["false", "0", "no", "off"].includes((process.env.COPYLEAKS_SANDBOX ?? "").trim().toLowerCase());
+  if (!off && !sandboxWarned && /^https:\/\/(www\.)?myhitchlens\.com\.au\/?$/.test(process.env.AUTH_URL ?? "")) {
+    sandboxWarned = true;
+    console.warn("[copyleaks] COPYLEAKS_SANDBOX is not off on the live site: originality and AI scans return mock results. Set COPYLEAKS_SANDBOX=false.");
+  }
+  return !off;
 }
 
 // The access token lasts 48 hours and login is limited to 12 calls per 15 minutes, so it is cached per server process.

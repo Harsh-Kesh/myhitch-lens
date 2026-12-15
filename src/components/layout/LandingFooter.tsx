@@ -24,7 +24,6 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
     heading: "Resources",
     links: [
       { href: "/contact", label: "Help & Support" },
-      { href: "/integrations", label: "Integrations" },
       { href: "/functions", label: "System Specifications" },
       { href: "/governance", label: "Governance bylaws" },
     ],
@@ -35,7 +34,7 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
       { href: "/about", label: "About Us" },
       { href: "/contact", label: "Contact Us" },
       { href: "/contact?subject=Partnership", label: "Partnerships" },
-      { href: "/governance", label: "Trust, Safety & Security" },
+      { href: "/workflow", label: "Trust, Safety & Security" },
     ],
   },
 ];

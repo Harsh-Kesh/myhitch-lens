@@ -2,14 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
-import { AcademicSampleCard } from "@/components/academic/AcademicSampleCard";
 import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading, EmptyState, StatChip } from "@/components/ui/DashboardKit";
 import { BarChartIcon, BookIcon, BriefcaseIcon, GraduationCapIcon, HeartIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { academicAccessFor } from "@/lib/academic";
 import { academicFeed, feedInstitutions, myAcademicArticles } from "@/lib/academicFeed";
-import { ACADEMIC_SAMPLES } from "@/lib/academicMock";
 import { cn } from "@/lib/cn";
 import { orcidConfigured } from "@/lib/orcidAuth";
 import { prisma } from "@/lib/prisma";
@@ -108,16 +106,14 @@ async function Feed({ institution }: { institution: string | null }) {
   const [items, institutions] = await Promise.all([academicFeed({ institutionSlug: institution }), feedInstitutions()]);
   if (items.length === 0 && !institution) {
     return (
-      <>
-        <p className="mb-5 rounded-lg border border-dashed border-line px-4 py-2.5 text-[12.5px] text-text-muted">
-          Sample content: these articles show how the feed will look. University articles appear here once they are published.
-        </p>
-        <div className="grid grid-cols-3 gap-5 max-[1300px]:grid-cols-2 max-[700px]:grid-cols-1">
-          {ACADEMIC_SAMPLES.map((item) => (
-            <AcademicSampleCard key={item.id} item={item} />
-          ))}
-        </div>
-      </>
+      <EmptyState
+        text="No university articles have been published yet. Articles published through an institution appear here."
+        cta={
+          <Link href="/submit" className={buttonClasses("primary", "sm")}>
+            Write an article
+          </Link>
+        }
+      />
     );
   }
   return (

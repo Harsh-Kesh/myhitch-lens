@@ -222,10 +222,12 @@ export async function listMyCompanyArticles(): Promise<CompanyArticle[]> {
 export async function submitCompanyArticle(input: { title: string; content: string }): Promise<ActionResult> {
   const { user, membership } = await requireAbility("write");
 
-  const title = input.title.trim();
-  const content = input.content.trim();
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const content = typeof input.content === "string" ? input.content.trim() : "";
   if (!title) return { error: "Add a title." };
+  if (title.length > 300) return { error: "Titles can be up to 300 characters." };
   if (content.length < 50) return { error: "Write at least a few sentences." };
+  if (content.length > 100_000) return { error: "Articles can be up to 100,000 characters." };
   const overAllowance = await submissionAllowanceError(user.id);
   if (overAllowance) return { error: overAllowance };
 
@@ -346,8 +348,9 @@ export async function approveCompanyArticle(articleId: string): Promise<ActionRe
 
 export async function rejectCompanyArticle(articleId: string, reason: string): Promise<ActionResult> {
   const { user, membership } = await requireAbility("review");
-  const text = reason.trim();
+  const text = typeof reason === "string" ? reason.trim() : "";
   if (!text) return { error: "A reason is required." };
+  if (text.length > 2000) return { error: "Keep the reason under 2,000 characters." };
   const found = await reviewableArticle(user.id, membership, articleId);
   if ("error" in found) return { error: found.error };
   const { article } = found;

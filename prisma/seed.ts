@@ -56,7 +56,27 @@ const DEMO_USERS: {
   { username: "admin_reyes", email: "reyes@lens.demo", password: "platform_admin1", role: "admin", displayName: "Admin Reyes" },
 ];
 
+/**
+ * The seed makes demo editor and admin accounts with known passwords, sample articles and ledger rows: for a local
+ * database only. Anything else (a Supabase or Railway database) is refused unless ALLOW_DEMO_SEED=true is set for the run.
+ */
+function refuseHostedDatabase() {
+  const url = process.env.DATABASE_URL ?? "";
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    host = "";
+  }
+  const local = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "db" || host.endsWith(".localhost");
+  if (!local && process.env.ALLOW_DEMO_SEED !== "true") {
+    console.error(`Refusing to seed demo accounts and sample data into ${host || "an unknown database"}. Seed a local database, or set ALLOW_DEMO_SEED=true for this run if you really mean it.`);
+    process.exit(1);
+  }
+}
+
 async function main() {
+  refuseHostedDatabase();
   for (const category of CATEGORIES) {
     await prisma.category.upsert({
       where: { slug: category.slug },

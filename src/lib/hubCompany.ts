@@ -161,6 +161,15 @@ async function ensureCompany(userId: string, business: { name: string; abn: stri
 }
 
 /**
+ * Whether the hub's myhitchId has the shape of an Auth0 user id ("connection|id"), the id web sign-in links accounts by
+ * (portalSignIn). Only such an id is stored as the account's PlatformIdentity: storing anything else would make web
+ * sign-in refuse the account ("email already linked to a different identity").
+ */
+export function linkableMyhitchId(id: string): boolean {
+  return /^[a-z0-9-]+\|[^\s|]{1,200}$/i.test(id);
+}
+
+/**
  * The Lens company account of a MYHitch business: found by its MYHitch id,
  * else by its email (it's linked then), else made new - a corporate user who
  * owns a new organization. An author account found either way stays an
@@ -200,7 +209,7 @@ export async function openHubSession(input: {
       throw new HubError(409, "This email's Lens account belongs to another MYHitch account. Log in on the Lens website instead.");
     }
     await ensureCompany(existing.id, business);
-    if (!identity) {
+    if (!identity && linkableMyhitchId(myhitchId)) {
       await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
       // Linking by email trusts MYHitch to have verified that email; tell the owner so a wrong link is noticed.
       await prisma.notification.create({
@@ -226,7 +235,7 @@ export async function openHubSession(input: {
       profile: { create: {} },
       wallet: { create: {} },
       rank: { create: {} },
-      platformIdentity: { create: { myhitchId } },
+      ...(linkableMyhitchId(myhitchId) ? { platformIdentity: { create: { myhitchId } } } : {}),
     },
     select: { id: true },
   });

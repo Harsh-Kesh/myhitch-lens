@@ -13,9 +13,13 @@ export const metadata: Metadata = { title: "Supervisors · Research Studio" };
 export default async function SupervisorsPage() {
   const u = await studioUser();
   const student = u.membership?.role === "student";
-  const [lecturers, mine, papers] = student
-    ? await Promise.all([listLecturers(u.userId), mySupervisions(u.userId), papersForSupervision(u.userId)])
-    : [[], { asStudent: [], asLecturer: [] }, []];
+  // Requests made as a student stay listed for any current member, even after their role changes (say, a student who
+  // becomes staff): the chats still open for them while they belong to the university. Only students can ask for more.
+  const [lecturers, mine, papers] = await Promise.all([
+    student ? listLecturers(u.userId) : Promise.resolve([]),
+    u.membership ? mySupervisions(u.userId) : Promise.resolve({ asStudent: [], asLecturer: [] }),
+    student ? papersForSupervision(u.userId) : Promise.resolve([]),
+  ]);
 
   return (
     <>
@@ -24,7 +28,10 @@ export default async function SupervisorsPage() {
         subtitle="Ask a lecturer at your university to supervise your research. Once they accept, you can chat with them live here."
       />
       {!student ? (
-        <Muted>Finding a supervisor is for students of a university on Lens Academic. Lecturers answer requests on the Supervising page.</Muted>
+        <div className="grid gap-5">
+          {mine.asStudent.length > 0 && <StudentRequests items={mine.asStudent} />}
+          <Muted>Finding a supervisor is for students of a university on Lens Academic. Lecturers answer requests on the Supervising page.</Muted>
+        </div>
       ) : (
         <div className="grid gap-5">
           <StudentRequests items={mine.asStudent} />

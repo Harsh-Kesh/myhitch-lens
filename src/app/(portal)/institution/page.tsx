@@ -140,7 +140,7 @@ export default async function InstitutionOverviewPage() {
 
         <section className={dashCard}>
           <h3 className={dashHeading}>
-            {plan.label} plan{inst.planEndsAt ? ` · until ${inst.planEndsAt.toLocaleDateString()}` : ""}
+            {plan.label} plan{inst.planEndsAt ? ` · until ${inst.planEndsAt.toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}` : ""}
           </h3>
           <div className="flex flex-col gap-3">
             <UsageBar label="Members" q={usage.members} />

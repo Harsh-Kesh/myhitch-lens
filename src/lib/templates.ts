@@ -107,8 +107,9 @@ export type ReceiveResult =
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 /**
- * Stores one checked template document. A new id, or a version above every one held, is stored and the template
- * becomes live at that version (201). The same id and version with the same JSON is a repeat (200). The same
+ * Stores one checked template document. A new id, or a version above every one held, is stored (201): a new template
+ * starts live, and a new version of a held one keeps its status, so a template NexBoard retired stays off the picker until
+ * it is put back on purpose (setTemplateStatus), and a live one moves to the new version. The same id and version with the same JSON is a repeat (200). The same
  * version with different JSON, or a version below the newest held, is refused (409).
  */
 export async function receiveTemplate(doc: TemplateDocument): Promise<ReceiveResult> {
@@ -136,7 +137,7 @@ export async function receiveTemplate(doc: TemplateDocument): Promise<ReceiveRes
 
   try {
     await prisma.$transaction([
-      prisma.articleTemplate.upsert({ where: { id: doc.id }, create: { id: doc.id, status: "live" }, update: { status: "live" } }),
+      prisma.articleTemplate.upsert({ where: { id: doc.id }, create: { id: doc.id, status: "live" }, update: {} }),
       prisma.articleTemplateVersion.create({ data: { templateId: doc.id, version: doc.version, document: JSON.parse(json) } }),
     ]);
   } catch (e) {

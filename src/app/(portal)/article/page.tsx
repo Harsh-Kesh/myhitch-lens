@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
 import { academicAccessFor } from "@/lib/academic";
@@ -79,15 +80,8 @@ export default async function ArticlePage({ searchParams }: Props) {
   const { id } = await searchParams;
   const article = await loadArticle(id);
 
-  if (!article) {
-    return (
-      <div className="min-h-[400px] rounded-xl border border-line bg-bg-secondary p-8 max-[640px]:p-5">
-        <div className="p-10 text-center text-text-muted">
-          <p>Publication not found. It may have been archived or retracted.</p>
-        </div>
-      </div>
-    );
-  }
+  // A missing, archived or retracted article answers 404 (the app's not-found page), not a 200 page saying so.
+  if (!article) notFound();
 
   // Lens Academic: an article its university keeps to the Lens Academic feed is for readers with Lens Academic
   // (and its author, and MYHitch editors).

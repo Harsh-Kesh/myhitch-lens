@@ -8,7 +8,7 @@ import { auth } from "@/auth";
 import { isSuspended } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { paperFor } from "@/lib/research/papers";
-import { downloadStoredFile, isSupabaseStorageConfigured, removeStoredFile, uploadPrivateFile, uploadToStorage } from "@/lib/storage";
+import { downloadStoredFile, isSupabaseStorageConfigured, moveToPrivate, removeStoredFile, uploadPrivateFile, uploadToStorage } from "@/lib/storage";
 
 /**
  * Research Studio uploads: supporting files (data, instruments, approvals, slides) and figure images. The stored type
@@ -81,10 +81,16 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const access = await paperFor(userId, id, "view");
   if (!access.ok || access.role === "peer") return NextResponse.json({ error: "You can't open this paper's files." }, { status: 403 });
   const fileId = new URL(request.url).searchParams.get("file") ?? "";
-  const row = await prisma.paperFile.findFirst({ where: { id: fileId, paperId: id }, select: { name: true, url: true, mime: true } });
+  const row = await prisma.paperFile.findFirst({ where: { id: fileId, paperId: id }, select: { id: true, name: true, url: true, mime: true } });
   if (!row) return NextResponse.json({ error: "File not found." }, { status: 404 });
   const bytes = await readStored(row.url);
   if (!bytes) return NextResponse.json({ error: "This file is no longer available." }, { status: 404 });
+  // Files uploaded before the private bucket was set up still sit in the public bucket: move each one on its first open.
+  const moved = await moveToPrivate(row.url, bytes, row.mime);
+  if (moved) {
+    const updated = await prisma.paperFile.updateMany({ where: { id: row.id, url: row.url }, data: { url: moved } }).catch(() => ({ count: 0 }));
+    if (updated.count > 0) await removeStoredFile(row.url);
+  }
   const ascii = row.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
   return new Response(bytes as BodyInit, {
     headers: {

@@ -317,9 +317,14 @@ export async function institutionHealth(now = new Date()) {
     take: 1000,
   });
   const soon = new Date(now.getTime() + 30 * 86_400_000);
+  // Each institution takes about a dozen queries: run five institutions at a time instead of one after another.
+  const load = (r: (typeof rows)[number]) =>
+    Promise.all([institutionOverview(r.id), institutionUsage(r.id, r.plan, now), r.trustLevel === "new" ? cleanPublished(r.id) : Promise.resolve(0)]);
+  const loaded: Awaited<ReturnType<typeof load>>[] = [];
+  for (let i = 0; i < rows.length; i += 5) loaded.push(...(await Promise.all(rows.slice(i, i + 5).map(load))));
   const out = [];
-  for (const r of rows) {
-    const [overview, usage, clean] = await Promise.all([institutionOverview(r.id), institutionUsage(r.id, r.plan, now), r.trustLevel === "new" ? cleanPublished(r.id) : Promise.resolve(0)]);
+  for (const [index, r] of rows.entries()) {
+    const [overview, usage, clean] = loaded[index];
     const flags: HealthFlag[] = [];
     if (r.status === "pending_owner" && now.getTime() - r.createdAt.getTime() > 7 * 86_400_000) flags.push("owner_not_accepted");
     if (r.status === "active" && r.domains.length === 0) flags.push("no_verified_domain");

@@ -223,8 +223,9 @@ export async function versionSnapshotAction(paperId: string, versionId: string) 
 // People, comments and supervision
 // ---------------------------------------------------------------------------
 
-export async function addMemberAction(paperId: string, email: string, role: string): Promise<ActionResult<{ name: string }>> {
-  return wrap(await addMember(await me(), paperId, { email, role }), [paperPath(paperId)]);
+/** Adds a co-author by email, or a supervisor picked from the institution's staff list by id. */
+export async function addMemberAction(paperId: string, who: { email?: string; userId?: string }, role: string): Promise<ActionResult<{ name: string }>> {
+  return wrap(await addMember(await me(), paperId, { email: who?.email, userId: who?.userId, role }), [paperPath(paperId)]);
 }
 
 export async function removeMemberAction(paperId: string, userId: string): Promise<ActionResult> {

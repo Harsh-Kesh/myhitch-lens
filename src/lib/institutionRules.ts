@@ -5,13 +5,14 @@
 
 import { emailDomainOf, isPublicMailDomain, isUnderDomain, normalizeDomain } from "@/lib/academicRequest";
 
-export const INSTITUTION_ROLES = ["owner", "admin", "editor", "staff", "student"] as const;
+export const INSTITUTION_ROLES = ["owner", "admin", "editor", "lecturer", "staff", "student"] as const;
 export type InstitutionRoleName = (typeof INSTITUTION_ROLES)[number];
 
 export const ROLE_LABELS: Record<InstitutionRoleName, string> = {
   owner: "Owner",
   admin: "Admin",
   editor: "Editor",
+  lecturer: "Lecturer",
   staff: "Staff",
   student: "Student",
 };
@@ -20,6 +21,7 @@ export const ROLE_HELP: Record<InstitutionRoleName, string> = {
   owner: "Everything, including the plan and billing. Can add other admins.",
   admin: "Members, departments, rules and the profile page; sees all analytics.",
   editor: "Reviews and approves articles for their department before Lens's checks.",
+  lecturer: "Supervises student research: students can request them as a supervisor and chat with them once accepted.",
   staff: "Reads the Lens Academic feed, writes and submits.",
   student: "Reads, writes and submits; follows the student rule (e.g. supervisor approval).",
 };
@@ -46,9 +48,15 @@ const ABILITIES: Record<InstitutionRoleName, readonly InstitutionAbility[]> = {
   owner: ["view_console", "manage_members", "manage_admins", "manage_departments", "manage_rules", "manage_profile", "manage_domains", "view_analytics", "manage_plan", "review", "support"],
   admin: ["view_console", "manage_members", "manage_departments", "manage_rules", "manage_profile", "manage_domains", "view_analytics", "review", "support"],
   editor: ["view_console", "review"],
+  lecturer: [],
   staff: [],
   student: [],
 };
+
+/** Who students can find and request as a supervisor: lecturers. */
+export function isLecturer(role: InstitutionRoleName): boolean {
+  return role === "lecturer";
+}
 
 export function roleCan(role: InstitutionRoleName, ability: InstitutionAbility): boolean {
   return ABILITIES[role].includes(ability);
@@ -77,7 +85,7 @@ export function needsInstitutionReview(
   rules: { studentsNeedApproval: boolean; staffNeedApproval: boolean },
 ): boolean {
   if (role === "student") return rules.studentsNeedApproval;
-  if (role === "staff") return rules.staffNeedApproval;
+  if (role === "staff" || role === "lecturer") return rules.staffNeedApproval;
   return false; // owners, admins and editors sign off their own work
 }
 

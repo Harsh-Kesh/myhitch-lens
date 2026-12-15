@@ -642,7 +642,7 @@ export async function supervisorOptions(userId: string): Promise<{ name: string;
   const m = await findMembership(userId);
   if (!m) return [];
   const rows = await prisma.institutionMember.findMany({
-    where: { institutionId: m.institution.id, removedAt: null, role: { in: ["owner", "admin", "editor", "staff"] }, userId: { not: userId } },
+    where: { institutionId: m.institution.id, removedAt: null, role: { in: ["owner", "admin", "editor", "lecturer", "staff"] }, userId: { not: userId } },
     select: { role: true, user: { select: { displayName: true, email: true } } },
     orderBy: { user: { displayName: "asc" } },
     take: 300,

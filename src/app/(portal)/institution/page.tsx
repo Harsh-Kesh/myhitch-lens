@@ -171,7 +171,7 @@ export default async function InstitutionOverviewPage() {
         <section className={dashCard}>
           <h3 className={dashHeading}>Members by role</h3>
           <ul className="grid grid-cols-2 gap-2 text-[13px] text-text-muted">
-            {(["owner", "admin", "editor", "staff", "student"] as const).map((r) => (
+            {(["owner", "admin", "editor", "lecturer", "staff", "student"] as const).map((r) => (
               <li key={r}>
                 {ROLE_LABELS[r]}: <strong className="text-text-main">{overview.membersByRole[r] ?? 0}</strong>
               </li>

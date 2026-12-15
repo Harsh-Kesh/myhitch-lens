@@ -67,6 +67,7 @@ import {
   type ReportView,
 } from "@/lib/research/papers";
 import { countWords, htmlToText } from "@/lib/research/render";
+import { answerSupervision, cancelSupervision, endSupervision, requestSupervision, setSupervisorProfile } from "@/lib/research/supervision";
 import { templateById } from "@/lib/research/templates";
 
 /**
@@ -459,6 +460,32 @@ export async function requestMentorAction(mentorId: string, message: string): Pr
 
 export async function answerMentorRequestAction(requestId: string, accept: boolean): Promise<ActionResult> {
   return wrap(await answerMentorRequest(await me(), requestId, accept), ["/research/mentors"]);
+}
+
+// ---------------------------------------------------------------------------
+// Supervision (lib/research/supervision.ts); the chat itself goes through /api/research/supervision
+// ---------------------------------------------------------------------------
+
+const SUPERVISION_PATHS = ["/research/supervisors", "/research/supervising"];
+
+export async function requestSupervisionAction(input: { lecturerId: string; paperId: string; topic: string; message: string }): Promise<ActionResult<{ id: string }>> {
+  return wrap(await requestSupervision(await me(), input), SUPERVISION_PATHS);
+}
+
+export async function answerSupervisionAction(requestId: string, accept: boolean, note?: string): Promise<ActionResult> {
+  return wrap(await answerSupervision(await me(), requestId, accept, note ?? ""), [...SUPERVISION_PATHS, `/research/supervision/${requestId}`]);
+}
+
+export async function cancelSupervisionAction(requestId: string): Promise<ActionResult> {
+  return wrap(await cancelSupervision(await me(), requestId), SUPERVISION_PATHS);
+}
+
+export async function endSupervisionAction(requestId: string): Promise<ActionResult> {
+  return wrap(await endSupervision(await me(), requestId), [...SUPERVISION_PATHS, `/research/supervision/${requestId}`]);
+}
+
+export async function setSupervisorProfileAction(acceptingStudents: boolean, researchAreas: string[]): Promise<ActionResult> {
+  return wrap(await setSupervisorProfile(await me(), { acceptingStudents, researchAreas }), SUPERVISION_PATHS);
 }
 
 export async function savePortfolioAction(input: { portfolioPublic: boolean; education: string }): Promise<ActionResult> {

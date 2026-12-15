@@ -48,7 +48,7 @@ export async function StudioHeader({ title, subtitle, actions }: { title: string
           </div>
         }
       />
-      <StudioNav showSupervising={u.supervises} />
+      <StudioNav showSupervising={u.supervises} showSupervisors={u.membership?.role === "student"} />
     </>
   );
 }

@@ -174,7 +174,7 @@ export function MembersPanel({
   const [role, setRole] = useState<InstitutionRoleName>("staff");
   const [dept, setDept] = useState("");
   const [query, setQuery] = useState("");
-  const invitable = (["admin", "editor", "staff", "student", "owner"] as const).filter((r) => canChangeRole(me, { userId: "", role: "student" }, r));
+  const invitable = (["admin", "editor", "lecturer", "staff", "student", "owner"] as const).filter((r) => canChangeRole(me, { userId: "", role: "student" }, r));
   const shown = members.filter((m) => !query || `${m.displayName} ${m.email} ${m.departmentName ?? ""}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -270,7 +270,7 @@ export function MembersPanel({
               </thead>
               <tbody>
                 {shown.map((m) => {
-                  const roles = (["owner", "admin", "editor", "staff", "student"] as const).filter((r) => r === m.role || canChangeRole(me, m, r));
+                  const roles = (["owner", "admin", "editor", "lecturer", "staff", "student"] as const).filter((r) => r === m.role || canChangeRole(me, m, r));
                   const editable = roles.length > 1;
                   return (
                     <tr key={m.id} className="border-t border-line">

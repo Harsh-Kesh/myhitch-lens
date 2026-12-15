@@ -31,9 +31,16 @@ export function PaperList({ papers, empty, showOwner = false, showRole = false, 
           {papers.map((p) => (
             <tr key={p.id} className="border-b border-line/40 align-top last:border-0">
               <td className="py-2.5 pr-3">
-                <Link href={`/research/${p.id}`} className="font-semibold text-text-main hover:text-primary">
-                  {p.title}
-                </Link>
+                {p.role === "institution" && p.status === "draft" ? (
+                  // Drafts stay private to the student and their supervisors (roleOn), so the cohort list doesn't link them.
+                  <span className="font-semibold text-text-main" title="Drafts are private to the student and their supervisors">
+                    {p.title}
+                  </span>
+                ) : (
+                  <Link href={`/research/${p.id}`} className="font-semibold text-text-main hover:text-primary">
+                    {p.title}
+                  </Link>
+                )}
                 <span className="block text-[11.5px] text-text-muted">
                   {templateById(p.paperType).name}
                   {showRole ? ` · you: ${ROLE_NAMES[p.role]}` : ""}

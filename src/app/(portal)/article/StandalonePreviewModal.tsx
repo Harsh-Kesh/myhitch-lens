@@ -52,6 +52,7 @@ export function StandalonePreviewModal({
     bookmarked: false,
     shares: 0,
     comments: [],
+    commentsTotal: 0,
     seo: null,
     format: "standalone",
     template: templateView?.id ?? null,

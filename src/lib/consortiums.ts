@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/institutionRules";
 
@@ -39,8 +41,14 @@ export async function createConsortium(input: ConsortiumInput): Promise<Consorti
   if (input.slug && (await prisma.consortium.findUnique({ where: { slug: input.slug }, select: { id: true } })))
     return { ok: false, status: 409, error: "That slug is taken." };
   const slug = input.slug ?? (await freeSlug(slugify(input.name)));
-  const c = await prisma.consortium.create({ data: { name: input.name, slug }, select: { id: true } });
-  return { ok: true, id: c.id };
+  try {
+    const c = await prisma.consortium.create({ data: { name: input.name, slug }, select: { id: true } });
+    return { ok: true, id: c.id };
+  } catch (e) {
+    // Two creates with the same slug at once: the unique index lets one through, the other gets a clear 409.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { ok: false, status: 409, error: "That slug is taken." };
+    throw e;
+  }
 }
 
 export async function renameConsortium(id: string, name: string): Promise<ConsortiumOutcome> {

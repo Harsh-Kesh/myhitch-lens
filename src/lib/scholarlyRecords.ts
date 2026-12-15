@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NOT_REJECTED } from "@/lib/nexboardFilter";
 import { crossrefDepositXml, doiFor, isDoiPrefix, type ScholarlyArticle } from "@/lib/scholarly";
+import { siteUrl } from "@/lib/siteUrl";
 
 /**
  * Lens Academic phase 5 on the server: the article records repositories harvest (OAI-PMH, repository export) and DOI
@@ -12,7 +13,6 @@ import { crossrefDepositXml, doiFor, isDoiPrefix, type ScholarlyArticle } from "
  * CROSSREF_PASSWORD and CROSSREF_DEPOSITOR_EMAIL (CROSSREF_API_URL=https://test.crossref.org for testing).
  */
 
-const siteUrl = () => (process.env.AUTH_URL ?? "https://lens.myhitch.com.au").replace(/\/+$/, "");
 export const articleUrl = (slug: string) => `${siteUrl()}/article?id=${encodeURIComponent(slug)}`;
 
 const SELECT = {

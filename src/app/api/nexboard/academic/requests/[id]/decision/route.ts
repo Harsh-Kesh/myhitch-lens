@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { logCall } from "@/lib/nexboardApi";
 import { nexboardDenied } from "@/lib/nexboardReview";
 import { decideAcademicRequest } from "@/lib/academic";
+import { NEXBOARD_ACTOR, recordStaffAction } from "@/lib/staffAudit";
 
 const MAX_NOTE = 500;
 
@@ -37,6 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!row) return done(NextResponse.json({ error: "Request not found." }, { status: 404 }));
     if (row === "stale")
       return done(NextResponse.json({ error: "The request was decided again meanwhile. Reload it and decide again." }, { status: 409 }));
+    await recordStaffAction(NEXBOARD_ACTOR, "nexboard.academic_decision", { type: "academic_request", id }, [decision, note].filter(Boolean).join(" · "));
     return done(NextResponse.json({ ok: true, data: row }));
   } catch (e) {
     console.error("NexBoard academic decision failed", e);

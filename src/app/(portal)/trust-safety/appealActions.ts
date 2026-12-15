@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { hasStandingTakedown } from "@/lib/appeals";
 import { prisma } from "@/lib/prisma";
+import { recordStaffAction, staffActor } from "@/lib/staffAudit";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -33,8 +34,8 @@ export async function resolveEditorialAppeal(input: {
   note: string;
   newCategoryId?: string;
 }): Promise<ActionResult> {
-  await requireEditor();
-  const note = input.note.trim();
+  const editor = await requireEditor();
+  const note = String(input.note ?? "").trim().slice(0, 4000);
   if (!note) return { error: "A response note is required." };
 
   const ticket = await prisma.disputeTicket.findUnique({ where: { id: input.ticketId } });
@@ -67,6 +68,7 @@ export async function resolveEditorialAppeal(input: {
         },
       }),
     ]);
+    await recordStaffAction(await staffActor(editor), "editorial_appeal.deny", { type: "ticket", id: ticket.id }, `${article.title} · ${note}`);
     revalidatePath("/trust-safety");
     return { ok: true };
   }
@@ -95,6 +97,7 @@ export async function resolveEditorialAppeal(input: {
   );
 
   await prisma.$transaction(ops);
+  await recordStaffAction(await staffActor(editor), "editorial_appeal.resolve", { type: "ticket", id: ticket.id }, `${article.title} · ${resolutionNote}`);
   revalidatePath("/trust-safety");
   revalidatePath("/author-dashboard");
   return { ok: true };

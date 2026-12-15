@@ -2,6 +2,7 @@ import { nexboardGet, nexboardPost, okJson, problemsJson, statusJson } from "@/l
 import { createInstitutionInvoice, parseInvoiceInput } from "@/lib/institutionBilling";
 import { invoiceForNexboard } from "@/lib/nexboardInstitutions";
 import { prisma } from "@/lib/prisma";
+import { NEXBOARD_ACTOR, recordStaffAction } from "@/lib/staffAudit";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!parsed.ok) return problemsJson("The invoice has problems.", parsed.problems);
     const r = await createInstitutionInvoice(id.slice(0, 100), parsed.value);
     if (!r.ok) return statusJson({ error: r.error }, r.status);
+    await recordStaffAction(NEXBOARD_ACTOR, "nexboard.invoice_create", { type: "invoice", id: r.invoiceId }, `institution ${id.slice(0, 100)} · ${parsed.value.description} · ${parsed.value.amountCents} cents`);
     const row = await prisma.institutionInvoice.findUnique({ where: { id: r.invoiceId } });
     return statusJson({ contract: "lens_academic_invoice_v1", platform: "lens", asOf: new Date().toISOString(), data: { ...invoiceForNexboard(row!), viaStripe: r.viaStripe } }, 201);
   });

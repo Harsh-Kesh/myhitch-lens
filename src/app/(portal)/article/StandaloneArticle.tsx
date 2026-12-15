@@ -155,7 +155,7 @@ export function StandaloneArticle({
           <HeartIcon className="size-4" /> VIBE <span className="font-normal">{article.likes}</span>
         </button>
         <a href="#discussion" className={action}>
-          <SendIcon className="size-4" /> Comment <span className="font-normal">{article.comments.length}</span>
+          <SendIcon className="size-4" /> Comment <span className="font-normal">{article.commentsTotal}</span>
         </a>
         <button type="button" aria-label="Share this article" disabled={pending} onClick={onShare} className={action}>
           <LinkIcon className="size-4" /> Share <span className="font-normal">{article.shares}</span>

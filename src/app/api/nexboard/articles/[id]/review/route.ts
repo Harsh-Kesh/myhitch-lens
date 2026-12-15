@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { applyDecision, nexboardDenied } from "@/lib/nexboardReview";
+import { NEXBOARD_ACTOR, recordStaffAction } from "@/lib/staffAudit";
 
 const MAX_REASONS = 10;
 const MAX_REASON = 300;
@@ -21,5 +22,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .slice(0, MAX_REASONS);
   const result = await applyDecision(id, status, reasons);
   if (!result) return NextResponse.json({ error: "Article not found." }, { status: 404 });
+  await recordStaffAction(NEXBOARD_ACTOR, "nexboard.article_review", { type: "article", id }, [status, ...reasons].join(" · "));
   return NextResponse.json({ ok: true, articleId: id, status, ...result });
 }

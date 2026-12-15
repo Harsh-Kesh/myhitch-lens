@@ -15,7 +15,7 @@ import { licenseShort } from "@/lib/licenses";
 import { PromoteTools } from "./PromoteTools";
 import { StandaloneArticle } from "./StandaloneArticle";
 import { AcademicByline } from "@/components/academic/AcademicByline";
-import { postComment, recordArticleShare, recordArticleView, reportCopyright, toggleBookmark, toggleFollow, toggleLike } from "./actions";
+import { deleteComment, postComment, recordArticleShare, recordArticleView, reportComment, reportCopyright, toggleBookmark, toggleFollow, toggleLike } from "./actions";
 
 const actionButton =
   "flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold disabled:opacity-60";
@@ -100,6 +100,25 @@ export function ArticleView({
       }
       setDraftComment("");
       router.refresh();
+    });
+  }
+
+  function runDeleteComment(commentId: string, mine: boolean) {
+    if (!window.confirm(mine ? "Delete your comment?" : "Delete this comment? This can't be undone.")) return;
+    startTransition(async () => {
+      const res = await deleteComment(commentId);
+      if ("error" in res) alert(res.error);
+      router.refresh();
+    });
+  }
+
+  function runReportComment(commentId: string) {
+    const reason = window.prompt("Report this comment to the MYHitch team. What is wrong with it (abuse, spam, personal details...)?", "");
+    if (reason === null) return;
+    startTransition(async () => {
+      const res = await reportComment(commentId, reason);
+      if ("error" in res) alert(res.error);
+      else alert("Thanks. The MYHitch team will look at this comment.");
     });
   }
 
@@ -212,14 +231,14 @@ export function ArticleView({
         </div>
 
         <div id="discussion" className="scroll-mt-20">
-          <h3 className="mb-4 font-heading text-base leading-[1.25] font-bold text-text-main">Discussion ({article.comments.length})</h3>
+          <h3 className="mb-4 font-heading text-base leading-[1.25] font-bold text-text-main">Discussion ({article.commentsTotal})</h3>
           {article.isOwnArticle ? (
             <p className="mb-6 rounded-lg border border-line bg-bg-primary p-3 text-center text-[12.5px] text-text-muted">
               Authors can’t comment on their own article.
             </p>
           ) : (
             <div className="mb-6 flex flex-col gap-3">
-              <textarea rows={2} className={formControl} placeholder="Join the discussion under verified guidelines..." value={draftComment} onChange={(event) => setDraftComment(event.target.value)} />
+              <textarea rows={2} maxLength={2000} className={formControl} placeholder="Join the discussion under verified guidelines..." value={draftComment} onChange={(event) => setDraftComment(event.target.value)} />
               <Button size="sm" className="self-start" disabled={isPending} onClick={runPostComment}>Post Comment</Button>
             </div>
           )}
@@ -236,9 +255,26 @@ export function ArticleView({
                     </span>
                     <span className="text-text-muted">{comment.date}</span>
                   </div>
-                  <p className="text-[13px] text-text-main">{comment.text}</p>
+                  <p className="text-[13px] whitespace-pre-line text-text-main">{comment.text}</p>
+                  {(comment.canDelete || !comment.mine) && (
+                    <div className="mt-2 flex gap-3 text-[11.5px] font-semibold">
+                      {comment.canDelete && (
+                        <button type="button" disabled={isPending} onClick={() => runDeleteComment(comment.id, comment.mine)} className="cursor-pointer text-text-muted hover:text-danger disabled:opacity-60">
+                          Delete
+                        </button>
+                      )}
+                      {!comment.mine && (
+                        <button type="button" disabled={isPending} onClick={() => runReportComment(comment.id)} className="cursor-pointer text-text-muted hover:text-danger disabled:opacity-60">
+                          Report
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))
+            )}
+            {article.commentsTotal > article.comments.length && (
+              <p className="text-center text-[12px] text-text-muted">Showing the newest {article.comments.length} of {article.commentsTotal} comments.</p>
             )}
           </div>
         </div>

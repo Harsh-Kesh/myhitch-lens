@@ -51,8 +51,8 @@ export default async function LensAcademicPage({ searchParams }: Props) {
           </span>
           <p className="font-heading text-[17px] font-bold text-text-main">Lens Academic isn&apos;t on for your account</p>
           <p className="text-[13.5px] leading-[1.6] text-text-muted">
-            It opens once your university requests it and MYHitch approves the request. Then every account on your
-            university&apos;s email domain gets it.
+            It opens once your university requests it and MYHitch approves the request. Then students on your university&apos;s
+            student email domain get it by signing in, and staff get it by invitation.
           </p>
           <div className="mt-2 flex flex-wrap justify-center gap-3">
             <Link href="/academic/request" className={buttonClasses("primary", "sm")}>

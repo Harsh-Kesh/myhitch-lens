@@ -1,5 +1,6 @@
 import "server-only";
 
+import { canDeleteComment, COMMENTS_SHOWN } from "@/lib/comments";
 import { priorityAuthorIds } from "@/lib/entitlements";
 import { notCompanyArticle } from "@/lib/companyArticles";
 import { prisma } from "@/lib/prisma";
@@ -26,10 +27,45 @@ function readTimeOf(aiScores: unknown): string {
  * Published, publicly-visible articles for the Explore feed, newest first.
  * Content is intentionally not selected — the feed only needs summaries.
  */
-export async function listPublishedArticles(): Promise<FeedArticle[]> {
-  const rows = await prisma.article.findMany({
-    where: { status: "published", lane: { in: ["public", "hybrid"] }, ...NOT_REJECTED, ...ON_PUBLIC_LENS },
-    orderBy: { publishedAt: "desc" },
+export const EXPLORE_PAGE_SIZE = 24;
+
+export interface ExploreQuery {
+  /** Words to find in the title, summary or author's name. */
+  q?: string;
+  /** A category name, or "All". */
+  category?: string;
+  verifiedOnly?: boolean;
+  /** 1-based. */
+  page?: number;
+}
+
+/** Published public articles, newest first, searched and paged in the database (Explore). */
+export async function listPublishedArticles(query: ExploreQuery = {}): Promise<{ articles: FeedArticle[]; total: number; page: number; pageSize: number }> {
+  const q = (query.q ?? "").trim().slice(0, 100);
+  const category = query.category && query.category !== "All" ? query.category.slice(0, 100) : null;
+  const page = Math.max(1, Math.min(Math.trunc(query.page ?? 1) || 1, 500));
+  const where = {
+    status: "published" as const,
+    lane: { in: ["public" as const, "hybrid" as const] },
+    ...NOT_REJECTED,
+    ...ON_PUBLIC_LENS,
+    ...(category ? { category: { name: { equals: category, mode: "insensitive" as const } } } : {}),
+    ...(query.verifiedOnly ? { author: { isVerified: true } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { title: { contains: q, mode: "insensitive" as const } },
+            { summary: { contains: q, mode: "insensitive" as const } },
+            { author: { displayName: { contains: q, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+  };
+  const [rows, total] = await Promise.all([prisma.article.findMany({
+    where,
+    orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * EXPLORE_PAGE_SIZE,
+    take: EXPLORE_PAGE_SIZE,
     select: {
       id: true,
       slug: true,
@@ -42,9 +78,9 @@ export async function listPublishedArticles(): Promise<FeedArticle[]> {
       category: { select: { name: true } },
       author: { select: { displayName: true, isVerified: true } },
     },
-  });
+  }), prisma.article.count({ where })]);
 
-  return rows.map((row) => ({
+  const articles = rows.map((row) => ({
     id: row.id,
     slug: row.slug,
     title: row.title,
@@ -57,6 +93,7 @@ export async function listPublishedArticles(): Promise<FeedArticle[]> {
     likes: row.likesCount,
     readTime: readTimeOf(row.aiScores),
   }));
+  return { articles, total, page, pageSize: EXPLORE_PAGE_SIZE };
 }
 
 const TIER_LABEL: Record<string, string> = {
@@ -132,10 +169,27 @@ export interface ReviewOriginality {
  * company's editor sub-account (see listCompanyReviewQueue in
  * src/app/(portal)/company/actions.ts), never by platform staff.
  */
-export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
-  const rows = await prisma.article.findMany({
+/** How many articles the editorial board loads at once (the first in queue order). */
+export const REVIEW_QUEUE_PAGE = 50;
+
+export async function listReviewQueue(): Promise<{ items: ReviewQueueItem[]; total: number }> {
+  // The order needs every waiting article, but only these few columns; the full articles (with their content) are
+  // read for the first REVIEW_QUEUE_PAGE only.
+  const light = await prisma.article.findMany({
     where: { status: "in_review", ...notCompanyArticle },
-    orderBy: { createdAt: "asc" },
+    select: { id: true, authorId: true, submittedAt: true, createdAt: true },
+  });
+  const priorityIds = await priorityAuthorIds([...new Set(light.map((r) => r.authorId))]);
+  const waiting = (r: { submittedAt: Date | null; createdAt: Date }) => (r.submittedAt ?? r.createdAt).getTime();
+  // Priority review (Professional and above) goes to the front; within each group the oldest submission is first.
+  const firstIds = [...light]
+    .sort((a, b) => (priorityIds.has(a.authorId) ? 0 : 1) - (priorityIds.has(b.authorId) ? 0 : 1) || waiting(a) - waiting(b) || a.id.localeCompare(b.id))
+    .slice(0, REVIEW_QUEUE_PAGE)
+    .map((r) => r.id);
+  const position = new Map(firstIds.map((id, i) => [id, i]));
+
+  const rows = await prisma.article.findMany({
+    where: { id: { in: firstIds }, status: "in_review" },
     include: {
       category: { select: { name: true } },
       author: { select: { displayName: true, isVerified: true, rank: { select: { tier: true } } } },
@@ -148,17 +202,10 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     },
   });
 
-  // Priority review (Professional and above) goes to the front; within each
-  // group the oldest submission is first. The sort is stable, so ties keep order.
-  const [priorityIds, views] = await Promise.all([priorityAuthorIds(rows.map((r) => r.authorId)), templateViewsFor(rows)]);
-  const waiting = (r: (typeof rows)[number]) => (r.submittedAt ?? r.createdAt).getTime();
-  const ordered = [...rows].sort((a, b) => {
-    const pa = priorityIds.has(a.authorId) ? 0 : 1;
-    const pb = priorityIds.has(b.authorId) ? 0 : 1;
-    return pa - pb || waiting(a) - waiting(b);
-  });
+  const views = await templateViewsFor(rows);
+  const ordered = [...rows].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 
-  return ordered.map((row) => ({
+  const items = ordered.map((row) => ({
     id: row.id,
     title: row.title,
     author: row.author.displayName,
@@ -180,6 +227,7 @@ export async function listReviewQueue(): Promise<ReviewQueueItem[]> {
     language: row.language,
     legal: readLegal(row.aiScores),
   }));
+  return { items, total: light.length };
 }
 
 export interface ArticleComment {
@@ -188,6 +236,10 @@ export interface ArticleComment {
   verified: boolean;
   text: string;
   date: string;
+  /** The viewer wrote it. */
+  mine: boolean;
+  /** The viewer may delete it (lib/comments.ts canDeleteComment). */
+  canDelete: boolean;
 }
 
 export interface ArticleDetail {
@@ -209,6 +261,8 @@ export interface ArticleDetail {
   bookmarked: boolean;
   shares: number;
   comments: ArticleComment[];
+  /** All comments on the article; `comments` holds the newest COMMENTS_SHOWN of them. */
+  commentsTotal: number;
   /** Search title / description / keywords the author saved on submit, if any. */
   seo: SeoMetadata | null;
   /** magazine = shown as its magazine page; standalone = its own web article page (Independent Article Exchange). */
@@ -283,8 +337,10 @@ export async function getArticle(
       department: { select: { name: true } },
       comments: {
         orderBy: { createdAt: "desc" },
+        take: COMMENTS_SHOWN,
         include: { user: { select: { displayName: true, role: true, isVerified: true } } },
       },
+      _count: { select: { comments: true } },
       likes: userId ? { where: { userId }, select: { userId: true } } : false,
       bookmarks: userId ? { where: { userId }, select: { userId: true } } : false,
       nexboardReview: { select: { status: true } },
@@ -310,14 +366,16 @@ export async function getArticle(
   // them can open one by its id or slug.
   if (row.status !== "published" && !(await mayOpenUnpublished(row, userId))) return null;
 
-  const [followingAuthor, followerCount, templateView, affiliation] = await Promise.all([
+  const [followingAuthor, followerCount, templateView, affiliation, viewerRole] = await Promise.all([
     userId && userId !== row.author.id
       ? prisma.follow.count({ where: { followerId: userId, followingId: row.author.id } }).then((n) => n > 0)
       : Promise.resolve(false),
     prisma.follow.count({ where: { followingId: row.author.id } }),
     templateViewFor(row.template, row.templateVersion),
     affiliationOf(row.author.id),
+    userId ? prisma.user.findUnique({ where: { id: userId }, select: { role: true } }).then((u) => u?.role ?? null) : Promise.resolve(null),
   ]);
+  const viewer = userId && viewerRole ? { id: userId, role: viewerRole } : null;
 
   return {
     id: row.id,
@@ -343,7 +401,10 @@ export async function getArticle(
       verified: comment.user.isVerified,
       text: comment.text,
       date: comment.createdAt.toISOString().slice(0, 10),
+      mine: userId === comment.userId,
+      canDelete: canDeleteComment(viewer, comment, { authorId: row.author.id, ownerId: row.ownerId }),
     })),
+    commentsTotal: row._count.comments,
     seo: readSeo(row.aiScores),
     format: row.format,
     template: row.template,

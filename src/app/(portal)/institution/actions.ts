@@ -30,6 +30,7 @@ import { isInstitutionRole, roleCan, type InstitutionAbility } from "@/lib/insti
 import { checkQuotaAlerts, decideInstitutionReview } from "@/lib/academicSubmission";
 import { startReview } from "@/lib/articleReview";
 import { closeAsMember, openTicket, replyAsMember } from "@/lib/institutionSupport";
+import { adminEndSupervision, adminReassignSupervision } from "@/lib/research/supervisionAdmin";
 import {
   approveStudent,
   createStudentAccounts,
@@ -95,6 +96,20 @@ export async function withdrawInvite(inviteId: string): Promise<ActionResult> {
   const m = await member("manage_members");
   if ("error" in m) return m;
   return done(await revokeInvite(m, str(inviteId, 100)));
+}
+
+// ── Supervision (owners and admins) ──────────────────────────────────────────────────────────────────────────────────
+
+export async function endSupervisionAsAdmin(requestId: string): Promise<ActionResult> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  return done(await adminEndSupervision({ userId: m.userId, institutionId: m.institution.id }, str(requestId, 100)));
+}
+
+export async function reassignSupervisionAsAdmin(requestId: string, lecturerId: string): Promise<ActionResult> {
+  const m = await member("manage_members");
+  if ("error" in m) return m;
+  return done(await adminReassignSupervision({ userId: m.userId, institutionId: m.institution.id }, str(requestId, 100), str(lecturerId, 100)));
 }
 
 // ── Members ────────────────────────────────────────────────────────────────────────────────────────────────────────

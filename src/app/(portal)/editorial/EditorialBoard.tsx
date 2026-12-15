@@ -57,7 +57,8 @@ const DEFAULT_SCHEDULE = "";
 const queueItem = "cursor-pointer rounded-lg border p-4 transition-all duration-200";
 const checkItem = "flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs";
 
-export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
+/** `queue` is the first page in queue order; `total` is how many wait in all. */
+export function EditorialBoard({ queue, total = queue.length }: { queue: ReviewQueueItem[]; total?: number }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -398,7 +399,7 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
       />
 
       <div className="mb-6 grid grid-cols-3 gap-4 max-[560px]:grid-cols-1">
-        <StatChip icon={<ColumnsIcon className="size-4" />} value={queue.length} label="Pending" />
+        <StatChip icon={<ColumnsIcon className="size-4" />} value={total} label="Pending" />
         <StatChip icon={<BarChartIcon className="size-4" />} value={checked} label="Originality checked" />
         <StatChip icon={<CheckIcon className="size-4" strokeWidth={3} />} value={flagged} label="Over a limit" accent />
       </div>
@@ -407,6 +408,11 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
         <h3 className={dashHeading}>
           <ColumnsIcon className="size-[18px] text-primary" /> Pending Reviews
         </h3>
+        {total > queue.length && (
+          <p className="mb-4 rounded-md border border-line bg-bg-tertiary px-3 py-2 text-[12.5px] text-text-muted">
+            Showing the first {queue.length} of {total} in queue order (priority first, then the longest waiting). Decide these and the next ones appear.
+          </p>
+        )}
         {queue.length === 0 ? (
           <p className="p-8 text-center text-[13px] text-text-muted">
             All clear! There are no submissions pending moderation.

@@ -15,6 +15,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { ABN_COUNTRY } from "@/lib/platformConfig";
 import type { ConnectStatus } from "@/app/(portal)/author-dashboard/payoutActions";
 import { updateAvatar, updateProfile } from "./actions";
+import { AccountData } from "./AccountData";
 import { EmailPreferences } from "./EmailPreferences";
 
 const COUNTRIES = [
@@ -247,6 +248,8 @@ export function ProfileSettings({
           You sign in with your MYHitch account, so your password and sign-in security are managed there, not in Lens.
         </p>
       </div>
+
+      <AccountData />
     </>
   );
 }

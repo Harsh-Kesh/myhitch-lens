@@ -199,6 +199,8 @@ model User {
   suspended     Boolean   @default(false) // editor/admin action after repeated copyright violations
   notificationEmails Boolean @default(true) // email me my Lens updates (Profile, or the link in each email)
   emailVerified DateTime?
+  /// Set when the person deleted their account (lib/accountData.ts): the row stays, scrubbed, so financial records keep their owner.
+  deletedAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -965,9 +967,34 @@ model ModerationFlag {
   targetType String   // article | comment
   targetId   String
   reason     String
+  /// Who reported it (null for older rows): one open report per person and target.
+  reporterId String?
   resolved   Boolean  @default(false)
   createdAt  DateTime @default(now())
   @@index([targetType, targetId, resolved])
+}
+
+/// Append-only record of what MYHitch staff did: who published, rejected, took down or suspended what (lib/staffAudit.ts).
+/// No relation to User on purpose: the record must outlive a deleted or renamed account.
+model StaffAuditLog {
+  id         String   @id @default(cuid())
+  /// The Lens user who acted; null when NexBoard acted through its API key.
+  actorId    String?
+  /// The actor's name and role when they acted ("NexBoard" / "nexboard" for API calls).
+  actorName  String
+  actorRole  String
+  /// e.g. article.publish, article.reject, report.takedown, user.suspend (see StaffAction in lib/staffAudit.ts)
+  action     String
+  /// article | user | ticket | institution | academic_request | invoice | exchange_opportunity
+  targetType String
+  targetId   String
+  /// A short human summary, e.g. the article title, and the note or reason given.
+  summary    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
 }
 
 model ProvenanceRecord {
@@ -1349,7 +1376,8 @@ model SupportMessage {
 model InstitutionInvoice {
   id              String      @id @default(cuid())
   institutionId   String
-  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  /// Restrict: an institution with invoices can't be deleted, so financial records are never wiped by accident.
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict)
   description     String
   amountCents     Int
   /// lowercase ISO 4217, e.g. "aud"
@@ -1711,6 +1739,8 @@ model SupervisionRequest {
 
   @@index([lecturerId, status])
   @@index([studentId, status])
+  // Also a partial unique index, kept in SQL only (Prisma can't express it): one pending or accepted request per
+  // student and lecturer. See migration 20261224000000_p2_audit_and_account.
 }
 
 model SupervisionMessage {

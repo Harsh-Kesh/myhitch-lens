@@ -8,6 +8,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { resolveMembership, type Membership } from "@/lib/institutions";
 import { institutionOpen } from "@/lib/institutionRules";
 import { prisma } from "@/lib/prisma";
+import { unreadSupervisionCounts } from "@/lib/research/supervision";
 
 import { StudioNav } from "./StudioNav";
 import { StudentBadge } from "./StudentBadge";
@@ -36,6 +37,7 @@ export const studioUser = cache(async (): Promise<StudioUser> => {
 
 export async function StudioHeader({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
   const u = await studioUser();
+  const unread = await unreadSupervisionCounts(u.userId).catch(() => ({ asStudent: 0, asLecturer: 0 }));
   return (
     <>
       <ViewHeader
@@ -48,7 +50,7 @@ export async function StudioHeader({ title, subtitle, actions }: { title: string
           </div>
         }
       />
-      <StudioNav showSupervising={u.supervises} showSupervisors={u.membership?.role === "student"} />
+      <StudioNav showSupervising={u.supervises} showSupervisors={u.membership?.role === "student"} unread={unread} />
     </>
   );
 }

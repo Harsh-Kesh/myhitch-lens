@@ -15,8 +15,9 @@ export default async function MagazinePage({
   if (!["editor", "admin"].includes(session.user.role)) redirect("/explore");
 
   const { month } = await searchParams;
+  // Months from the current issue: a whole number within ten years either way (a huge ?month= used to crash the page).
   const parsed = month ? Number(month) : 0;
-  const offset = Number.isFinite(parsed) ? parsed : 0;
+  const offset = Number.isInteger(parsed) ? Math.max(-120, Math.min(120, parsed)) : 0;
   const issue = issueOffsetFrom(new Date(), offset);
   const currentIssue = issueOf(new Date());
   const articles = await listIssueArticles(issue);

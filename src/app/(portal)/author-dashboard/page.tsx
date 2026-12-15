@@ -66,7 +66,7 @@ export default async function AuthorDashboardPage() {
             </h3>
             <p className="mt-0.5 text-xs text-text-muted">
               {rankPosition != null ? (
-                <>Rank <span className="font-semibold text-text-main">#{rankPosition} · {tierLabel(rankTier)} tier</span> · {rankPoints.toLocaleString()} pts</>
+                <>Rank <span className="font-semibold text-text-main">#{rankPosition} · {tierLabel(rankTier)} tier</span> · {rankPoints.toLocaleString("en-AU")} pts</>
               ) : (
                 <span className="text-text-muted">No rank yet — publish to earn points</span>
               )}
@@ -81,8 +81,8 @@ export default async function AuthorDashboardPage() {
       {/* Quick stats */}
       <div className="mb-6 grid grid-cols-4 gap-4 max-[768px]:grid-cols-2 max-[480px]:grid-cols-1">
         <StatChip icon={<BookIcon className="size-4" />} value={published} label="Published" />
-        <StatChip icon={<BarChartIcon className="size-4" />} value={totalViews.toLocaleString()} label="Total views" />
-        <StatChip icon={<HeartIcon className="size-4" />} value={totalLikes.toLocaleString()} label="Total likes" />
+        <StatChip icon={<BarChartIcon className="size-4" />} value={totalViews.toLocaleString("en-AU")} label="Total views" />
+        <StatChip icon={<HeartIcon className="size-4" />} value={totalLikes.toLocaleString("en-AU")} label="Total likes" />
         {canMonetise ? (
           <StatChip icon={<DollarSignIcon className="size-4" />} value={formatAUD(totalEarnings)} label="Earnings" accent />
         ) : (
@@ -169,7 +169,7 @@ export default async function AuthorDashboardPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-text-main">{draft.title}</p>
                     <p className={cn("text-[11px]", draft.status === "changes_requested" ? "font-semibold text-warning" : "text-text-muted")}>
-                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : draft.format === "standalone" ? "Standalone draft" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString()}
+                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : draft.format === "standalone" ? "Standalone draft" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}
                     </p>
                   </div>
                 </Link>
@@ -197,7 +197,7 @@ export default async function AuthorDashboardPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-text-main">{item.title}</p>
                   <p className="text-[11px] text-text-muted">
-                    Submitted {new Date(item.submittedAt).toLocaleDateString()} · Awaiting editorial review
+                    Submitted {new Date(item.submittedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })} · Awaiting editorial review
                   </p>
                 </div>
               </div>
@@ -237,7 +237,7 @@ export default async function AuthorDashboardPage() {
                   <Link href={`/article?id=${article.id}`} className="mb-2 font-heading text-[15px] leading-snug font-bold text-text-main transition-colors hover:text-primary">{article.title}</Link>
                   <p className="mb-4 line-clamp-2 flex-1 text-[12.5px] text-text-muted">{article.summary}</p>
                   <div className="flex items-center justify-between border-t border-line pt-3 text-[11.5px] text-text-muted">
-                    <span>{article.views.toLocaleString()} views</span>
+                    <span>{article.views.toLocaleString("en-AU")} views</span>
                     {canMonetise && article.earnings > 0 && (
                       <span className="font-semibold text-success">+{formatAUD(article.earnings)}</span>
                     )}

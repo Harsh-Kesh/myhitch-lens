@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 /**
  * Security headers on every response. Lens pages are never shown inside another site's frame (Lens itself embeds
- * videos, which is unaffected), so framing is limited to Lens. The CSP here is the part that can't break the app;
- * a full script/style policy needs nonces and is a separate piece of work.
+ * videos, which is unaffected), so framing is limited to Lens. The CSP here is the part that can't break the app and
+ * covers every response; pages also get the full policy with a per-request nonce from src/proxy.ts (lib/csp.ts, LENS_CSP).
  */
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },

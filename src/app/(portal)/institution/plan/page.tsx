@@ -12,7 +12,7 @@ import { institutionUsage } from "@/lib/institutionStats";
 import { Pill } from "../ConsoleClient";
 import { requirePage } from "../context";
 
-const limit = (n: number | null) => (n === null ? "No limit" : n.toLocaleString());
+const limit = (n: number | null) => (n === null ? "No limit" : n.toLocaleString("en-AU"));
 
 export default async function InstitutionPlanPage() {
   const [PLAN_LIMITS, rows] = await Promise.all([planLimits(), academicPlanRows()]);
@@ -30,8 +30,8 @@ export default async function InstitutionPlanPage() {
         <p className="mb-3 text-[13.5px] text-text-muted">{plan.summary}</p>
         <p className="mb-3 text-[13.5px] text-text-main">{chargeText(rows[inst.plan])}</p>
         <p className="text-[13px] text-text-muted">
-          {inst.planStartedAt ? `Started ${inst.planStartedAt.toLocaleDateString()}` : ""}
-          {inst.planEndsAt ? ` · ${inst.planEndsAt < new Date() ? "ended" : "renews or ends"} ${inst.planEndsAt.toLocaleDateString()}` : ""}
+          {inst.planStartedAt ? `Started ${inst.planStartedAt.toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}` : ""}
+          {inst.planEndsAt ? ` · ${inst.planEndsAt < new Date() ? "ended" : "renews or ends"} ${inst.planEndsAt.toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}` : ""}
         </p>
         <ul className="mt-4 grid grid-cols-2 gap-2 text-[13px] text-text-muted max-[640px]:grid-cols-1">
           <li>Members: <strong className="text-text-main">{usage.members.used}</strong> of {limit(plan.members)}</li>
@@ -84,8 +84,8 @@ export default async function InstitutionPlanPage() {
                     <td className="py-2 pr-3">
                       <span className="text-text-main">{i.description}</span>
                       <span className="block text-[12px] text-text-muted">
-                        {i.number ?? "Draft"} · {new Date(i.createdAt).toLocaleDateString()}
-                        {i.dueAt && i.status !== "paid" ? ` · due ${new Date(i.dueAt).toLocaleDateString()}` : ""}
+                        {i.number ?? "Draft"} · {new Date(i.createdAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}
+                        {i.dueAt && i.status !== "paid" ? ` · due ${new Date(i.dueAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}` : ""}
                       </span>
                     </td>
                     <td className="py-2 pr-3 text-text-main">{i.amount}</td>

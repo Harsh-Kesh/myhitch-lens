@@ -16,7 +16,7 @@ const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL;
 
 function formatDate(iso: string | null): string | null {
   if (!iso) return null;
-  return new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", day: "numeric", month: "long", year: "numeric" });
 }
 
 /**
@@ -186,13 +186,15 @@ export function StandaloneArticle({
           {article.isOwnArticle ? (
             <>
               <p className="mt-1 text-[13px] text-text-muted">
-                Offer this article to businesses for sponsorship, advertising, licensing or commissioned content.
+                {article.publishedAt
+                  ? "The Exchange Hub takes articles before they are published, so this one can't be listed there now. Start your next sponsored, licensed or commissioned piece in the Exchange Hub."
+                  : "Offer this article to businesses for sponsorship, advertising, licensing or commissioned content."}
               </p>
               <Link
                 href="/exchange"
                 className="mt-3 inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-[13px] font-semibold text-text-inverse hover:bg-primary-hover"
               >
-                List it in the Exchange Hub <span aria-hidden>›</span>
+                {article.publishedAt ? "Open the Exchange Hub" : "List it in the Exchange Hub"} <span aria-hidden>›</span>
               </Link>
             </>
           ) : (

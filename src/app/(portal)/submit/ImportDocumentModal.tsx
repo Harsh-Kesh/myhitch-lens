@@ -192,7 +192,7 @@ export function ImportDocumentModal({
             <p className="truncate text-[13px] font-semibold text-text-main">{step.file.name}</p>
             <p className="mt-1 text-[12px] text-text-muted">
               {[
-                `${step.prepared.stats.words.toLocaleString()} words`,
+                `${step.prepared.stats.words.toLocaleString("en-AU")} words`,
                 step.prepared.stats.headings && `${step.prepared.stats.headings} heading${step.prepared.stats.headings === 1 ? "" : "s"}`,
                 step.prepared.stats.paragraphs && `${step.prepared.stats.paragraphs} paragraph${step.prepared.stats.paragraphs === 1 ? "" : "s"}`,
                 step.prepared.stats.lists && `${step.prepared.stats.lists} list${step.prepared.stats.lists === 1 ? "" : "s"}`,

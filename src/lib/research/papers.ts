@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 
 import { findMembership } from "@/lib/institutions";
+import { KeyThrottle } from "@/lib/keyThrottle";
 import { isLicenseCode } from "@/lib/licenses";
 import { prisma } from "@/lib/prisma";
 import { abilitiesOf, featureName, isMemberRole, paperCan, type MemberRole, type PaperAbility, type PaperRole } from "@/lib/research/access";
@@ -642,15 +643,30 @@ export async function versionSnapshot(userId: string, paperId: string, versionId
 // People
 // ---------------------------------------------------------------------------
 
-/** Supervisors come from the paper's institution (staff, editors, admins, owners); co-authors can be any Lens account. */
-export async function addMember(userId: string, paperId: string, input: { email: unknown; role: unknown }): Promise<R<{ name: string }>> {
+/** Emails that found no one: 10 an hour per person (lib/keyThrottle), shared with adding circle members. */
+export const emailLookups = new KeyThrottle("research-email-lookup", 10, 60 * 60_000);
+export const CANT_ADD = "We couldn't add that person. Check the email is the one their Lens account uses, or ask them to sign up first.";
+
+/**
+ * Supervisors come from the paper's institution (staff, editors, admins, owners), picked from the list by id; co-authors
+ * can be any Lens account, added by email. An email that finds nobody gets the same answer as one that can't be added,
+ * and each person may only miss a few times an hour, so the form can't be used to test which emails have accounts.
+ */
+export async function addMember(userId: string, paperId: string, input: { email?: unknown; userId?: unknown; role: unknown }): Promise<R<{ name: string }>> {
   const access = await paperFor(userId, paperId, "manage_people");
   if (!access.ok) return access;
   if (!isMemberRole(input.role)) return fail("Choose a role.");
-  const email = typeof input.email === "string" ? input.email.trim().toLowerCase().slice(0, 254) : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter their email address.");
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, displayName: true, suspended: true } });
-  if (!user || user.suspended) return fail("No Lens account uses that email. Ask them to sign up first.");
+  let user: { id: string; displayName: string; suspended: boolean } | null;
+  if (input.role !== "coauthor" && typeof input.userId === "string" && input.userId) {
+    user = await prisma.user.findUnique({ where: { id: input.userId.slice(0, 100) }, select: { id: true, displayName: true, suspended: true } });
+  } else {
+    const email = typeof input.email === "string" ? input.email.trim().toLowerCase().slice(0, 254) : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter their email address.");
+    if (emailLookups.retryAfter(userId) > 0) return fail("Too many emails that couldn't be added. Try again in a little while.");
+    user = await prisma.user.findUnique({ where: { email }, select: { id: true, displayName: true, suspended: true } });
+    if (!user || user.suspended) emailLookups.fail(userId);
+  }
+  if (!user || user.suspended) return fail(CANT_ADD);
   if (user.id === access.paper.ownerId) return fail("That's the paper's author.");
   const count = await prisma.paperMember.count({ where: { paperId } });
   if (count >= 20) return fail("A paper can have up to 20 co-authors and supervisors.");
@@ -688,17 +704,17 @@ export async function removeMember(userId: string, paperId: string, memberUserId
   return { ok: true };
 }
 
-/** Supervisors in the author's institution, for the picker. */
-export async function supervisorOptions(userId: string): Promise<{ name: string; email: string; role: string }[]> {
+/** Supervisors in the author's institution, for the picker: names and roles only, never their email addresses. */
+export async function supervisorOptions(userId: string): Promise<{ id: string; name: string; role: string }[]> {
   const m = await findMembership(userId);
   if (!m) return [];
   const rows = await prisma.institutionMember.findMany({
     where: { institutionId: m.institution.id, removedAt: null, role: { in: ["owner", "admin", "editor", "lecturer", "staff"] }, userId: { not: userId } },
-    select: { role: true, user: { select: { displayName: true, email: true } } },
+    select: { role: true, userId: true, user: { select: { displayName: true } } },
     orderBy: { user: { displayName: "asc" } },
     take: 300,
   });
-  return rows.map((r) => ({ name: r.user.displayName, email: r.user.email, role: r.role }));
+  return rows.map((r) => ({ id: r.userId, name: r.user.displayName, role: r.role }));
 }
 
 // ---------------------------------------------------------------------------

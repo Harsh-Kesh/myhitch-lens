@@ -9,6 +9,14 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { getArticleAnalytics } from "@/lib/dashboard";
 import { getEntitlements } from "@/lib/entitlements";
 import { cn } from "@/lib/cn";
+import { prisma } from "@/lib/prisma";
+
+/** Whether two accounts are members of the same company. */
+async function sameCompany(userId: string, otherId: string): Promise<boolean> {
+  const mine = await prisma.orgMembership.findFirst({ where: { userId }, select: { orgId: true } });
+  if (!mine) return false;
+  return (await prisma.orgMembership.count({ where: { orgId: mine.orgId, userId: otherId } })) > 0;
+}
 
 function formatAUD(n: number): string {
   return `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -46,9 +54,12 @@ export default async function ArticleAnalyticsPage({
     );
   }
 
-  // Authors may only see their own article's analytics; editors/admins see any.
+  // Authors see their own article's analytics; company members also see their teammates' (the team view links to them);
+  // editors/admins see any.
   const isReviewer = ["editor", "admin"].includes(session.user.role);
-  if (!isReviewer && data.authorId !== session.user.id) redirect("/analytics");
+  if (!isReviewer && data.authorId !== session.user.id && !(session.user.role === "corporate" && (await sameCompany(session.user.id, data.authorId)))) {
+    redirect("/analytics");
+  }
 
   const maxRevenue = Math.max(...data.revenueByType.map((r) => r.value), 1);
   const maxDayViews = Math.max(...data.viewTrend.map((d) => d.views), 1);
@@ -85,16 +96,16 @@ export default async function ArticleAnalyticsPage({
             By {data.author} {data.authorVerified && <VerifiedBadge size="xs" />}
           </span>
           <span>· {data.readTimeMin} min read</span>
-          {data.publishedAt && <span>· published {new Date(data.publishedAt).toLocaleDateString()}</span>}
+          {data.publishedAt && <span>· published {new Date(data.publishedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}</span>}
           {data.owner && <span>· owned by {data.owner}</span>}
         </div>
       </div>
 
       {/* KPI tiles */}
       <div className="mb-6 grid grid-cols-4 gap-4 max-[768px]:grid-cols-2 max-[480px]:grid-cols-1">
-        <StatChip icon={<BarChartIcon className="size-4" />} value={data.views.toLocaleString()} label="Views" />
-        <StatChip icon={<HeartIcon className="size-4" />} value={data.likes.toLocaleString()} label="Likes" />
-        <StatChip icon={<BookmarkIcon className="size-4" />} value={data.bookmarks.toLocaleString()} label="Bookmarks" />
+        <StatChip icon={<BarChartIcon className="size-4" />} value={data.views.toLocaleString("en-AU")} label="Views" />
+        <StatChip icon={<HeartIcon className="size-4" />} value={data.likes.toLocaleString("en-AU")} label="Likes" />
+        <StatChip icon={<BookmarkIcon className="size-4" />} value={data.bookmarks.toLocaleString("en-AU")} label="Bookmarks" />
         <StatChip icon={<DollarSignIcon className="size-4" />} value={formatAUD(data.totalRevenue)} label="Revenue" accent />
       </div>
 
@@ -105,10 +116,10 @@ export default async function ArticleAnalyticsPage({
             <HeartIcon className="size-[18px] text-primary" /> Engagement
           </h3>
           <div className="flex flex-col gap-3 text-[13px]">
-            <Row label="Views" value={data.views.toLocaleString()} />
-            <Row label="Likes" value={data.likes.toLocaleString()} />
-            <Row label="Comments" value={data.comments.toLocaleString()} />
-            <Row label="Bookmarks" value={data.bookmarks.toLocaleString()} />
+            <Row label="Views" value={data.views.toLocaleString("en-AU")} />
+            <Row label="Likes" value={data.likes.toLocaleString("en-AU")} />
+            <Row label="Comments" value={data.comments.toLocaleString("en-AU")} />
+            <Row label="Bookmarks" value={data.bookmarks.toLocaleString("en-AU")} />
             <div className="mt-1 flex items-center justify-between border-t border-line pt-3">
               <span className="font-semibold text-text-main">Engagement rate</span>
               <span className="font-bold text-primary">{data.engagementRate}%</span>

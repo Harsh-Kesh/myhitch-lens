@@ -52,7 +52,7 @@ export default async function PayoutHistoryPage() {
                     {formatAUD(p.amount)} {p.currency}
                   </div>
                   <div className="text-[11.5px] text-text-muted">
-                    {new Date(p.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                    {new Date(p.createdAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" })}
                     {p.stripeTransferId && <span className="ml-2 font-mono text-[10.5px]">{p.stripeTransferId}</span>}
                   </div>
                 </div>

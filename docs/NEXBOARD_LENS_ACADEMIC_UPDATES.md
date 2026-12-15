@@ -140,5 +140,7 @@ Australian university's name (for example "mona" or "univ of melb") and choose i
 ## Nothing to change
 
 - Auth, the response envelope (`contract`, `platform`, `asOf`, `data`, `meta`) and every existing field.
-- The decision endpoint and its `{ "decision": "approved" | "rejected", "note"?: string }` body.
+- The decision endpoint and its `{ "decision": "approved" | "rejected", "note"?: string }` body. Note that its answer is
+  not the standard envelope: it is `{ "ok": true, "data": <the request, as in academic/requests> }` (409 when the request
+  moved on since `previous`).
 - Rejections, and revoking an earlier approval.

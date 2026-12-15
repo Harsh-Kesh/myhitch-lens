@@ -105,7 +105,7 @@ export default async function InstitutionPublicPage({ params }: Props) {
                   <p className="mt-1 text-[12.5px] text-text-muted">
                     {a.author.displayName}
                     {a.department ? ` · ${a.department.name}` : ""}
-                    {a.publishedAt ? ` · ${a.publishedAt.toLocaleDateString()}` : ""}
+                    {a.publishedAt ? ` · ${a.publishedAt.toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}` : ""}
                   </p>
                   {a.summary && <p className="mt-2 line-clamp-3 text-[13.5px] text-text-muted">{a.summary}</p>}
                 </li>

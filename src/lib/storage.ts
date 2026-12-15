@@ -123,6 +123,23 @@ export async function downloadStoredFile(ref: string): Promise<Uint8Array | null
   return new Uint8Array(await data.arrayBuffer());
 }
 
+/**
+ * Moves a file kept in the public bucket (stored before SUPABASE_PRIVATE_BUCKET was set) into the private bucket. Returns the
+ * new `private:` reference, or null when there's no private bucket, the file is already private, or the move failed.
+ * The public copy is removed only after the private copy is stored.
+ */
+export async function moveToPrivate(ref: string, bytes: Uint8Array, contentType: string): Promise<string | null> {
+  if (!PRIVATE_BUCKET || ref.startsWith(PRIVATE_PREFIX) || !isSupabaseStorageConfigured()) return null;
+  const where = locate(ref);
+  if (!where || where.bucket !== BUCKET) return null;
+  const { error } = await getClient().storage.from(PRIVATE_BUCKET).upload(where.path, bytes, { contentType, upsert: true });
+  if (error) {
+    console.error("[storage] move to private failed", error.message);
+    return null;
+  }
+  return `${PRIVATE_PREFIX}${where.path}`;
+}
+
 /** Remove a stored file. Best effort: a file that's already gone, or isn't in our storage, is ignored. */
 export async function removeStoredFile(ref: string): Promise<void> {
   const where = locate(ref);

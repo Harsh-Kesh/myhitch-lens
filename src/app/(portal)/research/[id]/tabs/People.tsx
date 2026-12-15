@@ -15,16 +15,18 @@ import { Alert, Muted, Panel, Pill, useAction } from "../../ui";
 const MEMBER_NAMES = { coauthor: "Co-author", supervisor: "Supervisor", co_supervisor: "Co-supervisor" } as const;
 
 /** Co-authors, supervisors, and sharing with a peer review circle. */
-export function PeopleTab({ view, supervisors, circles }: { view: PaperView; supervisors: { name: string; email: string; role: string }[]; circles: { id: string; name: string }[] }) {
+export function PeopleTab({ view, supervisors, circles }: { view: PaperView; supervisors: { id: string; name: string; role: string }[]; circles: { id: string; name: string }[] }) {
   const router = useRouter();
   const manage = view.abilities.includes("manage_people");
   const [email, setEmail] = useState("");
+  const [supervisorId, setSupervisorId] = useState("");
   const [role, setRole] = useState<"coauthor" | "supervisor" | "co_supervisor">("coauthor");
   const act = useAction();
   const circle = useAction();
   const remove = useAction();
   const [confirm, setConfirm] = useState("");
   const isOwner = view.myRole === "owner";
+  const pickFromList = role !== "coauthor" && supervisors.length > 0;
 
   return (
     <div className="grid gap-5">
@@ -60,22 +62,29 @@ export function PeopleTab({ view, supervisors, circles }: { view: PaperView; sup
             className="mt-4 grid grid-cols-[1fr_180px_auto] items-end gap-2 max-[640px]:grid-cols-1"
             onSubmit={(e) => {
               e.preventDefault();
-              void act.run(() => addMemberAction(view.id, email, role), { onOk: (r) => (setEmail(""), act.setNotice(`${r.name} added.`)) });
+              // Supervisors are picked from the institution's staff list when there is one; co-authors by email.
+              const who = pickFromList ? { userId: supervisorId } : { email };
+              void act.run(() => addMemberAction(view.id, who, role), { onOk: (r) => (setEmail(""), setSupervisorId(""), act.setNotice(`${r.name} added.`)) });
             }}
           >
-            <div>
-              <label className={formLabel}>Email of their Lens account</label>
-              <input className={formControl} type="email" value={email} onChange={(e) => setEmail(e.target.value)} list="supervisor-options" placeholder="name@university.edu.au" />
-              {role !== "coauthor" && supervisors.length > 0 && (
-                <datalist id="supervisor-options">
+            {pickFromList ? (
+              <div>
+                <label className={formLabel}>Staff member</label>
+                <select className={formControl} value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
+                  <option value="">Choose a staff member…</option>
                   {supervisors.map((s) => (
-                    <option key={s.email} value={s.email}>
+                    <option key={s.id} value={s.id}>
                       {s.name} ({ROLE_LABELS[s.role as InstitutionRoleName] ?? s.role})
                     </option>
                   ))}
-                </datalist>
-              )}
-            </div>
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className={formLabel}>Email of their Lens account</label>
+                <input className={formControl} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu.au" />
+              </div>
+            )}
             <div>
               <label className={formLabel}>Role</label>
               <select className={formControl} value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
@@ -88,7 +97,7 @@ export function PeopleTab({ view, supervisors, circles }: { view: PaperView; sup
                 </option>
               </select>
             </div>
-            <Button type="submit" disabled={act.pending || !email.trim()}>
+            <Button type="submit" disabled={act.pending || (pickFromList ? !supervisorId : !email.trim())}>
               Add
             </Button>
           </form>

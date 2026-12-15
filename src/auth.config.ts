@@ -12,6 +12,7 @@ const PORTAL_PREFIXES = [
   "/explore",
   "/categories",
   "/submit",
+  "/submit-article",
   "/analytics",
   "/governance",
   "/integrations",

@@ -68,6 +68,7 @@ export default async function Certificate({ params }: { params: Promise<{ id: st
           {article?.doi && <p>DOI: {article.doi}</p>}
           {base && <p>Read it at {url}</p>}
           <p>Certificate ID: {view.id}</p>
+          {base && <p>Check it at {base}/verify/certificate?id={encodeURIComponent(view.id)}</p>}
         </div>
       </main>
     </>

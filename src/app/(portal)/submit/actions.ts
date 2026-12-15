@@ -144,6 +144,11 @@ export async function listCategories(): Promise<{ id: string; name: string }[]> 
   return prisma.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
 }
 
+/** Longest title, stored article body (the editor's JSON, so markup counts), and tag name a draft may have. */
+const MAX_TITLE_CHARS = 300;
+const MAX_CONTENT_CHARS = 1_500_000;
+const MAX_TAG_CHARS = 40;
+
 /** Auto-save draft content. Called on debounced editor changes. */
 export async function saveDraft(input: {
   articleId: string;
@@ -151,6 +156,12 @@ export async function saveDraft(input: {
   content?: string;
 }): Promise<ActionResult> {
   const session = await requireAuthorSession();
+  if (input.title !== undefined && (typeof input.title !== "string" || input.title.length > MAX_TITLE_CHARS)) {
+    return { error: `Titles can be up to ${MAX_TITLE_CHARS} characters.` };
+  }
+  if (input.content !== undefined && (typeof input.content !== "string" || input.content.length > MAX_CONTENT_CHARS)) {
+    return { error: "This article is too long to save. Split it up or remove some images and embeds." };
+  }
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
@@ -228,8 +239,11 @@ export async function submitForReview(input: {
     return { error: `Get verified before submitting — complete your profile: ${missing.join(", ")}.` };
   }
 
-  if (input.tagNames.length === 0) return { error: "Select at least one tag." };
+  if (!Array.isArray(input.tagNames) || input.tagNames.length === 0) return { error: "Select at least one tag." };
   if (input.tagNames.length > MAX_TAGS) return { error: `Maximum ${MAX_TAGS} tags.` };
+  // Tag names go into the shared Tag table, so each one is checked before anything is created.
+  const tagNames = [...new Set(input.tagNames.map((n) => (typeof n === "string" ? n.replace(/\s+/g, " ").trim() : "")))];
+  if (tagNames.some((n) => !n || n.length > MAX_TAG_CHARS)) return { error: `Each tag must be 1 to ${MAX_TAG_CHARS} characters.` };
   if (!input.rightsAttested) {
     return { error: "You must confirm you own or are licensed for all content and media." };
   }
@@ -349,16 +363,16 @@ export async function submitForReview(input: {
   if ("error" in academicPlan) return { error: academicPlan.error };
 
   const tagIds: string[] = [];
-  for (const name of input.tagNames) {
+  for (const name of tagNames) {
     const tag = await prisma.tag.upsert({
-      where: { name: name.trim() },
+      where: { name },
       update: {},
-      create: { name: name.trim() },
+      create: { name },
     });
     tagIds.push(tag.id);
   }
 
-  const bestCategory = chosenCategoryId ?? (await deriveCategoryFromTags(input.tagNames));
+  const bestCategory = chosenCategoryId ?? (await deriveCategoryFromTags(tagNames));
   const customSummary = (input.summary ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_EXCERPT_CHARS);
   // Search metadata lives in the article's aiScores JSON (no schema change). Keep an earlier value when
   // the author didn't touch it on a resubmission.

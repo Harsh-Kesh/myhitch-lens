@@ -204,9 +204,22 @@ export async function createInstitutionFromRequest(
   return { id: institutionId, created: true };
 }
 
-/** NexBoard rejecting a request it had approved revokes its institution. */
-export async function revokeInstitutionOfRequest(requestId: string, note: string | null) {
-  await prisma.institution.updateMany({ where: { requestId, status: { not: "revoked" } }, data: { status: "revoked", statusNote: note } });
+/**
+ * NexBoard rejecting a request it had approved revokes its institution, and its owners and admins are told (they lose
+ * the console and the feed at once). Returns who was told, so the caller doesn't notify them a second time.
+ */
+export async function revokeInstitutionOfRequest(requestId: string, note: string | null): Promise<string[]> {
+  const inst = await prisma.institution.findFirst({ where: { requestId, status: { not: "revoked" } }, select: { id: true, name: true } });
+  if (!inst) return [];
+  const res = await prisma.institution.updateMany({ where: { id: inst.id, status: { not: "revoked" } }, data: { status: "revoked", statusNote: note } });
+  if (res.count === 0) return [];
+  const managers = await prisma.institutionMember.findMany({
+    where: { institutionId: inst.id, removedAt: null, role: { in: ["owner", "admin"] } },
+    select: { userId: true },
+  });
+  const ids = [...new Set(managers.map((m) => m.userId))];
+  if (ids.length) await notify(ids, `MYHitch has turned off Lens Academic for ${inst.name}.${note ? ` ${note}` : ""} Contact MYHitch if you think this is a mistake.`);
+  return ids;
 }
 
 // ── Membership ─────────────────────────────────────────────────────────────────────────────────────────────────────

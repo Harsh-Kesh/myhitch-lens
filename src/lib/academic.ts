@@ -18,7 +18,8 @@ import {
  * Lens Academic access. It is off for everyone until a university requests it and MYHitch NexBoard approves the request.
  * Approval creates the institution (lib/institutions.ts). Its members read the feed: the owner who accepted the
  * invitation, people the admins invite, and students who sign in with an email on one of its verified student domains.
- * Until the owner has verified a domain, the account that sent the request can read too. Anyone else, even on the
+ * Until the owner has verified a domain, the account that sent the request can read too, but only when that account's own
+ * (sign-in verified) email is the contact email named on the request. Anyone else, even on the
  * university's email domain, is a plain author or reader with no university section.
  */
 
@@ -47,7 +48,7 @@ export const academicAccessFor = cache(async (userId: string): Promise<AcademicA
     prisma.academicAccessRequest.findFirst({
       where: { status: "approved", requestedById: userId },
       orderBy: { decidedAt: "desc" },
-      select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
+      select: { id: true, institutionName: true, emailDomain: true, contactEmail: true, institution: { select: { status: true } } },
     }),
   ]);
   const email = user?.email ?? "";
@@ -72,9 +73,11 @@ export const academicAccessFor = cache(async (userId: string): Promise<AcademicA
     };
   }
 
-  // Before the owner has verified a domain: the account that sent the request can read (not everyone on its domain).
+  // Before the owner has verified a domain: the account that sent the request can read (not everyone on its domain), and
+  // only when it signed in with the contact email the request named. Typing a staff address into the form while signed
+  // in as someone else gives nothing.
   const approved = approvedRequest;
-  if (!approved) return OFF;
+  if (!approved || !email || approved.contactEmail.trim().toLowerCase() !== email.trim().toLowerCase()) return OFF;
   // A request approved before institutions existed gets its institution now, with the owner invitation.
   if (!approved.institution) await createInstitutionFromRequest(approved.id);
   else if (!institutionReadable(approved.institution.status)) return OFF;
@@ -178,9 +181,16 @@ export async function decideAcademicRequest(
   if (claimed.count === 0) return "stale";
   const row = (await prisma.academicAccessRequest.findUnique({ where: { id } }))!;
   // A request rejected earlier and now approved is a deliberate new decision: its revoked institution comes back.
-  if (decision === "approved") await createInstitutionFromRequest(row.id, { revive: current.status === "rejected" });
-  else await revokeInstitutionOfRequest(row.id, note);
-  if (row.requestedById) {
+  // A newly created institution has already told the requester and the contact (createInstitutionFromRequest), and a
+  // revoked one its owners and admins, so nobody hears about one decision twice.
+  let alreadyTold: string[] = [];
+  if (decision === "approved") {
+    const made = await createInstitutionFromRequest(row.id, { revive: current.status === "rejected" });
+    if (made?.created) return requestForNexboard(row);
+  } else {
+    alreadyTold = await revokeInstitutionOfRequest(row.id, note);
+  }
+  if (row.requestedById && !alreadyTold.includes(row.requestedById)) {
     await prisma.notification.create({
       data: {
         userId: row.requestedById,

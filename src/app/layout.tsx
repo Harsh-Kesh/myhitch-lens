@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Inter, Montserrat, Outfit, Playfair_Display } from "next/font/google";
 
 import { StoreProvider } from "@/components/providers/StoreProvider";
+import { cspMode } from "@/lib/csp";
 import { noIndex, siteUrl } from "@/lib/siteUrl";
 import { templateFontVariables } from "@/lib/templateFonts";
 
@@ -58,11 +60,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The Content Security Policy's nonce is new on every request (src/proxy.ts, lib/csp.ts), so pages are rendered per
+  // request while it is on: a page built ahead of time would carry no nonce and its scripts would be blocked.
+  if (cspMode() !== "off") await connection();
   return (
     // suppressHydrationWarning: some browser extensions (e.g. Bitdefender)
     // inject attributes onto <html>/<body> before React hydrates. This keeps

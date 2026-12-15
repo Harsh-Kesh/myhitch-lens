@@ -66,7 +66,7 @@ export function EditorialBoard({ queue, total = queue.length }: { queue: ReviewQ
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const localDateTime = (iso: string) =>
     mounted
-      ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+      ? new Date(iso).toLocaleString("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" })
       : iso.slice(0, 16).replace("T", " ");
   const localTime = (iso: string) =>
     mounted

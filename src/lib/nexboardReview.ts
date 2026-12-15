@@ -10,6 +10,7 @@ import { isReviewStale } from "@/lib/reviewScoring";
 import { coverOf } from "@/lib/hubCompany";
 import { articleJsonToText } from "@/lib/writingCheck";
 import { LEGAL_CHECKS, type LegalReview } from "@/lib/legalReviewTypes";
+import { KeyThrottle, clientAddress } from "@/lib/keyThrottle";
 
 /**
  * MYHitch NexBoard's approval gate for Lens (NexBoard plan 13zj).
@@ -26,12 +27,24 @@ function sameSecret(a: string, b: string): boolean {
   return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 }
 
-/** A response refusing the call, or null when NexBoard's key (NEXBOARD_API_KEY) is right. */
+const keyThrottle = new KeyThrottle("nexboard-api");
+
+/**
+ * A response refusing the call, or null when NexBoard's key (NEXBOARD_API_KEY) is right. A caller that gets the key wrong
+ * too often is refused with 429 for a while (lib/keyThrottle).
+ */
 export function nexboardDenied(request: Request): NextResponse | null {
   const expected = process.env.NEXBOARD_API_KEY;
   if (!expected) return NextResponse.json({ error: "NexBoard integration is not configured yet. Add NEXBOARD_API_KEY." }, { status: 501 });
+  const client = clientAddress(request);
+  const wait = keyThrottle.retryAfter(client);
+  if (wait > 0) return NextResponse.json({ error: "Too many wrong API keys. Try again later." }, { status: 429, headers: { "Retry-After": String(wait) } });
   const given = request.headers.get("x-api-key") ?? "";
-  if (!given || !sameSecret(given, expected)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!given || !sameSecret(given, expected)) {
+    keyThrottle.fail(client);
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  keyThrottle.succeed(client);
   return null;
 }
 
@@ -125,15 +138,42 @@ export function reviewItemOf(a: ReviewItemRow) {
   };
 }
 
-/** Every published, public article, with what NexBoard's checks need. Rejected ones included, so NexBoard sees them change. */
-export async function reviewQueue() {
+export const REVIEW_QUEUE_MAX = 1000;
+
+/** A page cursor: the last row's publish time and id. */
+export function parseQueueCursor(raw: string | null): { at: Date; id: string } | null | "bad" {
+  if (!raw) return null;
+  const [iso, id] = raw.split("|");
+  const at = new Date(iso ?? "");
+  return Number.isNaN(at.getTime()) || !id || id.length > 100 ? "bad" : { at, id };
+}
+
+/**
+ * Published, public articles with what NexBoard's checks need, newest first. Rejected ones included, so NexBoard sees
+ * them change. Paged: up to `limit` (default and most REVIEW_QUEUE_MAX) after `cursor`; `capped` says more are left and
+ * `nextCursor` fetches them (it used to stop at 1000 without saying so).
+ */
+export async function reviewQueue(opts: { limit?: number; cursor?: { at: Date; id: string } | null } = {}) {
+  const limit = Math.max(1, Math.min(REVIEW_QUEUE_MAX, opts.limit ?? REVIEW_QUEUE_MAX));
+  const c = opts.cursor;
   const rows = await prisma.article.findMany({
-    where: { status: "published", lane: { in: ["public", "hybrid"] } },
-    orderBy: { publishedAt: "desc" },
-    take: 1000,
+    where: {
+      status: "published",
+      lane: { in: ["public", "hybrid"] },
+      ...(c ? { OR: [{ publishedAt: { lt: c.at } }, { publishedAt: c.at, id: { lt: c.id } }] } : {}),
+    },
+    orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+    take: limit + 1,
     select: REVIEW_ITEM_SELECT,
   });
-  return rows.map(reviewItemOf);
+  const capped = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(reviewItemOf),
+    capped,
+    nextCursor: capped && last?.publishedAt ? `${last.publishedAt.toISOString()}|${last.id}` : null,
+  };
 }
 
 function refreshViews() {
@@ -153,49 +193,50 @@ export async function applyDecision(articleId: string, status: "approved" | "rej
       status: true,
       authorId: true,
       author: { select: { platformIdentity: { select: { myhitchId: true } } } },
-      nexboardReview: { select: { notifiedStatus: true } },
     },
   });
   if (!article) return null;
 
-  const told = article.nexboardReview?.notifiedStatus ?? null;
-  const tell = told !== status && (status === "rejected" || told === "rejected");
   const why = reasons.length ? ` ${reasons.join(" ")}` : "";
-  // only a published article is sent back: one the writer already took down or is editing stays where it is
-  const sendBack = status === "rejected" && article.status === "published";
   const now = new Date();
 
-  await prisma.$transaction([
-    prisma.nexboardReview.upsert({
+  // Both the "tell the writer" and the "send it back" steps are claimed with conditional updates inside one
+  // transaction, so two copies of the same decision arriving at once notify the writer (and add the revision) once.
+  const { tell, sendBack } = await prisma.$transaction(async (tx) => {
+    await tx.nexboardReview.upsert({
       where: { articleId },
-      create: { articleId, status, reasons, reviewedAt: now, ...(tell ? { notifiedStatus: status, notifiedAt: now } : {}) },
-      update: { status, reasons, reviewedAt: now, ...(tell ? { notifiedStatus: status, notifiedAt: now } : {}) },
-    }),
-    ...(sendBack
-      ? [
-          prisma.article.update({ where: { id: articleId }, data: { status: "changes_requested" } }),
-          prisma.revision.create({
-            data: { articleId, note: `[MYHitch review] Not approved, so it was taken down from Lens and the MYHitch app.${why} Fix this, then resubmit and publish it again.` },
-          }),
-        ]
-      : []),
-    ...(tell
-      ? [
-          prisma.notification.create({
-            data: {
-              userId: article.authorId,
-              type: status === "rejected" ? "rejected" : "publish",
-              text:
-                status === "rejected"
-                  ? `“${article.title}” wasn't approved by MYHitch, so readers and the MYHitch app can't see it.${why} Edit it in Submit Article, resubmit and publish it again.`
-                  : article.status === "published"
-                    ? `“${article.title}” is approved by MYHitch and visible again on Lens and in the MYHitch app.`
-                    : `“${article.title}” is approved by MYHitch. Publish it again from Submit Article to make it visible.`,
-            },
-          }),
-        ]
-      : []),
-  ]);
+      create: { articleId, status, reasons, reviewedAt: now },
+      update: { status, reasons, reviewedAt: now },
+    });
+    // The writer hears about a rejection, and about an approval that undoes one: once per change of decision.
+    const claimedTell = await tx.nexboardReview.updateMany({
+      where: { articleId, ...(status === "rejected" ? { OR: [{ notifiedStatus: null }, { notifiedStatus: { not: "rejected" } }] } : { notifiedStatus: "rejected" }) },
+      data: { notifiedStatus: status, notifiedAt: now },
+    });
+    // Only a published article is sent back: one the writer already took down or is editing stays where it is.
+    const sentBack = status === "rejected" ? (await tx.article.updateMany({ where: { id: articleId, status: "published" }, data: { status: "changes_requested" } })).count > 0 : false;
+    if (sentBack) {
+      await tx.revision.create({
+        data: { articleId, note: `[MYHitch review] Not approved, so it was taken down from Lens and the MYHitch app.${why} Fix this, then resubmit and publish it again.` },
+      });
+    }
+    const told = claimedTell.count > 0;
+    if (told) {
+      await tx.notification.create({
+        data: {
+          userId: article.authorId,
+          type: status === "rejected" ? "rejected" : "publish",
+          text:
+            status === "rejected"
+              ? `“${article.title}” wasn't approved by MYHitch, so readers and the MYHitch app can't see it.${why} Edit it in Submit Article, resubmit and publish it again.`
+              : article.status === "published"
+                ? `“${article.title}” is approved by MYHitch and visible again on Lens and in the MYHitch app.`
+                : `“${article.title}” is approved by MYHitch. Publish it again from Submit Article to make it visible.`,
+        },
+      });
+    }
+    return { tell: told, sendBack: sentBack };
+  });
   refreshViews();
   return { notified: tell, sentBack: sendBack, writer: { myhitchId: article.author.platformIdentity?.myhitchId ?? null } };
 }

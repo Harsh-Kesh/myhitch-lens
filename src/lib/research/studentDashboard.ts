@@ -103,7 +103,7 @@ export async function studentDashboard(userId: string, m: Membership, now = new 
         ownerId: true,
         owner: { select: { displayName: true } },
         article: { select: { id: true, slug: true, status: true, viewsCount: true, publishedAt: true } },
-        members: { where: { role: { in: ["supervisor", "co_supervisor"] } }, select: { user: { select: { displayName: true } } } },
+        members: { where: { role: { in: ["supervisor", "co_supervisor"] } }, select: { userId: true, user: { select: { displayName: true } } } },
         healthReports: { orderBy: { createdAt: "desc" }, take: 1, select: { score: true, checks: true, createdAt: true } },
         comments: { where: { status: "open", parentId: null, authorId: { not: userId } }, select: { suggestion: true } },
         _count: { select: { references: true } },
@@ -129,16 +129,20 @@ export async function studentDashboard(userId: string, m: Membership, now = new 
     }),
   ]);
 
-  // The supervisor's latest decision on each paper: "Returned for changes: …" or "Approved: …".
+  // The supervisor's latest decision on each paper: "Returned for changes: …" or "Approved: …". Only comments written by one of
+  // the paper's supervisors count, so a co-author can't fake a decision by typing the same words.
   const decisions = rows.length
     ? await prisma.paperComment.findMany({
         where: { paperId: { in: rows.map((r) => r.id) }, parentId: null, OR: [{ body: { startsWith: "Returned for changes:" } }, { body: { startsWith: "Approved:" } }] },
         orderBy: { createdAt: "desc" },
-        select: { paperId: true, body: true },
+        select: { paperId: true, body: true, authorId: true },
       })
     : [];
   const lastDecision = new Map<string, string>();
-  for (const d of decisions) if (!lastDecision.has(d.paperId)) lastDecision.set(d.paperId, d.body);
+  const supervisorsOf = new Map(rows.map((r) => [r.id, new Set(r.members.map((m) => m.userId))]));
+  for (const d of decisions) {
+    if (!lastDecision.has(d.paperId) && d.authorId && supervisorsOf.get(d.paperId)?.has(d.authorId)) lastDecision.set(d.paperId, d.body);
+  }
 
   const papers: DashPaper[] = rows.map((r) => {
     const template = templateById(r.paperType);

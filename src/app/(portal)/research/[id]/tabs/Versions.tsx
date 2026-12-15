@@ -44,7 +44,7 @@ export function VersionsTab({ view, editable, flush }: { view: PaperView; editab
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
                 <span className="font-semibold text-text-main">v{v.number}</span>
                 <span className="min-w-0 flex-1 truncate text-text-main">{v.label || "Saved version"}</span>
-                <span className="text-text-muted">{v.words.toLocaleString()} words</span>
+                <span className="text-text-muted">{v.words.toLocaleString("en-AU")} words</span>
                 <span className="text-text-muted">{fmtDate(v.createdAt, true)}</span>
                 <Button size="sm" variant="secondary" disabled={act.pending} onClick={() => show(v.id)}>
                   View

@@ -6,7 +6,7 @@ import { findMembership } from "@/lib/institutions";
 import { institutionOpen } from "@/lib/institutionRules";
 import { prisma } from "@/lib/prisma";
 import { syncContributorRank } from "@/lib/ranking";
-import { paperFor, type R } from "@/lib/research/papers";
+import { emailLookups, paperFor, type R } from "@/lib/research/papers";
 
 /**
  * Learning and community in the Research Studio: peer review circles (reviews earn Contributor Score points),
@@ -75,10 +75,16 @@ export async function addCircleMember(userId: string, circleId: unknown, email: 
   const circle = await prisma.reviewCircle.findFirst({ where: { id: String(circleId), members: { some: { userId } } }, select: { id: true, name: true, institutionId: true, _count: { select: { members: true } } } });
   if (!circle) return fail("Circle not found.");
   if (circle._count.members >= 12) return fail("A circle can have up to 12 members; start another one.");
-  const e = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const e = typeof email === "string" ? email.trim().toLowerCase().slice(0, 254) : "";
+  if (!e) return fail("Enter their email address.");
+  // Same answer whether the email has no account or belongs to someone elsewhere, and only a few misses an hour.
+  if (emailLookups.retryAfter(userId) > 0) return fail("Too many emails that couldn't be added. Try again in a little while.");
   const user = await prisma.user.findUnique({ where: { email: e }, select: { id: true, displayName: true } });
   const m = user ? await findMembership(user.id) : null;
-  if (!user || !m || m.institution.id !== circle.institutionId) return fail("Add someone from your own institution on Lens Academic, by the email they sign in with.");
+  if (!user || !m || m.institution.id !== circle.institutionId) {
+    emailLookups.fail(userId);
+    return fail("Add someone from your own institution on Lens Academic, by the email they sign in with.");
+  }
   await prisma.reviewCircleMember.upsert({ where: { circleId_userId: { circleId: circle.id, userId: user.id } }, update: {}, create: { circleId: circle.id, userId: user.id } });
   await notify(user.id, `You were added to the peer review circle "${circle.name}" in the Research Studio.`);
   return { ok: true, name: user.displayName };

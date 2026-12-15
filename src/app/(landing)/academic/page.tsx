@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { AcademicSampleCard } from "@/components/academic/AcademicSampleCard";
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
 import { photo, PHOTOS } from "@/lib/photos";
 import { ButtonLink } from "@/components/ui/Button";
 import { CheckCircleIcon, GraduationCapIcon, ShieldIcon, SparklesIcon, UsersGroupIcon } from "@/components/ui/icons";
 import { BadgePill, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
-import { ACADEMIC_SAMPLES, SAMPLE_INSTITUTIONS } from "@/lib/academicMock";
 
 const ABOUT = [
   {
@@ -38,6 +36,15 @@ const STEPS = [
   { title: "MYHitch reviews it", body: "Our team checks the institution and the contact on MYHitch NexBoard, usually within a few working days." },
   { title: "Your owner sets it up", body: "Once approved, the contact you named becomes the Owner (with a MYHitch business profile), invites your staff, and students join with their student email." },
   { title: "Publish and be found", body: "Staff and students publish to the Lens Academic feed, with the usual checks and editorial review." },
+];
+
+const MEMBER_FEATURES = [
+  { title: "The Lens Academic feed", body: "Research articles, theses and working papers from member universities, filterable by institution." },
+  { title: "Publishing under your institution", body: "Articles carry the university's name and department, after its own review and Lens's editorial checks." },
+  { title: "Student Research Studio", body: "Students draft papers with their co-authors, ask lecturers to supervise, and chat with their supervisors." },
+  { title: "Impact for each author", body: "Reads, likes and industry contact requests for every academic article, in one place." },
+  { title: "Researcher identity", body: "ORCID iDs shown on academic articles and linked to each researcher's ORCID record." },
+  { title: "An Institution Console", body: "Owners and admins invite staff, manage members and supervision, and review articles before they go out." },
 ];
 
 const sectionHeading = "font-heading text-[28px] leading-[1.25] font-bold tracking-[-0.5px] text-text-main max-[640px]:text-[23px]";
@@ -119,34 +126,22 @@ export default function AcademicPage() {
             </ol>
           </section>
 
-          {/* Feed preview (sample data) */}
+          {/* What members get */}
           <section aria-labelledby="academic-feed" className="flex flex-col gap-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="flex max-w-[720px] flex-col gap-3">
-                <BadgePill className="self-start">Feed preview</BadgePill>
-                <h2 id="academic-feed" className={sectionHeading}>
-                  What the Lens Academic feed looks like
-                </h2>
-                <p className="text-sm text-text-muted">
-                  Sample content: the institutions, people and articles below are examples, not real publications.
-                </p>
-              </div>
+            <div className="flex max-w-[720px] flex-col gap-3">
+              <BadgePill className="self-start">Inside Lens Academic</BadgePill>
+              <h2 id="academic-feed" className={sectionHeading}>
+                What your staff and students get
+              </h2>
             </div>
-            <div className="grid grid-cols-3 gap-5 max-[1024px]:grid-cols-2 max-[640px]:grid-cols-1">
-              {ACADEMIC_SAMPLES.map((item) => (
-                <AcademicSampleCard key={item.id} item={item} />
+            <ul className="grid grid-cols-3 gap-5 max-[1024px]:grid-cols-2 max-[640px]:grid-cols-1">
+              {MEMBER_FEATURES.map((f) => (
+                <li key={f.title} className="flex flex-col gap-2 rounded-xl border border-line bg-bg-secondary p-6">
+                  <h3 className="font-heading text-[15px] font-bold text-text-main">{f.title}</h3>
+                  <p className="text-[13.5px] leading-[1.6] text-text-muted">{f.body}</p>
+                </li>
               ))}
-            </div>
-            <div className="grid grid-cols-4 gap-4 max-[768px]:grid-cols-2">
-              {SAMPLE_INSTITUTIONS.map((inst) => (
-                <div key={inst.name} className="rounded-xl border border-dashed border-line p-4">
-                  <p className="font-heading text-[14px] font-bold text-text-main">{inst.name}</p>
-                  <p className="text-[12.5px] text-text-muted">
-                    {inst.country} · {inst.articles} articles (sample)
-                  </p>
-                </div>
-              ))}
-            </div>
+            </ul>
           </section>
 
           {/* Call to action */}

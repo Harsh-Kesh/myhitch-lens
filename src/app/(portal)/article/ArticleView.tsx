@@ -171,7 +171,7 @@ export function ArticleView({
               {article.authorVerified && <VerifiedBadge size="xs" />}
             </span>
             <span className="text-[11px] text-text-muted">
-              {article.authorRank} · {article.followerCount.toLocaleString()} followers
+              {article.authorRank} · {article.followerCount.toLocaleString("en-AU")} followers
             </span>
             {article.format !== "standalone" && (
               <div className="mt-1">

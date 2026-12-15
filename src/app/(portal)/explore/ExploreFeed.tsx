@@ -127,7 +127,7 @@ export function ExploreFeed({
 
       {hasActiveSearch && (
         <p className="mb-4 text-[12.5px] text-text-muted" aria-live="polite">
-          {isPending ? "Searching…" : `${total.toLocaleString()} article${total === 1 ? "" : "s"} found.`}
+          {isPending ? "Searching…" : `${total.toLocaleString("en-AU")} article${total === 1 ? "" : "s"} found.`}
         </p>
       )}
       {!hasActiveSearch && articles.length > 0 && (

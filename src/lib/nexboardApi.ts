@@ -74,7 +74,7 @@ export const badRequest = (error: string) => NextResponse.json({ error }, { stat
 /** One log line per call: endpoint, outcome, status, time taken, client address. Never bodies or keys. A failed log never fails the call. */
 export function logCall(endpoint: string, status: number, startedAt: number, request: Request) {
   try {
-    const outcome = status === 401 || status === 501 ? "refused" : status < 400 ? "ok" : "error";
+    const outcome = status === 401 || status === 429 || status === 501 ? "refused" : status < 400 ? "ok" : "error";
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
     console.info(JSON.stringify({ nexboard_call: "lens", at: new Date().toISOString(), endpoint, outcome, status, ms: Date.now() - startedAt, ip }));
   } catch {

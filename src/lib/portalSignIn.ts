@@ -114,7 +114,21 @@ async function findLinkOrCreate(
     where: { myhitchId: auth0UserId },
     include: { user: true },
   });
-  if (linked) return toSignedIn(linked.user);
+  if (linked) {
+    // The portal is the source of truth for the email: when it changed there (and is verified, checked above), Lens
+    // follows, so notifications, invites and domain checks use the current address. Never onto an email another Lens
+    // account already holds; that is logged and the old address kept.
+    if (linked.user.email !== email && !linked.user.deletedAt) {
+      try {
+        const updated = await prisma.user.update({ where: { id: linked.user.id }, data: { email, emailVerified: new Date() } });
+        return toSignedIn(updated);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        console.error("[sso] portal email changed to one another Lens account holds; keeping the old Lens email", { userId: linked.user.id });
+      }
+    }
+    return toSignedIn(linked.user);
+  }
 
   // 3. Same verified email.
   const byEmail = await prisma.user.findUnique({

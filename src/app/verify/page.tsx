@@ -71,7 +71,7 @@ export default async function VerifyPage({
             <Row label="Licence" value={licenseLabel(prov.license ?? "all_rights_reserved")} />
             <Row
               label="Minted"
-              value={prov.mintedAt ? new Date(prov.mintedAt).toLocaleString() : "—"}
+              value={prov.mintedAt ? new Date(prov.mintedAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney" }) : "—"}
             />
             <Row label="Signature (SHA-256 · HMAC)" value={prov.signatureValid ? "Valid" : "Invalid"} />
             <Row label="Content hash" value={prov.contentHash ?? "—"} mono />

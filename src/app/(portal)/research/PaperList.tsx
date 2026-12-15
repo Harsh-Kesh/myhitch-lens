@@ -53,7 +53,7 @@ export function PaperList({ papers, empty, showOwner = false, showRole = false, 
                 {p.openComments > 0 && <span className="mt-1 block text-[11.5px] text-warning">{p.openComments} open comment{p.openComments === 1 ? "" : "s"}</span>}
               </td>
               <td className="py-2.5 pr-3">{p.score === null ? <span className="text-text-muted">–</span> : <Pill tone={scoreTone(p.score)}>{p.score}</Pill>}</td>
-              <td className="py-2.5 pr-3 text-text-muted">{p.words.toLocaleString()}</td>
+              <td className="py-2.5 pr-3 text-text-muted">{p.words.toLocaleString("en-AU")}</td>
               <td className="py-2.5 pr-3 text-text-muted">{p.dueAt ? <LocalTime iso={p.dueAt} dateOnly /> : "–"}</td>
               <td className="py-2.5 pr-3 text-text-muted">
                 <LocalTime iso={p.updatedAt} dateOnly />

@@ -4,17 +4,18 @@ What MYHitch Lens gives to MYHitch NexBoard. NexBoard reads Lens only through th
 
 ## Common rules
 
-- Base path `/api/nexboard/`. All endpoints here are `GET`, read-only.
+- Base path `/api/nexboard/`. The data endpoints (`ping`, `dashboard`, `magazine/*`, `plans`, `audit`, the `GET academic/*` lists) are `GET` and read-only. The `POST` endpoints change Lens: `plans/changes`, `categories`, the article review endpoints, `academic/requests/{id}/decision`, `academic/institutions/{id}` and its `invoices`, and the Exchange Hub review.
 - Header `x-api-key` must equal the environment variable `NEXBOARD_API_KEY` (compared in constant time). Missing or wrong key: `401 {"error":"Unauthorized"}`. Variable not set on Lens: `501 {"error":"..."}`. The key is checked before anything else, including parameter checks.
+- Wrong keys are limited: after 20 wrong keys from one address in 15 minutes, every call from that address gets `429 {"error":"..."}` with a `Retry-After` header (seconds) until the 15 minutes are up, and Lens logs it once. A right key clears the count.
 - Success body: `{ "contract": "<name>_v1", "asOf": "<ISO time>", "data": ..., "meta"?: {...}, "range"?: {...} }`. `range` is present when the call takes dates and echoes them.
-- Error body: `{ "error": "<short sentence>" }` with `400` (bad parameters), `401`, `501`, or `500` (a fault: a generic sentence, the real error is only in Lens's server log; never a half answer).
+- Error body: `{ "error": "<short sentence>" }` with `400` (bad parameters), `401`, `429`, `501`, or `500` (a fault: a generic sentence, the real error is only in Lens's server log; never a half answer).
 - Every response carries `cache-control: no-store`.
 - Calendar days are `YYYY-MM-DD` in Australia/Sydney. Timestamps are ISO 8601 UTC (`...Z`). Lens stores times as UTC without a zone.
 - Money is AUD in dollars (decimal numbers, not cents). Lens's ledger has a currency column; its rows are summed as stored, with no conversion.
-- No personal data: no emails, passwords, tax or payment details, bios, or text a reader wrote. Writer display names and country are public profile fields and are returned.
-- Logging: one JSON line per call on Lens's server log: `{"nexboard_call":"lens","at","endpoint","outcome","status","ms","ip"}`. `outcome` is `ok`, `refused` (401, 501) or `error` (400, 500). `ip` is the first `x-forwarded-for` address. No keys, bodies or parameters are logged. A failed log write never fails the call.
+- No personal data in the data endpoints above: no emails, passwords, tax or payment details, bios, or text a reader wrote. Writer display names and country are public profile fields and are returned. The exception is Lens Academic administration: `GET academic/requests` returns the request contact's name, email and phone, and the `academic/institutions` endpoints return `owners[].email`, because NexBoard's reviewers contact these people.
+- Logging: one JSON line per call on Lens's server log: `{"nexboard_call":"lens","at","endpoint","outcome","status","ms","ip"}`. `outcome` is `ok`, `refused` (401, 429, 501) or `error` (400, 500). The DOI route's `501` ("Crossref not set up") is logged as `refused` too. `ip` is the first `x-forwarded-for` address. No keys, bodies or parameters are logged. A failed log write never fails the call.
 - Versioning: the `contract` value names the exact shape. Adding a field is not breaking; renaming or removing one is, and ships as `_v2`.
-- The article review endpoints (`articles/review-queue`, `POST articles/:id/review`, `POST articles/:id/originality-check`) are older, unchanged, and not part of these contracts. They use the same key.
+- The article review endpoints (`articles/review-queue`, `POST articles/:id/review`, `POST articles/:id/originality-check`) are older and not part of these contracts. They use the same key. `articles/review-queue` answers `{ data, meta: { count, capped, nextCursor } }`: newest published first, at most 1000 rows (or `limit`, 1 to 1000); when `capped` is true, call again with `cursor` set to `nextCursor` for the next page. Each row also has `format`, `template`, `templateVersion` and `language`.
 
 Date parameters must be real days (`2026-02-30` is refused), `to >= from`, and each range at most 4000 days counting both ends (raised from 400 for NexBoard's "All time", NexBoard plan 13zr).
 
@@ -49,7 +50,7 @@ Response: `range: { from, to, prevFrom, prevTo }` and `data` with exactly these 
 
 Day row: `day` (string, `YYYY-MM-DD` Sydney), `views` (int, article views), `readers` (int, distinct signed-in users who viewed that day), `likes`, `comments`, `bookmarks`, `shares` (events of kind `share`), `follows`, `signups` (new users), `published` (articles published, by `publishedAt`, status `published` only), all int; `fees` (number, AUD, the platform's cut recorded on ledger entries that day), `authorEarnings` (number, AUD, ledger `net` that day). Ledger entries of type `payout`, `fee`, `boost` and `refund` are left out of `fees` and `authorEarnings`.
 
-Article row: `id`, `slug`, `title`, `category` (name), `contentType` (`Blog`, `News`, `Report` or `Research Paper`), `status` (`draft`, `in_review`, `changes_requested`, `approved`, `scheduled`, `pending_exchange`, `published`, `rejected`, `archived`), `authorId` (strings); `premium` (bool), `featured` (bool, an editor's lead pick for the magazine); `views`, `likes`, `shares` (int, all-time counters); `createdAt` (ISO), `submittedAt` (ISO or null), `publishedAt` (ISO or null); `win: { cur: int, prev: int }` (views of this article in `from..to` and in `prevFrom..prevTo`).
+Article row: `id`, `slug`, `title`, `format` (`magazine` or `standalone`), `template` (string or null), `templateVersion` (int or null; null with a template means version 1), `language` (code), `category` (name), `contentType` (`Blog`, `News`, `Report` or `Research Paper`), `status` (`draft`, `in_review`, `changes_requested`, `approved`, `scheduled`, `pending_exchange`, `published`, `rejected`, `archived`), `authorId` (strings); `premium` (bool), `featured` (bool, an editor's lead pick for the magazine); `views`, `likes`, `shares` (int, all-time counters); `createdAt` (ISO), `submittedAt` (ISO or null), `publishedAt` (ISO or null); `win: { cur: int, prev: int }` (views of this article in `from..to` and in `prevFrom..prevTo`).
 
 Writer row: `id`, `name` (display name), `country` (string or null: as the writer chose it in Lens, a short list or `Other`), `tier` (`bronze`, `silver`, `gold`; `bronze` when the writer has no rank), `verified` (bool), `joined` (ISO).
 
@@ -57,7 +58,7 @@ Subscription row: `plan` (`creator`, `professional`, `business`), `interval` (`m
 
 Review row: `articleId`, `state` (`pending`, `completed`, `error`), `passed` (bool or null, overall), `plagiarismPassed` (bool or null), `aiPassed` (bool or null), `createdAt` (ISO).
 
-Deal row: `id`, `articleId`, `type` (`sponsorship`, `advertising`, `bidding`, `partnership`, `collaboration`, `other`), `status` (`open`, `in_negotiation`, `agreement_pending`, `approved`, `published`, `rejected`, `cancelled`), `expected` (number or null, AUD, the writer's expected value), `agreed` (number or null, AUD), `brand` (string or null, the agreed brand name), `createdAt` (ISO).
+Deal row: `id`, `articleId`, `type` (`sponsorship`, `advertising`, `bidding`, `partnership`, `collaboration`, `other`), `status` (`open`, `in_negotiation`, `agreement_pending`, `awaiting_approval`, `approved`, `published`, `rejected`, `cancelled`), `expected` (number or null, AUD, the writer's expected value), `agreed` (number or null, AUD), `brand` (string or null, the agreed brand name), `createdAt` (ISO).
 
 `people`: `total` (all users), `readers` (users with role `reader`), `authors` (distinct users with at least one article), `companies` (organisations), all int.
 
@@ -71,7 +72,7 @@ The articles a magazine issue can hold. Contract `lens_magazine_articles_v1`.
 
 Parameters: `from`, `to` (required, days included, in UTC as Lens counts its months); `also` (optional, comma-separated article ids, at most 100, default none).
 
-Returns every article with status `published` and `publishedAt` on a day in `from..to`, plus every article named in `also` whatever its status or date (ids that do not exist are ignored). NexBoard decides eligibility; this endpoint does not filter by lane. `range: { from, to }`.
+Returns every article with status `published` and `publishedAt` on a day in `from..to`, plus every article named in `also` whatever its status or date (ids that do not exist are ignored). Standalone articles (format `standalone`, the Independent Article Exchange) are never returned, not even when named in `also`: they don't go in the magazine. NexBoard decides eligibility; this endpoint does not filter by lane. `range: { from, to }`.
 
 `data` is an array of rows, ordered by `publishedAt` oldest first (null last), then `id`:
 

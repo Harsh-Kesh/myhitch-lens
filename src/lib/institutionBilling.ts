@@ -80,8 +80,17 @@ export type InvoiceOutcome = { ok: true; invoiceId: string; viaStripe: boolean }
 const RETRY_WINDOW_MS = 24 * 3600_000;
 
 export async function createInstitutionInvoice(institutionId: string, input: InvoiceInput): Promise<InvoiceOutcome> {
-  const inst = await prisma.institution.findUnique({ where: { id: institutionId }, select: { id: true, name: true } });
+  const inst = await prisma.institution.findUnique({
+    where: { id: institutionId },
+    select: { id: true, name: true, stripeCustomerId: true, members: { where: { role: "owner", removedAt: null }, take: 1, select: { userId: true } } },
+  });
   if (!inst) return { ok: false, status: 404, error: "Institution not found." };
+  const stripe = getBillingStripe();
+  // Stripe bills a customer by email. With no Stripe customer yet and no owner to take it from, Stripe would make an
+  // invoice with nobody to send it to (and sending would fail after it was finalised), so nothing is created.
+  if (stripe && !inst.stripeCustomerId && inst.members.length === 0) {
+    return { ok: false, status: 409, error: "This institution has no owner yet, so there is no one to bill. Wait until the owner accepts the invitation, or bill it by hand." };
+  }
 
   const fields = {
     institutionId,
@@ -108,7 +117,6 @@ export async function createInstitutionInvoice(institutionId: string, input: Inv
       select: { id: true },
     }));
 
-  const stripe = getBillingStripe();
   if (!stripe) return { ok: true, invoiceId: record.id, viaStripe: false };
 
   try {
@@ -135,7 +143,9 @@ export async function createInstitutionInvoice(institutionId: string, input: Inv
     let invoice = current;
     if (current.status === "draft") {
       invoice = await stripe.invoices.finalizeInvoice(created.id!, { auto_advance: false });
-      if (input.send) invoice = await stripe.invoices.sendInvoice(invoice.id!);
+      // Sending needs an email on the invoice; without one the finalised invoice is kept (with its link) unsent.
+      if (input.send && invoice.customer_email) invoice = await stripe.invoices.sendInvoice(invoice.id!);
+      else if (input.send) console.warn("[institution-invoice] not sent: the Stripe customer has no email", { institutionId });
     }
     await prisma.institutionInvoice.update({
       where: { id: record.id },

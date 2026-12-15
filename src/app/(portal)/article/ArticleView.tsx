@@ -1,23 +1,13 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { formControl } from "@/components/ui/Form";
-import {
-  BookmarkIcon,
-  BriefcaseIcon,
-  HeartIcon,
-  LinkIcon,
-  SendIcon,
-  ShoppingCartIcon,
-} from "@/components/ui/icons";
+import { BookmarkIcon, HeartIcon, LinkIcon } from "@/components/ui/icons";
 import { MagazinePage } from "@/components/ui/MagazinePage";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import { useLensValue } from "@/hooks/useLensValue";
-import { getIntegrations } from "@/lib/lensStore";
-import { defaultIntegrations } from "@/data/defaults";
 import { cn } from "@/lib/cn";
 import type { ArticleDetail } from "@/lib/articles";
 import type { OwnershipInfo } from "@/lib/marketplace";
@@ -27,37 +17,8 @@ import { StandaloneArticle } from "./StandaloneArticle";
 import { AcademicByline } from "@/components/academic/AcademicByline";
 import { postComment, recordArticleShare, recordArticleView, reportCopyright, toggleBookmark, toggleFollow, toggleLike } from "./actions";
 
-const AUDIO_DURATION_SECONDS = 154;
-const AUDIO_TICK_MS = 300;
-const AUDIO_STEP_PERCENT = 2;
-
-function formatAudioTime(percent: number): string {
-  const seconds = Math.floor((percent / 100) * AUDIO_DURATION_SECONDS);
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return `${minutes}:${remainder < 10 ? "0" : ""}${remainder} / 2:34`;
-}
-
 const actionButton =
   "flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold disabled:opacity-60";
-
-const widgetBox =
-  "flex items-center justify-between gap-4 rounded-lg border border-line bg-bg-primary p-4 max-[560px]:flex-col max-[560px]:items-stretch max-[560px]:gap-3";
-
-function IntegrationWidget({ icon, title, desc, action }: { icon: ReactNode; title: string; desc: string; action?: ReactNode }) {
-  return (
-    <div className={widgetBox}>
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="inline-flex shrink-0 items-center text-xl">{icon}</span>
-        <div>
-          <h5 className="font-heading text-[13.5px] font-semibold text-text-main">{title}</h5>
-          <p className="text-[11.5px] text-text-muted">{desc}</p>
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
 
 export function ArticleView({
   article,
@@ -67,21 +28,9 @@ export function ArticleView({
   ownership?: OwnershipInfo | null;
 }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const integrations = useLensValue(getIntegrations, defaultIntegrations);
   const [isPending, startTransition] = useTransition();
 
   const [draftComment, setDraftComment] = useState("");
-  const donationStatus = searchParams.get("donation");
-  const [audioPlaying, setAudioPlaying] = useState(false);
-  const [audioPercent, setAudioPercent] = useState(0);
-  const audioTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const stopAudio = useCallback(() => {
-    if (audioTimer.current) clearInterval(audioTimer.current);
-    audioTimer.current = null;
-  }, []);
-  useEffect(() => stopAudio, [stopAudio]);
 
   // Count one view per article per browser session (dedupes refreshes).
   useEffect(() => {
@@ -91,26 +40,6 @@ export function ArticleView({
     sessionStorage.setItem(key, "1");
     void recordArticleView(article.id);
   }, [article.id, article.isOwnArticle]);
-
-  function toggleAudio() {
-    if (audioPlaying) {
-      stopAudio();
-      setAudioPlaying(false);
-      return;
-    }
-    setAudioPlaying(true);
-    audioTimer.current = setInterval(() => {
-      setAudioPercent((current) => {
-        const next = current + AUDIO_STEP_PERCENT;
-        if (next >= 100) {
-          stopAudio();
-          setAudioPlaying(false);
-          return 0;
-        }
-        return next;
-      });
-    }, AUDIO_TICK_MS);
-  }
 
   function runLike() {
     startTransition(async () => {
@@ -174,44 +103,11 @@ export function ArticleView({
     });
   }
 
-  const widgets: ReactNode[] = [];
-  if (integrations.services) {
-    widgets.push(
-      <IntegrationWidget key="services" icon={<BriefcaseIcon className="size-5 text-primary" />} title={`Connect with ${article.author}`} desc={`Request consulting on topics involving ${article.category} and related operations.`} action={<Button size="sm" onClick={() => alert(`Routing to scheduling calendar for ${article.author}... (Simulated)`)}>Book Consultation</Button>} />,
-    );
-  }
-  if (integrations.mart && ["Supply Chain", "AI", "Technology"].includes(article.category)) {
-    widgets.push(
-      <IntegrationWidget key="mart" icon={<ShoppingCartIcon className="size-5 text-primary" />} title="Recommended Procurement Products" desc="Mentioned Hardware, Telemetry Sensors, and Cloud API listings on MYHitch Mart." action={<Button variant="secondary" size="sm" onClick={() => alert("Displaying 3 verified hardware modules found in text (Sandbox)...")}>Open Mart Links</Button>} />,
-    );
-  }
-  if (integrations.travel && article.category === "Travel") {
-    widgets.push(
-      <IntegrationWidget key="travel" icon={<SendIcon className="size-5 text-primary" />} title="JetNRest SAF Travel Search" desc="Search carbon-offset airline bookings directly to author's research hubs." action={<Button size="sm" onClick={() => alert("Launching flight lookup modal (Simulated SAF paths)...")}>Compare SAF Flights</Button>} />,
-    );
-  }
-  if (integrations.donations && !article.isOwnArticle) {
-    widgets.push(
-      <IntegrationWidget key="donations" icon={<HeartIcon className="size-5 text-primary" />} title={`Support ${article.author}'s Research`} desc="Direct one-time contributions to authors now happen through MYHitch Impact, not Lens." />,
-    );
-  }
-
   return (
     <>
       <button type="button" onClick={() => router.back()} className={buttonClasses("secondary", "sm", "mb-5")}>
         ← Back
       </button>
-
-      {donationStatus === "success" && (
-        <div className="mb-5 rounded-lg border border-success/30 bg-success/5 px-4 py-3 text-[13px] font-medium text-success">
-          Thank you — your support was sent to {article.author}.
-        </div>
-      )}
-      {donationStatus === "cancelled" && (
-        <div className="mb-5 rounded-lg border border-line bg-bg-tertiary px-4 py-3 text-[13px] text-text-muted">
-          Donation cancelled — no payment was made.
-        </div>
-      )}
 
       {ownership && (
         <div className="mx-auto mb-5 flex max-w-[600px] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line bg-bg-tertiary px-4 py-3">
@@ -293,20 +189,6 @@ export function ArticleView({
             </button>
           </div>
         </div>
-
-        <div className="mb-6 flex flex-col gap-2.5 rounded-lg border border-line bg-bg-primary p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onClick={toggleAudio} className="cursor-pointer rounded-md bg-primary px-3.5 py-1.5 text-left text-xs font-semibold text-text-inverse hover:bg-primary-hover">
-              {audioPlaying ? "⏸ Pause AI Voice Narration" : "▶ Play AI Voice Narration"}
-            </button>
-            <span className="text-[11px] text-text-muted">{formatAudioTime(audioPercent)}</span>
-          </div>
-          <div className="h-1 overflow-hidden rounded-sm bg-bg-tertiary">
-            <div className="h-full bg-primary transition-[width] duration-100 ease-linear" style={{ width: `${audioPercent}%` }} />
-          </div>
-        </div>
-
-        {widgets.length > 0 && <div className="mb-8 flex flex-col gap-4 border-y border-line py-6">{widgets}</div>}
 
         {article.isOwnArticle && <PromoteTools articleId={article.id} />}
 

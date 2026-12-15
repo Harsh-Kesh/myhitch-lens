@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { setAvatarFor, updateProfileFor, type ProfileUpdateResult as UpdateResult } from "@/lib/profile";
 
@@ -23,6 +24,7 @@ export async function updateProfile(input: {
   abn: string;
 }): Promise<ProfileUpdateResult> {
   const user = await requireUser();
+  if (await isSuspended(user.id)) return { error: SUSPENDED_MESSAGE };
   const result = await updateProfileFor(user.id, input);
   if ("error" in result) return result;
 
@@ -41,6 +43,7 @@ export async function setNotificationEmails(on: boolean): Promise<ActionResult> 
 /** Persists the URL of a photo already uploaded via /api/upload. */
 export async function updateAvatar(avatarUrl: string): Promise<ActionResult> {
   const user = await requireUser();
+  if (await isSuspended(user.id)) return { error: SUSPENDED_MESSAGE };
   const result = await setAvatarFor(user.id, avatarUrl);
   if ("error" in result) return result;
 

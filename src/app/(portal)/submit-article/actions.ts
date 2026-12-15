@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
 import { startReview } from "@/lib/articleReview";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { isReviewStale } from "@/lib/reviewScoring";
 import { mintProvenance } from "@/lib/provenance";
@@ -13,6 +14,7 @@ type ActionResult = { ok: true } | { error: string };
 async function ownArticle(articleId: string) {
   const session = await auth();
   if (!session?.user) return { error: "Please sign in.", article: null };
+  if (await isSuspended(session.user.id)) return { error: SUSPENDED_MESSAGE, article: null };
   const article = await prisma.article.findUnique({
     where: { id: articleId },
     select: { authorId: true, status: true, destination: true },

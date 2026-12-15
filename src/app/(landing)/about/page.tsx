@@ -16,7 +16,7 @@ const SECTIONS = [
   },
   {
     heading: "AI as an Assistant, Not the Creator",
-    body: "At MYHitch Lens, direct generation of publications via AI models is prohibited. Instead, our AI suite serves as a supportive assistant—offering grammar checks, plagiarism index evaluations, abstract summaries, translation matrices, and automated vocal narration tracks to optimize content formatting and reach.",
+    body: "At MYHitch Lens, direct generation of publications via AI models is prohibited. Instead, our AI suite serves as a supportive assistant—offering grammar and clarity suggestions, summaries and SEO keywords, alongside plagiarism and AI-text checks on every submission.",
   },
   {
     heading: "Human Editorial Integrity",

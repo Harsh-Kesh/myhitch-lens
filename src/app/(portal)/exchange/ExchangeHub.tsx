@@ -65,7 +65,7 @@ export function ExchangeHub({
   }
 
   function doCancel(id: string) {
-    if (!confirm("Withdraw this submission? The article returns to the normal editorial queue.")) return;
+    if (!confirm("Withdraw this submission? The article stays approved, and you can publish it from Submit Article.")) return;
     startTransition(async () => {
       const res = await cancelExchangeSubmission(id);
       if ("error" in res) alert(res.error);
@@ -104,8 +104,8 @@ export function ExchangeHub({
 
       {listable.length === 0 && opportunities.length === 0 && (
         <p className="mb-4 text-[12.5px] text-text-muted">
-          You don&apos;t have an unpublished draft or in-review article yet — write one first, then you can offer it
-          here before publishing.
+          You don&apos;t have an approved article waiting to be published yet. Submit one for review first: once it
+          passes, you can offer it here instead of publishing it straight away.
         </p>
       )}
 

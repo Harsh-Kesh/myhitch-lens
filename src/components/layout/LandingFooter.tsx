@@ -1,20 +1,7 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
-import {
-  CheckSquareIcon,
-  FacebookIcon,
-  InstagramIcon,
-  LinkedInIcon,
-  RedditIcon,
-  XIcon,
-  YouTubeIcon,
-} from "@/components/ui/icons";
-
-/** The public footer (brand portal design): logo and socials, four link columns, and the legal line. */
+/** The public footer (brand portal design): logo, four link columns, and the legal line. */
 
 const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[] }[] = [
   {
@@ -37,7 +24,7 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
     heading: "Resources",
     links: [
       { href: "/contact", label: "Help & Support" },
-      { href: "/integrations", label: "Developer APIs" },
+      { href: "/integrations", label: "Integrations" },
       { href: "/functions", label: "System Specifications" },
       { href: "/governance", label: "Governance bylaws" },
     ],
@@ -53,23 +40,14 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
   },
 ];
 
-const SOCIALS: { label: string; icon: ReactNode }[] = [
-  { label: "Facebook", icon: <FacebookIcon className="size-4" /> },
-  { label: "LinkedIn", icon: <LinkedInIcon className="size-4" /> },
-  { label: "X", icon: <XIcon className="size-4" /> },
-  { label: "YouTube", icon: <YouTubeIcon className="size-4" /> },
-  { label: "Instagram", icon: <InstagramIcon className="size-4" /> },
-  { label: "Reddit", icon: <RedditIcon className="size-4" /> },
-];
-
+/**
+ * Legal pages live on MYHitch's main site. Each link shows only once its address is set (NEXT_PUBLIC_TERMS_URL,
+ * NEXT_PUBLIC_PRIVACY_URL), so the footer never offers a page that doesn't exist.
+ */
 const LEGAL_LINKS = [
-  "Terms of Service",
-  "Privacy Policy",
-  "CA Notice at Collection",
-  "Your Privacy Choices",
-  "Accessibility",
-  "Sitemap",
-];
+  { label: "Terms of Service", href: process.env.NEXT_PUBLIC_TERMS_URL },
+  { label: "Privacy Policy", href: process.env.NEXT_PUBLIC_PRIVACY_URL },
+].filter((l): l is { label: string; href: string } => !!l.href && /^(https:\/\/|\/)/.test(l.href));
 
 export function LandingFooter() {
   return (
@@ -83,18 +61,6 @@ export function LandingFooter() {
             Trusted Knowledge, Verified Voices. An advanced article sharing, editorial review, and analytics platform
             powered by AI.
           </p>
-          <div className="lx-social" aria-label="Follow us">
-            {SOCIALS.map((social) => (
-              <button
-                key={social.label}
-                type="button"
-                aria-label={social.label}
-                onClick={() => alert(`${social.label} - Simulated`)}
-              >
-                {social.icon}
-              </button>
-            ))}
-          </div>
         </div>
         {FOOTER_COLUMNS.map((column) => (
           <div key={column.heading}>
@@ -111,14 +77,14 @@ export function LandingFooter() {
       </div>
       <div className="lx-ftr-base">
         <div className="lx-wrap">
-          <span>&copy; 2015 - 2026 MYHitch&reg; Global LLC</span>
+          <span>&copy; {new Date().getFullYear()} MYHitch</span>
           <nav aria-label="Legal">
-            {LEGAL_LINKS.map((label) => (
-              <button key={label} type="button" onClick={() => alert(`${label} - Simulated`)}>
-                {label}
-                {label === "Your Privacy Choices" && <CheckSquareIcon className="size-3.5" />}
-              </button>
+            {LEGAL_LINKS.map((l) => (
+              <a key={l.label} href={l.href}>
+                {l.label}
+              </a>
             ))}
+            <Link href="/contact">Contact</Link>
           </nav>
         </div>
       </div>

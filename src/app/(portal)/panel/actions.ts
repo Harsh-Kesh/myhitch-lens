@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { getEntitlements, upgradeMessage } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { MARKETPLACE_DEFAULTS } from "@/lib/platformConfig";
@@ -18,6 +19,7 @@ async function requireUser() {
   if (["editor", "admin"].includes(session.user.role)) {
     throw new Error("Not available for staff accounts.");
   }
+  if (await isSuspended(session.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return session.user;
 }
 

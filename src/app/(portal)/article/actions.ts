@@ -6,10 +6,10 @@ import { auth } from "@/auth";
 import { appealTakedownFor, fileEditorialAppealFor, type EditorialAppealReason as Reason } from "@/lib/appeals";
 import { countArticleShare, countArticleView } from "@/lib/articleStats";
 import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
+import { commentRateLimited, deleteCommentAs, MAX_COMMENT_CHARS, reportCommentAs } from "@/lib/comments";
 import { prisma } from "@/lib/prisma";
 import { syncContributorRank } from "@/lib/ranking";
 
-const MAX_COMMENT_CHARS = 2000;
 const MAX_REPORT_CHARS = 4000;
 
 /**
@@ -203,12 +203,39 @@ export async function postComment(articleId: string, text: string): Promise<{ er
   if (article.authorId === session.user.id) {
     return { error: "You can't comment on your own article." };
   }
+  if (await commentRateLimited(session.user.id)) return { error: "You're commenting very fast. Wait a minute and try again." };
 
   await prisma.comment.create({
     data: { articleId, userId: session.user.id, text: body },
   });
   await syncContributorRank(article.authorId);
   revalidatePath("/article");
+}
+
+/** Delete a comment: your own, one on your article, or (editors and admins) any. */
+export async function deleteComment(commentId: string): Promise<{ error: string } | { ok: true }> {
+  const session = await auth();
+  if (!session?.user) return { error: "Please sign in." };
+  const res = await deleteCommentAs({ id: session.user.id, role: session.user.role }, commentId);
+  if ("error" in res) return { error: res.error };
+  if (res.articleId) {
+    const article = await prisma.article.findUnique({ where: { id: res.articleId }, select: { authorId: true } });
+    if (article) await syncContributorRank(article.authorId);
+  }
+  revalidatePath("/article");
+  revalidatePath("/trust-safety");
+  return { ok: true };
+}
+
+/** Report someone else's comment to MYHitch staff. */
+export async function reportComment(commentId: string, reason: string): Promise<{ error: string } | { ok: true }> {
+  const session = await auth();
+  if (!session?.user) return { error: "Please sign in to report." };
+  if (await isSuspended(session.user.id)) return { error: SUSPENDED_MESSAGE };
+  const res = await reportCommentAs(session.user.id, commentId, reason);
+  if ("error" in res) return res;
+  revalidatePath("/trust-safety");
+  return { ok: true };
 }
 
 /** Lens Academic: ask the author of an academic article about working together (lib/researchContact.ts). */

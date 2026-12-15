@@ -10,6 +10,7 @@ import {
   type ScholarlyArticle,
 } from "@/lib/scholarly";
 import { scholarlyArticles } from "@/lib/scholarlyRecords";
+import { siteUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
 const PAGE = 100;
 const VERBS = ["Identify", "ListMetadataFormats", "ListSets", "ListIdentifiers", "ListRecords", "GetRecord"];
 
-const base = () => `${(process.env.AUTH_URL ?? "https://lens.myhitch.com.au").replace(/\/+$/, "")}/api/oai`;
+const base = () => `${siteUrl()}/api/oai`;
 
 function wrap(requestXml: string, body: string): Response {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

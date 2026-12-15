@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { announcePublished, isFutureSchedule } from "@/lib/scheduledPublishing";
+import { recordStaffAction, staffActor } from "@/lib/staffAudit";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -23,9 +24,9 @@ async function requireEditor() {
 
 /** Approve a submission and make it live (optionally at a chosen date). */
 export async function approveAndPublish(articleId: string, scheduleISO?: string): Promise<ActionResult> {
-  await requireEditor();
+  const editor = await requireEditor();
 
-  const existing = await prisma.article.findUnique({ where: { id: articleId }, select: { destination: true } });
+  const existing = await prisma.article.findUnique({ where: { id: articleId }, select: { destination: true, title: true } });
   if (!existing) return { error: "Article not found." };
   if (existing.destination === "exchange_hub") {
     return { error: "This article is destined for the Exchange Hub: resolve it from there instead of publishing directly." };
@@ -47,6 +48,7 @@ export async function approveAndPublish(articleId: string, scheduleISO?: string)
   if (claimed.count === 0) return { error: NOT_WAITING };
 
   if (!later) await announcePublished(articleId);
+  await recordStaffAction(await staffActor(editor), later ? "article.schedule" : "article.publish", { type: "article", id: articleId }, later ? `${existing.title} · for ${when.toISOString()}` : existing.title);
 
   revalidatePath("/editorial");
   revalidatePath("/explore");
@@ -84,6 +86,7 @@ export async function requestRevisions(articleId: string, note: string): Promise
     return true;
   });
   if (!done) return { error: NOT_WAITING };
+  await recordStaffAction({ id: editor.id, name: me?.displayName ?? "Unknown", role: editor.role }, "article.request_changes", { type: "article", id: articleId }, `${article.title} · ${text}`);
 
   revalidatePath("/editorial");
   revalidatePath("/author-dashboard");
@@ -116,6 +119,7 @@ export async function rejectSubmission(articleId: string, reason: string): Promi
     return true;
   });
   if (!done) return { error: NOT_WAITING };
+  await recordStaffAction(await staffActor(editor), "article.reject", { type: "article", id: articleId }, `${article.title} · ${text}`);
 
   revalidatePath("/editorial");
   revalidatePath("/author-dashboard");

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Montserrat, Outfit, Playfair_Display } from "next/font/google";
 
 import { StoreProvider } from "@/components/providers/StoreProvider";
+import { noIndex, siteUrl } from "@/lib/siteUrl";
 import { templateFontVariables } from "@/lib/templateFonts";
 
 import "./globals.css";
@@ -38,7 +39,10 @@ const siteDisplay = Playfair_Display({
 });
 
 export const metadata: Metadata = {
+  // Resolves relative Open Graph and canonical URLs against this deployment's address.
+  metadataBase: new URL(siteUrl()),
   title: "MYHitch Lens - Trusted Knowledge. Verified Voices.",
+  ...(noIndex() ? { robots: { index: false, follow: false } } : {}),
   description:
     "MYHitch Lens Platform - Trusted Knowledge, Verified Voices. An advanced article sharing, editorial review, and analytics platform powered by AI.",
 };

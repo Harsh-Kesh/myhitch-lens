@@ -1,5 +1,6 @@
 import { nexboardGet, nexboardPost, okJson, problemsJson, statusJson } from "@/lib/nexboardApi";
 import { institutionDetailForNexboard, parseInstitutionUpdate, updateInstitution } from "@/lib/nexboardInstitutions";
+import { NEXBOARD_ACTOR, recordStaffAction } from "@/lib/staffAudit";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!parsed.ok) return problemsJson("The update has problems.", parsed.problems);
     const res = await updateInstitution(id.slice(0, 100), parsed.value);
     if (!res.ok) return statusJson({ error: res.error }, res.status);
+    await recordStaffAction(NEXBOARD_ACTOR, "nexboard.institution_update", { type: "institution", id: id.slice(0, 100) }, JSON.stringify(parsed.value).slice(0, 500));
     const data = await institutionDetailForNexboard(id.slice(0, 100));
     return okJson("lens_academic_institution_v1", data, { platform: "lens" });
   });

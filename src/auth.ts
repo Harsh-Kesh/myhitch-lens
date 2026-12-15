@@ -34,9 +34,10 @@ async function accountState(userId: string, fresh = false): Promise<AccountState
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, suspended: true, platformIdentity: { select: { myhitchId: true } } },
+      select: { role: true, suspended: true, deletedAt: true, platformIdentity: { select: { myhitchId: true } } },
     });
-    if (!user) value = null;
+    // A deleted account (lib/accountData.ts) is treated as gone: its sessions end.
+    if (!user || user.deletedAt) value = null;
     else {
       let validAfter = 0;
       try {

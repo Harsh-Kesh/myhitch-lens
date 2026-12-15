@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+
 import { findMembership } from "@/lib/institutions";
 import { institutionOpen } from "@/lib/institutionRules";
 import { prisma } from "@/lib/prisma";
@@ -144,10 +146,17 @@ export async function requestSupervision(userId: string, input: { lecturerId: un
     return fail(already.status === "accepted" ? "This lecturer already supervises you. Use your chat with them." : "You've already asked this lecturer. Wait for their answer.");
   if (pending >= MAX_PENDING_REQUESTS) return fail(`You have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one first.`);
 
-  const row = await prisma.supervisionRequest.create({
-    data: { institutionId: m.institution.id, studentId: userId, lecturerId, paperId, topic: parsed.value.topic, message: parsed.value.message },
-    select: { id: true },
-  });
+  let row: { id: string };
+  try {
+    row = await prisma.supervisionRequest.create({
+      data: { institutionId: m.institution.id, studentId: userId, lecturerId, paperId, topic: parsed.value.topic, message: parsed.value.message },
+      select: { id: true },
+    });
+  } catch (e) {
+    // A double click or a second tab: the partial unique index allows one live request per student and lecturer.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail("You've already asked this lecturer. Wait for their answer.");
+    throw e;
+  }
   await notify(lecturerId, `${await nameOf(userId)} asked you to supervise their research ${quote(parsed.value.topic)}. Answer on the Supervising page of the Research Studio.`);
   return { ok: true, id: row.id };
 }
@@ -193,8 +202,13 @@ export async function answerSupervision(userId: string, requestId: unknown, acce
 
 /** The student withdraws a request the lecturer hasn't answered yet. */
 export async function cancelSupervision(userId: string, requestId: unknown): Promise<R> {
-  const res = await prisma.supervisionRequest.updateMany({ where: { id: String(requestId), studentId: userId, status: "pending" }, data: { status: "cancelled" } });
-  return res.count ? { ok: true } : fail("Request not found, or it was already answered.");
+  const req = await prisma.supervisionRequest.findFirst({ where: { id: String(requestId), studentId: userId, status: "pending" }, select: { id: true, lecturerId: true, topic: true } });
+  if (!req) return fail("Request not found, or it was already answered.");
+  const res = await prisma.supervisionRequest.updateMany({ where: { id: req.id, status: "pending" }, data: { status: "cancelled" } });
+  if (!res.count) return fail("Request not found, or it was already answered.");
+  // The lecturer was told about the request, so they are told it was withdrawn too.
+  await notify(req.lecturerId, `${await nameOf(userId)} withdrew their supervision request ${quote(req.topic)}.`);
+  return { ok: true };
 }
 
 /**
@@ -312,10 +326,19 @@ export async function mySupervisions(userId: string): Promise<{ asStudent: Super
   return { asStudent: items.filter((i) => i.student).map((i) => i.item), asLecturer: items.filter((i) => !i.student).map((i) => i.item) };
 }
 
-/** Unread chat messages across all the caller's supervisions (for the menu). */
-export async function unreadSupervisionMessages(userId: string): Promise<number> {
-  const { asStudent, asLecturer } = await mySupervisions(userId);
-  return [...asStudent, ...asLecturer].reduce((n, i) => n + i.unread, 0);
+/**
+ * Unread chat messages for the Studio menu's badges: as a student (the Supervisors link) and as a lecturer (the
+ * Supervising link). One query, so it is cheap enough to run on every Studio page.
+ */
+export async function unreadSupervisionCounts(userId: string): Promise<{ asStudent: number; asLecturer: number }> {
+  const rows = await prisma.$queryRaw<{ asStudent: number; asLecturer: number }[]>`
+    select
+      count(*) filter (where r."studentId" = ${userId} and (r."studentReadAt" is null or m."createdAt" > r."studentReadAt"))::int as "asStudent",
+      count(*) filter (where r."lecturerId" = ${userId} and (r."lecturerReadAt" is null or m."createdAt" > r."lecturerReadAt"))::int as "asLecturer"
+    from "SupervisionMessage" m
+    join "SupervisionRequest" r on r.id = m."requestId"
+    where m."authorId" <> ${userId} and (r."studentId" = ${userId} or r."lecturerId" = ${userId})`;
+  return rows[0] ?? { asStudent: 0, asLecturer: 0 };
 }
 
 // ---------------------------------------------------------------------------

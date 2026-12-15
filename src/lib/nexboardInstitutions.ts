@@ -242,7 +242,7 @@ export type UpdateOutcome = { ok: true } | { ok: false; status: number; error: s
 
 export async function updateInstitution(id: string, u: InstitutionUpdate): Promise<UpdateOutcome> {
   const PLAN_LIMITS = await planLimits();
-  const inst = await prisma.institution.findUnique({ where: { id }, select: { id: true, name: true, status: true, plan: true, recheckDueAt: true } });
+  const inst = await prisma.institution.findUnique({ where: { id }, select: { id: true, name: true, status: true, plan: true, planStartedAt: true, recheckDueAt: true } });
   if (!inst) return { ok: false, status: 404, error: "Institution not found." };
 
   const data: Prisma.InstitutionUpdateInput = {};
@@ -263,21 +263,26 @@ export async function updateInstitution(id: string, u: InstitutionUpdate): Promi
   if (u.plan || u.planEndsAt) {
     const plan = u.plan ?? inst.plan;
     const now = new Date();
+    const planChanges = Boolean(u.plan && u.plan !== inst.plan);
     data.plan = plan;
-    data.planStartedAt = now;
+    // A new plan starts now. Only moving the end date (an extension) keeps the plan's start.
+    data.planStartedAt = planChanges || !inst.planStartedAt ? now : inst.planStartedAt;
     data.planEndsAt = u.planEndsAt ? new Date(u.planEndsAt) : addMonths(now, PLAN_LIMITS[plan].months);
-    notes.push(`${inst.name} is now on the ${PLAN_LIMITS[plan].label} plan on Lens Academic.`);
+    notes.push(
+      planChanges || !u.planEndsAt
+        ? `${inst.name} is now on the ${PLAN_LIMITS[plan].label} plan on Lens Academic.`
+        : `${inst.name}'s ${PLAN_LIMITS[plan].label} plan on Lens Academic now runs until ${new Date(u.planEndsAt).toISOString().slice(0, 10)}.`,
+    );
   }
   if (u.recheckDone) data.recheckDueAt = addMonths(new Date(), 12);
   if (u.ssoConnection !== undefined) data.ssoConnection = u.ssoConnection;
 
-  if (Object.keys(data).length) await prisma.institution.update({ where: { id }, data });
-  if (notes.length) {
-    const managers = await institutionManagers(id);
-    if (managers.length) {
-      await prisma.notification.createMany({ data: managers.flatMap((userId) => notes.map((text) => ({ userId, type: "system", text }))) });
-    }
-  }
+  const managers = notes.length ? await institutionManagers(id) : [];
+  // The change and the notifications about it are saved together.
+  await prisma.$transaction([
+    ...(Object.keys(data).length ? [prisma.institution.update({ where: { id }, data })] : []),
+    ...(managers.length ? [prisma.notification.createMany({ data: managers.flatMap((userId) => notes.map((text) => ({ userId, type: "system", text }))) })] : []),
+  ]);
   return { ok: true };
 }
 

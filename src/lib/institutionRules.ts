@@ -424,6 +424,7 @@ export const CONSOLE_TABS: ConsoleTab[] = [
   { href: "/institution", label: "Overview", ability: "view_console" },
   { href: "/institution/review", label: "Review queue", ability: "review" },
   { href: "/institution/members", label: "Members", ability: "manage_members" },
+  { href: "/institution/supervision", label: "Supervision", ability: "manage_members" },
   { href: "/institution/departments", label: "Departments", ability: "manage_departments" },
   { href: "/institution/domains", label: "Domains", ability: "manage_domains" },
   { href: "/institution/rules", label: "Publishing rules", ability: "manage_rules" },

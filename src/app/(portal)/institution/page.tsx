@@ -47,7 +47,7 @@ export default async function InstitutionOverviewPage() {
             <p className="font-heading text-[17px] font-bold text-text-main">You&apos;re not part of an institution yet</p>
             <p className="mt-2 text-[13.5px] text-text-muted">
               Universities join Lens Academic by request. Once MYHitch approves it, the contact is invited to set it up here,
-              and everyone on the university&apos;s email domain joins automatically.
+              and students on the university&apos;s student email domain join by signing in. Staff join by invitation.
             </p>
             <div className="mt-4 flex justify-center gap-3">
               <Link href="/academic/request" className={buttonClasses("primary", "sm")}>

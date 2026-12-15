@@ -1,5 +1,6 @@
 import { nexboardPost, problemsJson, statusJson } from "@/lib/nexboardApi";
 import { decideOpportunity } from "@/lib/nexboardExchange";
+import { NEXBOARD_ACTOR, recordStaffAction } from "@/lib/staffAudit";
 
 const MAX_REASONS = 10;
 const MAX_REASON = 300;
@@ -30,6 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (status === "rejected" && reasons.length === 0) problems.push("A rejection needs at least one reason.");
     if (problems.length) return problemsJson("The decision is not valid.", problems);
     const result = await decideOpportunity(id, status as "approved" | "rejected", reasons);
+    if (result.status < 300) await recordStaffAction(NEXBOARD_ACTOR, "nexboard.exchange_review", { type: "exchange_opportunity", id }, [status as string, ...reasons].join(" · "));
     return statusJson(result.body, result.status);
   });
 }

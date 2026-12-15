@@ -19,11 +19,24 @@ const loadArticle = cache(async (id: string | undefined) => {
   return getArticle(id, session?.user?.id);
 });
 
+/**
+ * Lens Academic: an article its university keeps to the Lens Academic feed is for readers with Lens Academic (and
+ * its author, and MYHitch editors). Both the page and its metadata check this, so a title never leaks either.
+ */
+const mayReadAcademic = cache(async (article: NonNullable<Awaited<ReturnType<typeof getArticle>>>) => {
+  if (!article.academic?.academicOnly || article.isOwnArticle) return true;
+  const session = await auth();
+  if (session?.user?.role === "editor" || session?.user?.role === "admin") return true;
+  const access = session?.user?.id ? await academicAccessFor(session.user.id).catch(() => null) : null;
+  return Boolean(access?.enabled);
+});
+
 /** Page title and description come from the author's saved search metadata, falling back to the article's own title. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { id } = await searchParams;
   const article = await loadArticle(id);
   if (!article) return {};
+  if (!(await mayReadAcademic(article))) return { title: "Lens Academic article" };
 
   const title = article.seo?.title || article.title;
   if (article.format === "standalone") {
@@ -78,22 +91,17 @@ export default async function ArticlePage({ searchParams }: Props) {
 
   // Lens Academic: an article its university keeps to the Lens Academic feed is for readers with Lens Academic
   // (and its author, and MYHitch editors).
-  if (article.academic?.academicOnly && !article.isOwnArticle) {
-    const session = await auth();
-    const staff = session?.user?.role === "editor" || session?.user?.role === "admin";
-    const access = !staff && session?.user?.id ? await academicAccessFor(session.user.id).catch(() => null) : null;
-    if (!staff && !access?.enabled) {
-      return (
-        <div className="mx-auto max-w-[560px] rounded-xl border border-dashed border-line bg-bg-secondary p-10 text-center">
-          <p className="font-heading text-[17px] font-bold text-text-main">This article is in Lens Academic</p>
-          <p className="mt-2 text-[13.5px] text-text-muted">
-            {article.academic.institutionName} shares its research in the Lens Academic feed, which is open to universities on
-            Lens. <Link href={`/institutions/${article.academic.institutionSlug}`} className="text-primary underline">See the institution</Link> or{" "}
-            <Link href="/academic" className="text-primary underline">learn about Lens Academic</Link>.
-          </p>
-        </div>
-      );
-    }
+  if (article.academic?.academicOnly && !(await mayReadAcademic(article))) {
+    return (
+      <div className="mx-auto max-w-[560px] rounded-xl border border-dashed border-line bg-bg-secondary p-10 text-center">
+        <p className="font-heading text-[17px] font-bold text-text-main">This article is in Lens Academic</p>
+        <p className="mt-2 text-[13.5px] text-text-muted">
+          {article.academic.institutionName} shares its research in the Lens Academic feed, which is open to universities on
+          Lens. <Link href={`/institutions/${article.academic.institutionSlug}`} className="text-primary underline">See the institution</Link> or{" "}
+          <Link href="/academic" className="text-primary underline">learn about Lens Academic</Link>.
+        </p>
+      </div>
+    );
   }
 
   const ownership = await getOwnership(article.id);

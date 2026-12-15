@@ -95,7 +95,7 @@ export async function submitToExchangeHub(input: {
   if (!article) return { error: "Article not found." };
   if (article.authorId !== user.id) return { error: "Not your article." };
   if (!EXCHANGE_ELIGIBLE_STATUSES.includes(article.status as (typeof EXCHANGE_ELIGIBLE_STATUSES)[number])) {
-    return { error: "Only unpublished articles can be submitted to the Exchange Hub." };
+    return { error: "Only an article that has passed review (Approved, not yet published) can go to the Exchange Hub." };
   }
   if (!(await isCopyrightClear(input.articleId))) {
     return { error: "Only articles with confirmed original rights and no open copyright complaint can go to the Exchange Hub." };
@@ -135,22 +135,30 @@ export async function submitToExchangeHub(input: {
   return { ok: true };
 }
 
-/** Author withdraws a submission that hasn't been resolved yet — the article returns to normal review. */
+/**
+ * Author withdraws a submission that hasn't been resolved yet. The article goes back to "approved" (it passed review
+ * before it went in, see EXCHANGE_ELIGIBLE_STATUSES), so the author can publish it the normal way.
+ */
 export async function cancelExchangeSubmission(opportunityId: string): Promise<ActionResult> {
   const user = await requireAuthor();
 
   const opportunity = await prisma.exchangeOpportunity.findUnique({ where: { id: opportunityId } });
   if (!opportunity) return { error: "Opportunity not found." };
   if (opportunity.authorId !== user.id) return { error: "Not your submission." };
-  if (!EXCHANGE_OPEN_STATUSES.includes(opportunity.status)) return { error: "This submission is already resolved." };
 
-  await prisma.$transaction([
-    prisma.exchangeOpportunity.update({ where: { id: opportunityId }, data: { status: "cancelled" } }),
-    prisma.article.update({
-      where: { id: opportunity.articleId },
-      data: { status: "in_review", destination: "main_app" },
-    }),
-  ]);
+  const done = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.exchangeOpportunity.updateMany({
+      where: { id: opportunityId, status: { in: EXCHANGE_OPEN_STATUSES } },
+      data: { status: "cancelled" },
+    });
+    if (claimed.count === 0) return false;
+    await tx.article.updateMany({
+      where: { id: opportunity.articleId, status: "pending_exchange" },
+      data: { status: "approved", destination: "main_app" },
+    });
+    return true;
+  });
+  if (!done) return { error: "This submission is already resolved." };
   await logEvent(opportunityId, user.id, "cancelled");
 
   revalidatePath("/exchange");
@@ -255,6 +263,16 @@ export async function approveExchangeOpportunity(opportunityId: string): Promise
   if (opportunity.agreedValue == null || !opportunity.agreedBrandName) {
     return { error: "Missing agreed terms." };
   }
+  // Two people: approving credits the author's wallet, so the person who recorded the agreed value can't also
+  // approve it. The newest recording counts (an agreement can be re-recorded before approval).
+  const recorded = await prisma.exchangeOpportunityEvent.findFirst({
+    where: { opportunityId, action: "agreement_recorded" },
+    orderBy: { createdAt: "desc" },
+    select: { actorId: true },
+  });
+  if (!recorded?.actorId || recorded.actorId === editor.id) {
+    return { error: "Another editor or an admin has to approve this: the person who recorded the agreed terms can't approve them too." };
+  }
 
   const value = Number(opportunity.agreedValue);
   const fee = feeFor("sponsorship", value);
@@ -317,10 +335,13 @@ export async function approveExchangeOpportunity(opportunityId: string): Promise
   return { ok: true };
 }
 
-/** Rejects the opportunity outright — the article returns to normal editorial review. */
+/**
+ * Rejects the opportunity outright. The article goes back to "approved" (it passed review before it went in), so the
+ * author can still publish it the normal way.
+ */
 export async function rejectExchangeOpportunity(opportunityId: string, note: string): Promise<ActionResult> {
   const editor = await requireEditor();
-  const text = note.trim();
+  const text = note.trim().slice(0, 2000);
   if (!text) return { error: "A reason is required." };
 
   const opportunity = await prisma.exchangeOpportunity.findUnique({
@@ -328,25 +349,27 @@ export async function rejectExchangeOpportunity(opportunityId: string, note: str
     include: { article: { select: { title: true } } },
   });
   if (!opportunity) return { error: "Opportunity not found." };
-  if (!EXCHANGE_EDITOR_STATUSES.includes(opportunity.status)) return { error: "This opportunity is already resolved." };
 
-  await prisma.$transaction([
-    prisma.exchangeOpportunity.update({
-      where: { id: opportunityId },
+  const done = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.exchangeOpportunity.updateMany({
+      where: { id: opportunityId, status: { in: EXCHANGE_EDITOR_STATUSES } },
       data: { status: "rejected", resolvedById: editor.id, resolvedAt: new Date() },
-    }),
-    prisma.article.update({
-      where: { id: opportunity.articleId },
-      data: { status: "in_review", destination: "main_app" },
-    }),
-    prisma.notification.create({
+    });
+    if (claimed.count === 0) return false;
+    await tx.article.updateMany({
+      where: { id: opportunity.articleId, status: "pending_exchange" },
+      data: { status: "approved", destination: "main_app" },
+    });
+    await tx.notification.create({
       data: {
         userId: opportunity.authorId,
         type: "exchange_rejected",
-        text: `Your Exchange Hub submission for "${opportunity.article.title}" was rejected: ${text}. It's back in the normal editorial queue.`,
+        text: `Your Exchange Hub submission for "${opportunity.article.title}" was rejected: ${text}. The article is still approved: you can publish it on Lens from Submit Article.`,
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!done) return { error: "This opportunity is already resolved." };
   await logEvent(opportunityId, editor.id, "rejected", text);
 
   revalidatePath("/editorial");

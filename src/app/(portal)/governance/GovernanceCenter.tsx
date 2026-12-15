@@ -8,6 +8,7 @@ import { formControlSm, formLabel, workspacePanel } from "@/components/ui/Form";
 import { KeyIcon, ShieldIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { fileEditorialAppeal, type EditorialAppealReason } from "../article/actions";
 
 const REASONS: { value: EditorialAppealReason; label: string }[] = [
@@ -29,13 +30,13 @@ const STATUS_PRESENTATION: Record<string, { label: string; tone: string }> = {
 const BYLAWS = [
   {
     icon: <ShieldIcon className="size-4 align-middle text-primary" />,
-    title: "Double-Blind Peer Review Policy",
-    body: "To eliminate confirmation bias, MYHitch Lens utilizes double-blind evaluation protocols for research publications. Neither reviewers nor authors are disclosed during validation. Disputes are routed to senior editorial councils.",
+    title: "Editorial Review Policy",
+    body: "Every article is reviewed by a Lens editor before it is published, alongside plagiarism and AI-text checks. Editors approve, ask for changes with a note, or decline. You can appeal a decision below.",
   },
   {
     icon: <KeyIcon className="size-4 align-middle text-primary" />,
-    title: "DRM Token Cryptographic Rights",
-    body: "Publications are timestamped and minted with decentralized Digital Rights Management (DRM) tokens. This secures metadata, proves authorship timestamps globally, and restricts unlawful scraper extraction.",
+    title: "Copyright & Reports",
+    body: "Authors keep the copyright in their work and choose its licence. Anyone can report an article that copies someone else's work; the Trust & Safety team reviews every report and can remove the article.",
   },
 ];
 
@@ -117,7 +118,7 @@ export function GovernanceCenter({
                       </span>
                       <p className="text-xs leading-[1.4] text-text-muted">{appeal.justify}</p>
                       <span className="text-right text-[10px] text-text-muted">
-                        Filed: {new Date(appeal.createdAt).toLocaleDateString()}
+                        Filed: <LocalTime iso={new Date(appeal.createdAt).toISOString()} dateOnly />
                       </span>
                     </div>
                   );

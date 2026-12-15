@@ -3,8 +3,12 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { ExchangeOpportunityStatus, ExchangeOpportunityType } from "@prisma/client";
 
-/** Article statuses an author can route into the Exchange Hub instead of publishing directly. */
-export const EXCHANGE_ELIGIBLE_STATUSES = ["draft", "in_review", "changes_requested", "approved"] as const;
+/**
+ * Article statuses an author can route into the Exchange Hub instead of publishing directly: only an article that
+ * passed review (originality check, and an editor where one reads it). Approving the deal publishes the article, so
+ * a draft or an article still in review would skip every check. Withdrawn or rejected, it returns to "approved".
+ */
+export const EXCHANGE_ELIGIBLE_STATUSES = ["approved"] as const;
 
 /**
  * Opportunity statuses that are still "in play" — not yet a final outcome. A submission awaiting MYHitch NexBoard's

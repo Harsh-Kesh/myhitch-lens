@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   }
 
   if (kind === "pdf" || kind === "image") {
-    const slot = takeAiSlot(session.user.id, "import", { dailyLimit: 20, cooldownMs: 3_000 });
+    const slot = await takeAiSlot(session.user.id, "import", { dailyLimit: 20, cooldownMs: 3_000 });
     if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: 429 });
   }
 

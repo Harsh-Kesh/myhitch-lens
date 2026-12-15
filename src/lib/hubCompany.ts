@@ -17,7 +17,14 @@ import {
   submissionAllowanceError,
   type CompanyAbility,
 } from "@/lib/companyArticles";
-import { getSeatUsage, inviteToCompany, pendingInvites, resolveLegalEntity, revokeCompanyInvite } from "@/lib/companyTeam";
+import {
+  getSeatUsage,
+  inviteToCompany,
+  pendingInvites,
+  removeCompanyMember,
+  resolveLegalEntity,
+  revokeCompanyInvite,
+} from "@/lib/companyTeam";
 import { MAX_EXTRA_SEATS } from "@/lib/plans";
 import { mintProvenance } from "@/lib/provenance";
 import { bearer, hubDenied, verifyHubToken } from "@/lib/hubAuth";
@@ -193,7 +200,17 @@ export async function openHubSession(input: {
       throw new HubError(409, "This email's Lens account belongs to another MYHitch account. Log in on the Lens website instead.");
     }
     await ensureCompany(existing.id, business);
-    if (!identity) await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+    if (!identity) {
+      await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+      // Linking by email trusts MYHitch to have verified that email; tell the owner so a wrong link is noticed.
+      await prisma.notification.create({
+        data: {
+          userId: existing.id,
+          type: "system",
+          text: `Your Lens account was linked to the MYHitch business "${businessName}", so it can open Lens from the MYHitch hub. If this wasn't you, contact Lens support.`,
+        },
+      });
+    }
     return existing.id;
   }
 
@@ -334,7 +351,7 @@ export async function removeMember(ctx: HubCompany, userId: string) {
   });
   if (!target) throw new HubError(404, "That member isn't part of your company.");
   if (target.isAdmin) throw new HubError(400, "Can't remove another owner.");
-  await prisma.orgMembership.delete({ where: { id: target.id } });
+  await removeCompanyMember(target.id, userId);
   refresh();
 }
 

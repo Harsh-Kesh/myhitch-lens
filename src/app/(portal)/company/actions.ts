@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { BillingError, setExtraSeats } from "@/lib/billing";
 import {
@@ -12,7 +13,13 @@ import {
   submissionAllowanceError,
   type CompanyAbility,
 } from "@/lib/companyArticles";
-import { inviteToCompany, pendingInvites, resolveLegalEntity, revokeCompanyInvite } from "@/lib/companyTeam";
+import {
+  inviteToCompany,
+  pendingInvites,
+  removeCompanyMember,
+  resolveLegalEntity,
+  revokeCompanyInvite,
+} from "@/lib/companyTeam";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { mintProvenance } from "@/lib/provenance";
 import type { OrgRole } from "@prisma/client";
@@ -42,12 +49,14 @@ async function requireMembership() {
 async function requireOwner() {
   const ctx = await requireMembership();
   if (!ctx.membership.isAdmin) throw new Error("Only the company owner can do this.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 
 async function requireAbility(ability: CompanyAbility) {
   const ctx = await requireMembership();
   if (!companyCan(ctx.membership, ability)) throw new Error("Not authorized for this action.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 
@@ -172,7 +181,7 @@ export async function removeSubAccount(userId: string): Promise<ActionResult> {
   if (!target) return { error: "That member isn't part of your company." };
   if (target.isAdmin) return { error: "Can't remove another owner." };
 
-  await prisma.orgMembership.delete({ where: { id: target.id } });
+  await removeCompanyMember(target.id, userId);
 
   revalidatePath("/company");
   return { ok: true };

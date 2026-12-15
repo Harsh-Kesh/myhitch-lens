@@ -12,9 +12,12 @@ import { personalAllowance, type AiAllowance } from "@/lib/research/access";
  * number, staff double); everyone else gets their plan's personal allowance.
  */
 
+/** Author AI tools log their uses in the same table (lib/aiClient.ts); they don't count against this allowance. */
+export const RESEARCH_ONLY = { NOT: { feature: { startsWith: "author:" } } };
+
 export async function aiAllowanceFor(userId: string, now = new Date()): Promise<AiAllowance> {
   const since = monthStart(now);
-  const [used, membership] = await Promise.all([prisma.aiUseLog.count({ where: { userId, createdAt: { gte: since } } }), findMembership(userId)]);
+  const [used, membership] = await Promise.all([prisma.aiUseLog.count({ where: { userId, createdAt: { gte: since }, ...RESEARCH_ONLY } }), findMembership(userId)]);
   const resetsAt = new Date(Date.UTC(since.getUTCFullYear(), since.getUTCMonth() + 1, 1)).toISOString();
   if (membership && institutionOpen(membership.institution.status)) {
     const inst = await prisma.institution.findUnique({ where: { id: membership.institution.id }, select: { studentAiAllowance: true } });
@@ -33,7 +36,7 @@ const COOLDOWN_MS = 3_000;
  * paper's AI use declaration.
  */
 export async function takeAiUse(userId: string, feature: string, paperId: string | null): Promise<{ ok: true; remaining: number } | { ok: false; error: string }> {
-  const last = await prisma.aiUseLog.findFirst({ where: { userId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const last = await prisma.aiUseLog.findFirst({ where: { userId, ...RESEARCH_ONLY }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   if (last && Date.now() - last.createdAt.getTime() < COOLDOWN_MS) return { ok: false, error: "Please wait a few seconds before trying again." };
   const a = await aiAllowanceFor(userId);
   if (a.used >= a.limit) {

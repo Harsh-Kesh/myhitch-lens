@@ -456,6 +456,13 @@
     flex-wrap: wrap;
     gap: 6px 18px;
   }
+  .lx-ftr-base nav a {
+    color: var(--ink-mute);
+    text-decoration: none;
+  }
+  .lx-ftr-base nav a:hover {
+    color: var(--sky-ink);
+  }
   .lx-ftr-base button {
     display: inline-flex;
     align-items: center;

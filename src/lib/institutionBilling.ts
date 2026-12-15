@@ -76,21 +76,37 @@ async function ensureCustomer(stripe: Stripe, institutionId: string): Promise<st
 
 export type InvoiceOutcome = { ok: true; invoiceId: string; viaStripe: boolean } | { ok: false; status: number; error: string };
 
+/** A repeat of the same invoice within this window is treated as a retry of the first (see createInstitutionInvoice). */
+const RETRY_WINDOW_MS = 24 * 3600_000;
+
 export async function createInstitutionInvoice(institutionId: string, input: InvoiceInput): Promise<InvoiceOutcome> {
   const inst = await prisma.institution.findUnique({ where: { id: institutionId }, select: { id: true, name: true } });
   if (!inst) return { ok: false, status: 404, error: "Institution not found." };
-  const record = await prisma.institutionInvoice.create({
-    data: {
-      institutionId,
-      description: input.description,
-      amountCents: input.amountCents,
-      currency: input.currency,
-      periodStart: input.periodStart ? new Date(input.periodStart) : null,
-      periodEnd: input.periodEnd ? new Date(input.periodEnd) : null,
-      dueAt: new Date(Date.now() + input.daysUntilDue * 86_400_000),
-    },
-    select: { id: true },
+
+  const fields = {
+    institutionId,
+    description: input.description,
+    amountCents: input.amountCents,
+    currency: input.currency,
+    periodStart: input.periodStart ? new Date(input.periodStart) : null,
+    periodEnd: input.periodEnd ? new Date(input.periodEnd) : null,
+  };
+  // NexBoard retries a call that timed out, which used to bill the institution twice. The same invoice (same
+  // institution, description, amount, currency and period) asked for again within a day is that retry: the first one
+  // is answered, or finished if Stripe failed part-way (Stripe's idempotency keys are per record, so nothing doubles).
+  const earlier = await prisma.institutionInvoice.findFirst({
+    where: { ...fields, createdAt: { gte: new Date(Date.now() - RETRY_WINDOW_MS) } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, stripeInvoiceId: true },
   });
+  if (earlier?.stripeInvoiceId) return { ok: true, invoiceId: earlier.id, viaStripe: true };
+
+  const record =
+    earlier ??
+    (await prisma.institutionInvoice.create({
+      data: { ...fields, dueAt: new Date(Date.now() + input.daysUntilDue * 86_400_000) },
+      select: { id: true },
+    }));
 
   const stripe = getBillingStripe();
   if (!stripe) return { ok: true, invoiceId: record.id, viaStripe: false };
@@ -113,8 +129,14 @@ export async function createInstitutionInvoice(institutionId: string, input: Inv
       { customer, invoice: created.id, amount: input.amountCents, currency: input.currency, description: input.description },
       { idempotencyKey: `lens-institution-invoice-item-${record.id}` },
     );
-    let invoice = await stripe.invoices.finalizeInvoice(created.id!, { auto_advance: false });
-    if (input.send) invoice = await stripe.invoices.sendInvoice(invoice.id!);
+    // On a retry the invoice may already be finalised (and sent): only a draft is finalised, and only then sent, so a
+    // retry never emails the institution a second time.
+    const current = await stripe.invoices.retrieve(created.id!);
+    let invoice = current;
+    if (current.status === "draft") {
+      invoice = await stripe.invoices.finalizeInvoice(created.id!, { auto_advance: false });
+      if (input.send) invoice = await stripe.invoices.sendInvoice(invoice.id!);
+    }
     await prisma.institutionInvoice.update({
       where: { id: record.id },
       data: { stripeInvoiceId: invoice.id, number: invoice.number, hostedUrl: invoice.hosted_invoice_url ?? null, status: invoice.status ?? "open" },

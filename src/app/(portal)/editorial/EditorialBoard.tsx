@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
+
+const noSubscribe = () => () => {};
 
 import { Button } from "@/components/ui/Button";
 import { formControl, formControlSm, formLabel } from "@/components/ui/Form";
@@ -19,10 +21,35 @@ import { RichContentRenderer, ArticlePreviewModal } from "@/components/ui/RichEd
 import { StandalonePreviewModal } from "../article/StandalonePreviewModal";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
-import type { ReviewQueueItem } from "@/lib/articles";
+import type { ReviewOriginality, ReviewQueueItem } from "@/lib/articles";
 import { approveAndPublish, rejectSubmission, requestRevisions } from "./actions";
 
-const EDITORS = ["Editor Sarah Vance", "Assoc. Editor Alex Rostova", "Mod Team Auto"];
+const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n * 10) / 10}%`);
+
+/** The originality review as it really is: its numbers when it finished, otherwise what state it's in. */
+function originalityLabel(o: ReviewOriginality | null): { text: string; tone: "ok" | "warn" | "muted" } {
+  if (!o) return { text: "Originality: not checked", tone: "muted" };
+  if (o.state === "pending") return { text: "Originality: checking…", tone: "muted" };
+  if (o.state === "error") return { text: "Originality: check failed", tone: "warn" };
+  return { text: `Plagiarism ${pct(o.plagiarismPercent)} · AI ${pct(o.aiPercent)}`, tone: o.passed ? "ok" : "warn" };
+}
+
+function OriginalityBadge({ o }: { o: ReviewOriginality | null }) {
+  const { text, tone } = originalityLabel(o);
+  return (
+    <span
+      className={cn(
+        "rounded px-2 py-0.5 font-bold",
+        tone === "ok" && "bg-[rgba(5,150,105,0.1)] text-success",
+        tone === "warn" && "bg-warning/10 text-warning",
+        tone === "muted" && "bg-bg-tertiary text-text-muted",
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
 // Blank = publish now. (It used to default to a fixed 21 July 2026, which backdated every approval that
 // didn't change it, and so also filed it under the wrong month's magazine issue.)
 const DEFAULT_SCHEDULE = "";
@@ -34,8 +61,8 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // False while rendering on the server and hydrating, true after: local times only appear in the browser.
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const localDateTime = (iso: string) =>
     mounted
       ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -47,56 +74,59 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
-  const [assignee, setAssignee] = useState(EDITORS[0]);
   const [scheduleDate, setScheduleDate] = useState(DEFAULT_SCHEDULE);
   const [showPreview, setShowPreview] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const selected = queue.find((item) => item.id === selectedId) ?? null;
-  const avgScore = queue.length
-    ? Math.round(queue.reduce((sum, item) => sum + item.aiScore, 0) / queue.length)
-    : 0;
-  const highQuality = queue.filter((item) => item.aiScore > 90).length;
+  const checked = queue.filter((item) => item.originality?.state === "completed").length;
+  const flagged = queue.filter((item) => item.originality?.state === "completed" && item.originality.passed === false).length;
 
   function reset() {
     setSelectedId(null);
     setFeedback("");
+    setActionError(null);
+  }
+
+  /** Runs an editor action; a refusal (already handled by someone else, wrong status) is shown, not thrown. */
+  function run(action: () => Promise<{ error: string } | { ok: true }>, done?: string) {
+    setActionError(null);
+    startTransition(async () => {
+      const result = await action().catch(() => ({ error: "That didn't work. Please try again." }));
+      if ("error" in result) {
+        setActionError(result.error);
+        router.refresh();
+        return;
+      }
+      reset();
+      router.refresh();
+      if (done) alert(done);
+    });
   }
 
   function doApprove(id: string) {
-    startTransition(async () => {
-      await approveAndPublish(id, scheduleDate || undefined);
-      reset();
-      router.refresh();
-      alert("Approved and published successfully.");
-    });
+    // The schedule field is the editor's local time; send it as an absolute instant.
+    const when = scheduleDate ? new Date(scheduleDate).toISOString() : undefined;
+    run(() => approveAndPublish(id, when), when ? "Approved and scheduled." : "Approved and published.");
   }
 
   function doRevise(id: string) {
     const text = feedback.trim();
     if (!text) {
-      alert("Please write comments or revision requirements for the author.");
+      setActionError("Write comments or revision requirements for the author first.");
       return;
     }
-    startTransition(async () => {
-      await requestRevisions(id, text, assignee);
-      reset();
-      router.refresh();
-      alert("Revision request sent to the author.");
-    });
+    run(() => requestRevisions(id, text), "Revision request sent to the author.");
   }
 
   function doReject(id: string) {
     const text = feedback.trim();
     if (!text) {
-      alert("Please write a reason for rejecting — the author will see it and can appeal.");
+      setActionError("Write a reason for rejecting first: the author will see it and can appeal.");
       return;
     }
     if (!confirm("Reject this submission? The author will be notified with your reason.")) return;
-    startTransition(async () => {
-      await rejectSubmission(id, text);
-      reset();
-      router.refresh();
-    });
+    run(() => rejectSubmission(id, text));
   }
 
   // Full-screen review view when an article is selected
@@ -111,17 +141,8 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
           >
             ← Back to Queue
           </button>
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                "rounded px-2 py-0.5 text-xs font-bold",
-                selected.aiScore > 90
-                  ? "bg-[rgba(5,150,105,0.1)] text-success"
-                  : "bg-primary-glow text-primary",
-              )}
-            >
-              AI Score: {selected.aiScore}/100
-            </span>
+          <div className="flex items-center gap-2 text-xs">
+            <OriginalityBadge o={selected.originality} />
             <Button
               variant="secondary"
               size="sm"
@@ -186,28 +207,38 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
             {/* AI review report */}
             <div className="rounded-xl border border-line bg-bg-secondary p-5">
               <h4 className="mb-3 flex items-center gap-1.5 font-heading text-[13.5px] font-bold text-primary">
-                <CpuIcon className="size-4 align-middle text-primary" /> AI Automated Review
+                <CpuIcon className="size-4 align-middle text-primary" /> Originality Review
               </h4>
-              <div className="flex flex-col gap-3">
-                <div className={checkItem}>
-                  <span className="text-text-muted">Grammar &amp; Plagiarism:</span>
-                  <span className="inline-flex items-center gap-1 text-success">
-                    <CheckIcon className="size-3 align-middle" strokeWidth={3} /> Passed ({selected.plagiarism})
-                  </span>
+              {selected.originality?.state === "completed" ? (
+                <div className="flex flex-col gap-3">
+                  <div className={checkItem}>
+                    <span className="text-text-muted">Plagiarism:</span>
+                    <span className={cn("inline-flex items-center gap-1", selected.originality.plagiarismPassed ? "text-success" : "text-danger")}>
+                      {selected.originality.plagiarismPassed && <CheckIcon className="size-3 align-middle" strokeWidth={3} />}
+                      {pct(selected.originality.plagiarismPercent)} {selected.originality.plagiarismPassed ? "within the limit" : "over the limit"}
+                    </span>
+                  </div>
+                  <div className={checkItem}>
+                    <span className="text-text-muted">AI-written text:</span>
+                    {selected.originality.aiPassed === null ? (
+                      <span className="text-text-muted">not checked</span>
+                    ) : (
+                      <span className={cn("inline-flex items-center gap-1", selected.originality.aiPassed ? "text-success" : "text-danger")}>
+                        {selected.originality.aiPassed && <CheckIcon className="size-3 align-middle" strokeWidth={3} />}
+                        {pct(selected.originality.aiPercent)} {selected.originality.aiPassed ? "within the limit" : "over the limit"}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className={checkItem}>
-                  <span className="text-text-muted">Readability:</span>
-                  <span>{selected.readability}</span>
-                </div>
-                <div className={checkItem}>
-                  <span className="text-text-muted">Sentiment:</span>
-                  <span>{selected.sentiment}</span>
-                </div>
-                <div className={checkItem}>
-                  <span className="text-text-muted">Quality Score:</span>
-                  <span className="font-bold text-success">{selected.aiScore}/100</span>
-                </div>
-              </div>
+              ) : (
+                <p className="text-[12px] text-text-muted">
+                  {selected.originality?.state === "pending"
+                    ? "The plagiarism and AI-content check is still running."
+                    : selected.originality?.state === "error"
+                      ? "The plagiarism and AI-content check couldn't run for this article. Review it manually."
+                      : "No plagiarism or AI-content check has run for this article. Review it manually."}
+                </p>
+              )}
             </div>
 
             {/* Legal and compliance review, plus what the author agreed to */}
@@ -287,13 +318,6 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
                 />
               </div>
 
-              <div className="mb-4">
-                <label htmlFor="editorAssignee" className={formLabel}>Assign Editor</label>
-                <select id="editorAssignee" className={formControlSm} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-                  {EDITORS.map((editor) => <option key={editor}>{editor}</option>)}
-                </select>
-              </div>
-
               {selected.destination === "exchange_hub" ? (
                 <div className="mb-5 rounded-lg border border-warning/30 bg-warning/5 p-3 text-[12px] text-text-main">
                   The author flagged this for the Exchange Hub, not direct publication. It&apos;ll leave this queue
@@ -326,6 +350,11 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
                   Reject
                 </Button>
               </div>
+              {actionError && (
+                <p role="alert" className="mt-3 rounded-md border border-danger/30 bg-danger/5 p-2.5 text-[12px] text-danger">
+                  {actionError}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -370,8 +399,8 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
 
       <div className="mb-6 grid grid-cols-3 gap-4 max-[560px]:grid-cols-1">
         <StatChip icon={<ColumnsIcon className="size-4" />} value={queue.length} label="Pending" />
-        <StatChip icon={<BarChartIcon className="size-4" />} value={avgScore || "—"} label="Avg AI score" />
-        <StatChip icon={<CheckIcon className="size-4" strokeWidth={3} />} value={highQuality} label="High quality" accent />
+        <StatChip icon={<BarChartIcon className="size-4" />} value={checked} label="Originality checked" />
+        <StatChip icon={<CheckIcon className="size-4" strokeWidth={3} />} value={flagged} label="Over a limit" accent />
       </div>
 
       <div className={dashCard}>
@@ -408,16 +437,7 @@ export function EditorialBoard({ queue }: { queue: ReviewQueueItem[] }) {
                 <div className="mb-2 text-[14.5px] font-semibold">{item.title}</div>
                 <div className="mb-2 flex items-center justify-between text-[11.5px]">
                   <span>By {item.author}</span>
-                  <span
-                    className={cn(
-                      "rounded px-2 py-0.5 font-bold",
-                      item.aiScore > 90
-                        ? "bg-[rgba(5,150,105,0.1)] text-success"
-                        : "bg-primary-glow text-primary",
-                    )}
-                  >
-                    AI Score: {item.aiScore}
-                  </span>
+                  <OriginalityBadge o={item.originality} />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {item.priority && (

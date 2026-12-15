@@ -85,7 +85,7 @@ export async function listPublicArticles(opts: {
   if (opts.category) and.push({ category: { slug: opts.category } });
   if (opts.q) {
     // Every word has to match somewhere, as the website's Explore search narrows as you type.
-    for (const word of opts.q.split(/s+/).filter(Boolean).slice(0, 8)) {
+    for (const word of opts.q.split(/\s+/).filter(Boolean).slice(0, 8)) {
       and.push({
         OR: [
           { title: { contains: word, mode: "insensitive" } },

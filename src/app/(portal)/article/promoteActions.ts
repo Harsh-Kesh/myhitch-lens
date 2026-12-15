@@ -1,7 +1,7 @@
 "use server";
 
 import { auth } from "@/auth";
-import { takeAiSlot } from "@/lib/aiClient";
+import { aiErrorMessage, takeAiSlot } from "@/lib/aiClient";
 import { isSuspended } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { generateSocialPosts, type SocialPosts } from "@/lib/socialPosts";
@@ -40,14 +40,14 @@ export async function createSocialPosts(articleId: string): Promise<{ error: str
   const loaded = await loadOwnArticle(articleId);
   if ("error" in loaded) return loaded;
 
-  const slot = takeAiSlot(loaded.userId, "social");
+  const slot = await takeAiSlot(loaded.userId, "social");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { posts: await generateSocialPosts(loaded.title, loaded.summary, loaded.text) };
   } catch (err) {
     console.error("[createSocialPosts]", err);
-    return { error: err instanceof Error ? err.message : "Couldn't write the posts. Please try again." };
+    return { error: aiErrorMessage(err, "Couldn't write the posts. Please try again.") };
   }
 }
 
@@ -66,13 +66,13 @@ export async function translateOwnArticle(
   }
 
   // Translations are the longest requests, so keep this one tighter than the others.
-  const slot = takeAiSlot(loaded.userId, "translate", { dailyLimit: 20, cooldownMs: 8_000 });
+  const slot = await takeAiSlot(loaded.userId, "translate", { dailyLimit: 20, cooldownMs: 8_000 });
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { translation: await translateArticleText(loaded.title, loaded.text, languageCode), language };
   } catch (err) {
     console.error("[translateOwnArticle]", err);
-    return { error: err instanceof Error ? err.message : "The translation failed. Please try again." };
+    return { error: aiErrorMessage(err, "The translation failed. Please try again.") };
   }
 }

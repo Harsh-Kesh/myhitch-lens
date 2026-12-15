@@ -17,7 +17,7 @@ import { getEntitlements, getSubmissionAllowance, upgradeMessage } from "@/lib/e
 import { studentMembership } from "@/lib/research/studentDashboard";
 import { pagesNeeded } from "@/lib/magazinePagination";
 import { isEligibleToSubmit } from "@/lib/verification";
-import { takeAiSlot } from "@/lib/aiClient";
+import { aiErrorMessage, takeAiSlot } from "@/lib/aiClient";
 import {
   articleJsonToText,
   checkWriting,
@@ -154,12 +154,26 @@ export async function saveDraft(input: {
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
-    select: { authorId: true, status: true },
+    select: {
+      authorId: true,
+      status: true,
+      title: true,
+      content: true,
+      researchPaper: { select: { members: { where: { role: { in: ["supervisor", "co_supervisor"] } }, select: { id: true }, take: 1 } } },
+    },
   });
   if (!article) return { error: "Article not found." };
   if (article.authorId !== session.user.id) return { error: "Not your article." };
   if (article.status !== "draft" && article.status !== "changes_requested") {
     return { error: "Article is not editable." };
+  }
+  // A supervised paper publishes exactly what the supervisor approved: its text changes only in the Research Studio
+  // (which asks for approval again) and comes here by sending the paper again.
+  // (Saving the same text again, as the Submit button does first, is fine.)
+  const changesText =
+    (input.title !== undefined && input.title !== article.title) || (input.content !== undefined && input.content !== article.content);
+  if (changesText && article.researchPaper?.members.length) {
+    return { error: "This article comes from a supervised Research Studio paper. Change it in the Research Studio and send it again." };
   }
 
   const data: Record<string, unknown> = {};
@@ -374,10 +388,8 @@ export async function submitForReview(input: {
       },
       aiScores: {
         readTimeMin: Math.max(1, Math.ceil(words / 150)),
-        aiScore: 89 + Math.floor(Math.random() * 10),
-        plagiarism: "0.4% detected",
-        readability: "Good (Flesch: 65)",
-        sentiment: "Highly Analytical",
+        // No quality numbers here: the editor board shows the real originality review (ArticleReview) or says
+        // it hasn't run. (It used to store a random "AI score" and a fixed "0.4% plagiarism" at this point.)
         ...(seo ? { seo } : {}),
         // What was checked and what the author agreed to, kept with the article for editors and for the record.
         legalReview: storedReview,
@@ -565,14 +577,14 @@ export async function checkArticleWriting(
     return { error: `Write at least ${MIN_CHECK_WORDS} words before running a writing check.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "writing-check");
+  const slot = await takeAiSlot(session.user.id, "writing-check");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { result: await checkWriting(text) };
   } catch (err) {
     console.error("[checkArticleWriting]", err);
-    return { error: err instanceof Error ? err.message : "Writing check failed. Please try again." };
+    return { error: aiErrorMessage(err, "Writing check failed. Please try again.") };
   }
 }
 
@@ -748,7 +760,7 @@ export async function runPreSubmitChecklist(input: {
   if (words < 20) {
     items.push({ id: "ai-review", status: "warn", label: "AI content review skipped", detail: "Write at least 20 words first." });
   } else {
-    const slot = takeAiSlot(userId, "presubmit-review");
+    const slot = await takeAiSlot(userId, "presubmit-review");
     if (!slot.ok) {
       items.push({ id: "ai-review", status: "warn", label: "AI content review skipped", detail: slot.error });
     } else {
@@ -807,7 +819,7 @@ export async function runLegalReview(input: {
     return { error: `Write at least ${MIN_CHECK_WORDS} words before submitting.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "legal");
+  const slot = await takeAiSlot(session.user.id, "legal");
   if (!slot.ok) return { error: slot.error };
 
   const author = await prisma.user.findUnique({
@@ -848,14 +860,14 @@ export async function suggestArticleSeo(
     return { error: `Write at least ${MIN_CHECK_WORDS} words before asking for search metadata.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "seo");
+  const slot = await takeAiSlot(session.user.id, "seo");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { result: await suggestSeo(text, title.slice(0, 300), excerpt.slice(0, 400)) };
   } catch (err) {
     console.error("[suggestArticleSeo]", err);
-    return { error: err instanceof Error ? err.message : "Suggestions failed. Please try again." };
+    return { error: aiErrorMessage(err, "Suggestions failed. Please try again.") };
   }
 }
 
@@ -881,7 +893,7 @@ export async function getLayoutHints(
     return { error: `Write at least ${MIN_CHECK_WORDS} words before asking for layout hints.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "layout");
+  const slot = await takeAiSlot(session.user.id, "layout");
   if (!slot.ok) return { error: slot.error };
 
   try {
@@ -892,7 +904,7 @@ export async function getLayoutHints(
     return { hints, pages: pageBreakdown(text), maxPages: entitlements.maxPagesPerArticle };
   } catch (err) {
     console.error("[getLayoutHints]", err);
-    return { error: err instanceof Error ? err.message : "Layout hints failed. Please try again." };
+    return { error: aiErrorMessage(err, "Layout hints failed. Please try again.") };
   }
 }
 
@@ -921,14 +933,14 @@ export async function rewriteSelectedText(
   }
 
   // Rewriting is iterative (try, tweak, try again), so allow a quicker cadence than the other tools.
-  const slot = takeAiSlot(session.user.id, "rewrite", { dailyLimit: 100, cooldownMs: 1_500 });
+  const slot = await takeAiSlot(session.user.id, "rewrite", { dailyLimit: 100, cooldownMs: 1_500 });
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { text: await rewriteText(passage, action, wanted) };
   } catch (err) {
     console.error("[rewriteSelectedText]", err);
-    return { error: err instanceof Error ? err.message : "Rewrite failed. Please try again." };
+    return { error: aiErrorMessage(err, "Rewrite failed. Please try again.") };
   }
 }
 
@@ -941,14 +953,14 @@ export async function suggestMediaText(
   const suspendedError = await checkNotSuspended(session.user.id);
   if (suspendedError) return suspendedError;
 
-  const slot = takeAiSlot(session.user.id, "image-text");
+  const slot = await takeAiSlot(session.user.id, "image-text");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { result: await suggestImageText(String(src), articleTitle.slice(0, 300)) };
   } catch (err) {
     console.error("[suggestMediaText]", err);
-    return { error: err instanceof Error ? err.message : "Suggestions failed. Please try again." };
+    return { error: aiErrorMessage(err, "Suggestions failed. Please try again.") };
   }
 }
 
@@ -966,14 +978,14 @@ export async function suggestArticleTags(
     return { error: `Write at least ${MIN_CHECK_WORDS} words before asking for tag ideas.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "tags");
+  const slot = await takeAiSlot(session.user.id, "tags");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { result: await suggestTags(text, title.slice(0, 300), await listTags(), await categoryNames()) };
   } catch (err) {
     console.error("[suggestArticleTags]", err);
-    return { error: err instanceof Error ? err.message : "Suggestions failed. Please try again." };
+    return { error: aiErrorMessage(err, "Suggestions failed. Please try again.") };
   }
 }
 
@@ -991,13 +1003,13 @@ export async function suggestArticleTitleAndExcerpt(
     return { error: `Write at least ${MIN_CHECK_WORDS} words before asking for title and excerpt ideas.` };
   }
 
-  const slot = takeAiSlot(session.user.id, "title-excerpt");
+  const slot = await takeAiSlot(session.user.id, "title-excerpt");
   if (!slot.ok) return { error: slot.error };
 
   try {
     return { result: await suggestTitleAndExcerpt(text, currentTitle.slice(0, 300)) };
   } catch (err) {
     console.error("[suggestArticleTitleAndExcerpt]", err);
-    return { error: err instanceof Error ? err.message : "Suggestions failed. Please try again." };
+    return { error: aiErrorMessage(err, "Suggestions failed. Please try again.") };
   }
 }

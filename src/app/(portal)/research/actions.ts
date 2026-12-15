@@ -48,6 +48,7 @@ import {
   deletePaper,
   deleteReference,
   importReferences,
+  loadPaper,
   paperFor,
   parseSections,
   removeMember,
@@ -66,7 +67,10 @@ import {
   type R,
   type ReportView,
 } from "@/lib/research/papers";
+import { docOfView, metaOfView, paperDocumentHtml } from "@/lib/research/document";
+import { checkArticleAgainstPaper } from "@/lib/research/publishCheck";
 import { countWords, htmlToText } from "@/lib/research/render";
+import { answerSupervision, cancelSupervision, endSupervision, requestSupervision, setSupervisorProfile } from "@/lib/research/supervision";
 import { templateById } from "@/lib/research/templates";
 
 /**
@@ -361,7 +365,8 @@ export async function plainSummaryAction(paperId: string) {
 /**
  * Send the paper to Lens publishing: it becomes (or updates) an article draft, which the author then submits through
  * the usual flow (category, tags, their institution, Lens's checks). The browser converts the finished paper to the
- * article editor's format; this checks every rule first.
+ * article editor's format; this checks every rule first, and that the converted article is the paper as stored here
+ * (so a supervised paper publishes exactly what the supervisor approved).
  */
 export async function sendToPublishingAction(paperId: string, contentJson: string): Promise<ActionResult<{ articleId: string }>> {
   const userId = await me();
@@ -379,11 +384,16 @@ export async function sendToPublishingAction(paperId: string, contentJson: strin
   if (p.embargoUntil && p.embargoUntil.getTime() > Date.now()) return { ok: false, error: `This paper is under embargo until ${p.embargoUntil.toISOString().slice(0, 10)}.` };
   if (p.members.length && p.status !== "approved" && p.status !== "sent") return { ok: false, error: "Your supervisor needs to approve the paper first." };
   if (typeof contentJson !== "string" || contentJson.length > 3_000_000) return { ok: false, error: "The paper is too large to publish as one article." };
-  try {
-    const parsed = JSON.parse(contentJson) as { type?: string };
-    if (parsed?.type !== "doc") throw new Error("not a doc");
-  } catch {
-    return { ok: false, error: "The paper couldn't be converted. Please try again." };
+  const view = await loadPaper(userId, paperId);
+  if (!view) return { ok: false, error: "Paper not found." };
+  // Same rendering as the Publish tab uses in the browser.
+  const storedHtml = paperDocumentHtml(docOfView(view), metaOfView(view), { titlePage: false, mathAs: "text", headingLevel: 2 });
+  const check = checkArticleAgainstPaper(contentJson, storedHtml);
+  if (!check.ok) {
+    return {
+      ok: false,
+      error: check.reason === "unreadable" ? "The paper couldn't be converted. Please try again." : "The paper changed while it was being sent (perhaps in another tab). Reload the page and send it again.",
+    };
   }
 
   const template = templateById(p.paperType);
@@ -392,15 +402,30 @@ export async function sendToPublishingAction(paperId: string, contentJson: strin
   const fields = { title: p.title, summary: p.abstract.slice(0, 300), content: contentJson, contentType: template.contentType, license: p.license, template: `${RESEARCH_TEMPLATE_PREFIX}${p.paperType}`, templateVersion: null };
   let articleId: string;
   if (p.article && (p.article.status === "draft" || p.article.status === "changes_requested")) {
-    await prisma.article.update({ where: { id: p.article.id }, data: fields });
+    // Only while the author can still edit it: the update is conditional, so it can't overwrite one just submitted.
+    const updated = await prisma.article.updateMany({ where: { id: p.article.id, status: p.article.status }, data: fields });
+    if (updated.count === 0) return { ok: false, error: "The article was submitted meanwhile. Reload the page." };
     articleId = p.article.id;
+  } else if (p.article && p.article.status !== "rejected" && p.article.status !== "archived") {
+    // Already submitted, in review, scheduled or published: sending again would make a second copy of the paper.
+    return {
+      ok: false,
+      error: p.article.status === "published" ? "This paper is already published on Lens." : "This paper is already with Lens publishing. You can change it again if the editors send it back.",
+    };
   } else {
+    // First time, or the earlier article was rejected or archived: a new article.
     const category = await prisma.category.findFirst({ select: { id: true } });
     if (!category) return { ok: false, error: "Publishing isn't set up yet (no categories)." };
     const article = await prisma.article.create({
       data: { ...fields, slug: `draft-${Date.now().toString(36)}`, status: "draft", lane: "public", format: "magazine", authorId: userId, categoryId: category.id },
       select: { id: true },
     });
+    // Link it only if no other send (a double click, another tab) linked one first; otherwise drop this copy.
+    const linked = await prisma.researchPaper.updateMany({ where: { id: paperId, articleId: p.articleId }, data: { articleId: article.id } });
+    if (linked.count === 0) {
+      await prisma.article.delete({ where: { id: article.id } }).catch(() => undefined);
+      return { ok: false, error: "This paper was just sent from somewhere else. Reload the page." };
+    }
     articleId = article.id;
   }
   await prisma.researchPaper.update({ where: { id: paperId }, data: { articleId, status: "sent" } });
@@ -459,6 +484,32 @@ export async function requestMentorAction(mentorId: string, message: string): Pr
 
 export async function answerMentorRequestAction(requestId: string, accept: boolean): Promise<ActionResult> {
   return wrap(await answerMentorRequest(await me(), requestId, accept), ["/research/mentors"]);
+}
+
+// ---------------------------------------------------------------------------
+// Supervision (lib/research/supervision.ts); the chat itself goes through /api/research/supervision
+// ---------------------------------------------------------------------------
+
+const SUPERVISION_PATHS = ["/research/supervisors", "/research/supervising"];
+
+export async function requestSupervisionAction(input: { lecturerId: string; paperId: string; topic: string; message: string }): Promise<ActionResult<{ id: string }>> {
+  return wrap(await requestSupervision(await me(), input), SUPERVISION_PATHS);
+}
+
+export async function answerSupervisionAction(requestId: string, accept: boolean, note?: string): Promise<ActionResult> {
+  return wrap(await answerSupervision(await me(), requestId, accept, note ?? ""), [...SUPERVISION_PATHS, `/research/supervision/${requestId}`]);
+}
+
+export async function cancelSupervisionAction(requestId: string): Promise<ActionResult> {
+  return wrap(await cancelSupervision(await me(), requestId), SUPERVISION_PATHS);
+}
+
+export async function endSupervisionAction(requestId: string): Promise<ActionResult> {
+  return wrap(await endSupervision(await me(), requestId), [...SUPERVISION_PATHS, `/research/supervision/${requestId}`]);
+}
+
+export async function setSupervisorProfileAction(acceptingStudents: boolean, researchAreas: string[]): Promise<ActionResult> {
+  return wrap(await setSupervisorProfile(await me(), { acceptingStudents, researchAreas }), SUPERVISION_PATHS);
 }
 
 export async function savePortfolioAction(input: { portfolioPublic: boolean; education: string }): Promise<ActionResult> {

@@ -13,7 +13,7 @@ export function AcademicFeedBanner({ enabled, institution }: { enabled: boolean;
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-bg-secondary text-primary">
         <GraduationCapIcon className="size-5" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[min(100%,16rem)] flex-1">
         <p className="font-heading text-[15px] font-bold text-text-main">
           Lens Academic{enabled ? "" : " · for universities"}
         </p>

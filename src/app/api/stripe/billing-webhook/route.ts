@@ -61,9 +61,9 @@ export async function POST(request: Request) {
       }
       case "invoice.payment_failed":
       case "invoice.paid": {
-        const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
+        const invoice = event.data.object as Stripe.Invoice;
         if (await syncInstitutionInvoice(invoice)) break;
-        const ref = invoice.subscription;
+        const ref = invoiceSubscriptionRef(invoice);
         if (ref) {
           const id = typeof ref === "string" ? ref : ref.id;
           await syncSubscription(await stripe.subscriptions.retrieve(id));
@@ -83,6 +83,17 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ received: true });
+}
+
+type SubRef = string | { id: string } | null | undefined;
+
+/**
+ * The subscription an invoice bills. Newer Stripe API versions keep it under parent.subscription_details; older ones
+ * had it at the top level. Read both, so the webhook works whichever version the account sends.
+ */
+function invoiceSubscriptionRef(invoice: Stripe.Invoice): SubRef {
+  const loose = invoice as unknown as { subscription?: SubRef; parent?: { subscription_details?: { subscription?: SubRef } | null } | null };
+  return loose.parent?.subscription_details?.subscription ?? loose.subscription ?? null;
 }
 
 export const dynamic = "force-dynamic";

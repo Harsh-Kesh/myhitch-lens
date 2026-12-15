@@ -296,6 +296,7 @@ const ROLE_NAMES: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   editor: "Editor",
+  lecturer: "Lecturer",
   staff: "Staff",
   student: "Student",
 };
@@ -310,6 +311,13 @@ function perks(role: string): string[] {
       "Your own Student Dashboard and the Research Studio",
       "Write, cite and check your work before you hand it in",
       "Your university's integrity and AI rules, built in",
+    ];
+  }
+  if (role === "lecturer") {
+    return [
+      "Students at your university can request you as their supervisor",
+      "Review, comment on and approve the papers you supervise",
+      "Chat live with the students you take on",
     ];
   }
   if (role === "owner") {

@@ -15,6 +15,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Welcome to Lens Academic" };
 
+/** The author door: lands on the role's home, never back on the student pages. */
+const AS_AUTHOR = "/auth/landing?flow=author";
+
 /**
  * Student sign-in, first time: a short welcome (name, school, level of study, the university's integrity and AI rules)
  * before the Student Dashboard. Also where a student waits for approval, and where an account that matched no
@@ -73,9 +76,32 @@ export default async function StudentWelcomePage() {
           </p>
           <div className="flex flex-col gap-3">
             <Option href="/academic" title="Ask your university to add you" text="Your lecturer or library can invite this email. Not on Lens Academic yet? Share it with them." />
-            <Option href="/auth/landing" title="Continue as an author" text="Use Lens on your own. You can join your university later; your papers come with you." />
+            <Option href={AS_AUTHOR} title="Continue as an author" text="Use Lens on your own. You can join your university later; your papers come with you." />
           </div>
           <p className="text-[13px] text-text-muted">Signed in with the wrong email?</p>
+          <SignOut />
+        </Card>
+      ) : null}
+
+      {state.kind === "full" ? (
+        <Card>
+          <h1 className="font-heading text-[26px] font-bold text-text-main">{state.institution.name} has no student places left</h1>
+          <p className="text-[14.5px] leading-relaxed text-text-muted">
+            Your email belongs to {state.institution.name}, but its Lens Academic plan is full right now. Ask your lecturer or library to free a place or
+            invite you, and sign in again once they have.
+          </p>
+          <Option href={AS_AUTHOR} title="Continue as an author" text="Use Lens on your own meanwhile. Your papers come with you when you join." />
+          <SignOut />
+        </Card>
+      ) : null}
+
+      {state.kind === "closed" ? (
+        <Card>
+          <h1 className="font-heading text-[26px] font-bold text-text-main">{state.institution.name}&apos;s Lens Academic is paused</h1>
+          <p className="text-[14.5px] leading-relaxed text-text-muted">
+            Your Student Dashboard opens again once your university&apos;s account is active. Your papers are kept. Your lecturer or library can tell you more.
+          </p>
+          <Option href={AS_AUTHOR} title="Continue as an author" text="Use Lens on your own meanwhile." />
           <SignOut />
         </Card>
       ) : null}

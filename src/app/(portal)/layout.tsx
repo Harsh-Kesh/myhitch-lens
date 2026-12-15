@@ -24,8 +24,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const role = session.user.role as UserRole;
   const name = session.user.name ?? "";
   const isStaff = role === "editor" || role === "admin";
-  const showExchange = isStaff || role === "corporate" || (await getEntitlements(session.user.id)).sponsoredArticles;
-  const [pendingReviewCount, { items: notifications, unreadCount }, profile, academic, hasPapers] = await Promise.all([
+  // everything the shell needs goes out at once: one database round-trip of waiting, not several in a row
+  const [entitlements, pendingReviewCount, { items: notifications, unreadCount }, profile, academic, hasPapers] = await Promise.all([
+    isStaff || role === "corporate" ? Promise.resolve(null) : getEntitlements(session.user.id),
     ["editor", "admin"].includes(role)
       ? prisma.article.count({ where: { status: "in_review", ...notCompanyArticle } })
       : Promise.resolve(0),
@@ -35,6 +36,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     academicAccessFor(session.user.id).catch(() => ({ enabled: false, institution: null, role: null, console: false, pendingInvites: 0 })),
     hasResearchPapers(session.user.id).catch(() => false),
   ]);
+  const showExchange = isStaff || role === "corporate" || !!entitlements?.sponsoredArticles;
 
   return (
     <>

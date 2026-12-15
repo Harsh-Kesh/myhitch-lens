@@ -17,9 +17,13 @@ const NOTIFICATION_DOT: Record<string, string> = { publish: "bg-primary", system
 export default async function ReaderDashboardPage() {
   const session = await auth();
   // A university's students work from the Student Dashboard.
-  if (session?.user?.id && (await studentMembership(session.user.id))) redirect("/student");
+  // both read together; a student is still sent to their own dashboard
+  const [student, { saved, followed, notifications }] = await Promise.all([
+    session?.user?.id ? studentMembership(session.user.id) : Promise.resolve(null),
+    getReaderSpace(session!.user.id),
+  ]);
+  if (student) redirect("/student");
   const name = session?.user?.name ?? "Reader";
-  const { saved, followed, notifications } = await getReaderSpace(session!.user.id);
 
   return (
     <>
@@ -32,7 +36,7 @@ export default async function ReaderDashboardPage() {
       </div>
 
       <div className="grid grid-cols-[1.35fr_0.65fr] gap-7 max-[992px]:grid-cols-1">
-        <div className="flex flex-col gap-7">
+        <div className="flex min-w-0 flex-col gap-7">
           {/* Bookmarks */}
           <div className={dashCard}>
             <h3 className={dashHeading}>
@@ -51,7 +55,7 @@ export default async function ReaderDashboardPage() {
               ) : (
                 saved.map((article) => (
                   <div key={article.id} className="group flex w-full items-center justify-between gap-4 rounded-lg border border-line bg-bg-primary px-4 py-3 transition-all duration-200 hover:border-primary hover:shadow-card max-[480px]:flex-col max-[480px]:items-start max-[480px]:gap-3">
-                    <Link href={`/article?id=${article.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Link href={`/article?id=${article.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5 max-[480px]:w-full">
                       <span className="inline-flex w-fit rounded bg-primary-glow px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase">{article.category}</span>
                       <span className="truncate text-sm font-semibold text-text-main transition-colors group-hover:text-primary">{article.title}</span>
                       <span className="text-[11px] text-text-muted">By {article.author}</span>
@@ -75,7 +79,7 @@ export default async function ReaderDashboardPage() {
                 followed.map((author) => (
                   <div key={author.id} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-bg-primary px-4 py-3 transition-colors hover:border-line-hover">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#2da4df_0%,#0056b3_100%)] text-sm font-bold text-white">{author.name.charAt(0)}</div>
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#28abdf_0%,#020c3f_100%)] text-sm font-bold text-white">{author.name.charAt(0)}</div>
                       <div className="min-w-0">
                         <span className="flex items-center gap-1 truncate text-[13.5px] font-semibold text-text-main">
                           {author.name}

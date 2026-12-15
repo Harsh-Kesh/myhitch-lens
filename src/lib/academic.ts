@@ -1,13 +1,16 @@
 import "server-only";
 
+import { cache } from "react";
+
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
 import { rorUrl } from "@/lib/ror";
 import { institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
 import {
+  autoJoin,
   createInstitutionFromRequest,
-  resolveMembership,
+  findMembership,
   revokeInstitutionOfRequest,
 } from "@/lib/institutions";
 
@@ -35,10 +38,22 @@ export interface AcademicAccess {
 }
 
 /** Whether Lens Academic is on for this account, and through which institution. */
-export async function academicAccessFor(userId: string): Promise<AcademicAccess> {
-  const email = (await prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? "";
+// Cached per request (the layout and some pages both ask). The reads that do not depend on each other go out
+// together, so this costs two database round-trips instead of up to six.
+export const academicAccessFor = cache(async (userId: string): Promise<AcademicAccess> => {
+  const [user, found, approvedRequest] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+    findMembership(userId),
+    prisma.academicAccessRequest.findFirst({
+      where: { status: "approved", requestedById: userId },
+      orderBy: { decidedAt: "desc" },
+      select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
+    }),
+  ]);
+  const email = user?.email ?? "";
   const [member, pendingInvites] = await Promise.all([
-    resolveMembership(userId),
+    // same as resolveMembership: an existing membership, else a join by email domain
+    found ?? (email ? autoJoin(userId, email) : Promise.resolve(null)),
     email
       ? prisma.institutionInvite.count({
           where: { email: email.trim().toLowerCase(), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() }, institution: { status: { not: "revoked" } } },
@@ -58,17 +73,13 @@ export async function academicAccessFor(userId: string): Promise<AcademicAccess>
   }
 
   // Before the owner has verified a domain: the account that sent the request can read (not everyone on its domain).
-  const approved = await prisma.academicAccessRequest.findFirst({
-    where: { status: "approved", requestedById: userId },
-    orderBy: { decidedAt: "desc" },
-    select: { id: true, institutionName: true, emailDomain: true, institution: { select: { status: true } } },
-  });
+  const approved = approvedRequest;
   if (!approved) return OFF;
   // A request approved before institutions existed gets its institution now, with the owner invitation.
   if (!approved.institution) await createInstitutionFromRequest(approved.id);
   else if (!institutionReadable(approved.institution.status)) return OFF;
   return { enabled: true, institution: { name: approved.institutionName, emailDomain: approved.emailDomain }, role: null, console: false, pendingInvites };
-}
+});
 
 /** The latest request this account sent, so the request page can say where it stands. */
 export async function myLatestAcademicRequest(userId: string) {
@@ -146,14 +157,28 @@ export async function listAcademicRequests(status: AcademicRequestStatus | null)
  * turns it off again (it also revokes an earlier approval and its institution). The account that sent the request,
  * if any, gets a notification.
  */
-export async function decideAcademicRequest(id: string, decision: "approved" | "rejected", note: string | null) {
-  const current = await prisma.academicAccessRequest.findUnique({ where: { id }, select: { id: true } });
+export async function decideAcademicRequest(
+  id: string,
+  decision: "approved" | "rejected",
+  note: string | null,
+  /** The status NexBoard saw when the reviewer decided; when given and no longer current, nothing changes. */
+  previous?: AcademicRequestStatus,
+): Promise<ReturnType<typeof requestForNexboard> | "stale" | null> {
+  const current = await prisma.academicAccessRequest.findUnique({ where: { id } });
   if (!current) return null;
-  const row = await prisma.academicAccessRequest.update({
-    where: { id },
+  if (previous && current.status !== previous) return "stale";
+  // The same decision again (a retry after a timeout, a double click) changes nothing: in particular it doesn't bring
+  // back an institution revoked since, and doesn't notify the requester twice.
+  if (current.status === decision) return requestForNexboard(current);
+  // Claimed on the status read above, so two decisions sent at once can't both apply.
+  const claimed = await prisma.academicAccessRequest.updateMany({
+    where: { id, status: current.status },
     data: { status: decision, decisionNote: note, decidedAt: new Date() },
   });
-  if (decision === "approved") await createInstitutionFromRequest(row.id);
+  if (claimed.count === 0) return "stale";
+  const row = (await prisma.academicAccessRequest.findUnique({ where: { id } }))!;
+  // A request rejected earlier and now approved is a deliberate new decision: its revoked institution comes back.
+  if (decision === "approved") await createInstitutionFromRequest(row.id, { revive: current.status === "rejected" });
   else await revokeInstitutionOfRequest(row.id, note);
   if (row.requestedById) {
     await prisma.notification.create({

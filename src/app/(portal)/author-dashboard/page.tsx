@@ -31,14 +31,20 @@ function tierLabel(tier: string | null): string {
 export default async function AuthorDashboardPage() {
   const session = await auth();
   // A university's students work from the Student Dashboard: their access and allowance come through the university.
-  if (session?.user?.id && (await studentMembership(session.user.id))) redirect("/student");
+  const userId = session!.user.id;
+  // all independent: fetched together, so the page waits for the slowest one, not the sum of them
+  const [student, space, verification, nextIssue, connectStatus, { totalWithdrawn }, entitlements, allowance] = await Promise.all([
+    userId ? studentMembership(userId) : Promise.resolve(null),
+    getAuthorSpace(userId),
+    getMyVerification(userId),
+    getNextIssueSummary(userId),
+    getConnectStatus(),
+    getPayoutHistory(),
+    getEntitlements(userId),
+    getSubmissionAllowance(userId),
+  ]);
+  if (userId && student) redirect("/student");
   const name = session?.user?.name ?? "Author";
-  const space = await getAuthorSpace(session!.user.id);
-  const verification = await getMyVerification(session!.user.id);
-  const nextIssue = await getNextIssueSummary(session!.user.id);
-  const connectStatus = await getConnectStatus();
-  const { totalWithdrawn } = await getPayoutHistory();
-  const [entitlements, allowance] = await Promise.all([getEntitlements(session!.user.id), getSubmissionAllowance(session!.user.id)]);
   const canMonetise = entitlements.monetisation;
   const { articles, drafts, pendingReview, removedArticles, copyrightStrikes, totalViews, totalLikes, published, totalEarnings, earningsBreakdown, walletBalance, rankPosition, rankTier, rankPoints } = space;
 
@@ -52,7 +58,7 @@ export default async function AuthorDashboardPage() {
       {/* Profile header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-bg-secondary p-5 max-[480px]:p-4">
         <div className="flex min-w-0 items-center gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#2da4df_0%,#0056b3_100%)] text-lg font-bold text-white">{name.charAt(0)}</div>
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#28abdf_0%,#020c3f_100%)] text-lg font-bold text-white">{name.charAt(0)}</div>
           <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold text-text-main max-[480px]:text-base">
               {name}

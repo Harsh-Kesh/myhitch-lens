@@ -413,3 +413,59 @@ Not expecting it? You can ignore this email: nothing happens unless you accept.`
 
   return { subject, html, text };
 }
+
+// ── A Lens Academic request that was not approved ─────────────────────────────────────────────────────────────────
+
+export interface AcademicRejectionEmailInput {
+  origin: string;
+  to: string;
+  institution: string;
+  /** NexBoard's reasons, as it sent them; null when it gave none. */
+  note: string | null;
+}
+
+/**
+ * Sent to the request's contact email when the request was sent without signing in: they have no account, so the
+ * bell (and its email) can't reach them. The address was typed on the form and never confirmed, so the email only
+ * says that a request with this address was not approved, and why.
+ */
+export function renderAcademicRejectionEmail(input: AcademicRejectionEmailInput): RenderedEmail {
+  const subject = `Your Lens Academic request for ${input.institution} was not approved`;
+  const headline = "Your request was not approved";
+  const lead = `The request for Lens Academic for ${input.institution}, sent with ${input.to}, was not approved.`;
+  const url = lensUrl(input.origin, "/academic/request");
+  const label = "Send a new request";
+  const how = "Fix what's listed, then sign in to Lens with your institution email and send a new request.";
+
+  const reasons = input.note
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 4px;border:1px solid ${BRAND.line};border-radius:14px">
+  <tr><td style="padding:16px 18px">
+    <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${BRAND.muted};padding-bottom:6px">Why</div>
+    <div style="font-size:15px;line-height:22px;color:${BRAND.ink}">${escapeHtml(input.note)}</div>
+  </td></tr>
+</table>`
+    : "";
+
+  const body = `<p style="margin:0 0 18px;font-size:16px;line-height:25px">${escapeHtml(lead)}</p>
+${reasons}
+${button(url, label)}
+<p style="margin:12px 0 0;font-size:14px;line-height:22px;color:${BRAND.muted}">${escapeHtml(how)}</p>`;
+
+  const footer = `You're getting this because a Lens Academic request was sent with ${escapeHtml(input.to)}.<br>
+Didn't send it? You can ignore this email: nothing was set up.`;
+
+  const html = frame({ origin: input.origin, preheader: lead, eyebrow: "Lens Academic", headline, body, footer });
+  const text = [
+    headline,
+    "",
+    lead,
+    ...(input.note ? ["", `Why: ${input.note}`] : []),
+    "",
+    `${label}: ${url}`,
+    "",
+    how,
+    textFooter([`You're getting this because a Lens Academic request was sent with ${input.to}.`, "Didn't send it? You can ignore this email: nothing was set up."]),
+  ].join("\n");
+
+  return { subject, html, text };
+}

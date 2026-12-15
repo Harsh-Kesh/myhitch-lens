@@ -1,7 +1,14 @@
 import { prisma } from "@/lib/prisma";
 
 import { emailConfigured, sendEmail } from "./resend";
-import { renderInviteEmail, renderUpdatesEmail, type InviteEmailInput, type UpdateItem } from "./templates";
+import {
+  renderAcademicRejectionEmail,
+  renderInviteEmail,
+  renderUpdatesEmail,
+  type AcademicRejectionEmailInput,
+  type InviteEmailInput,
+  type UpdateItem,
+} from "./templates";
 import { unsubscribeUrl } from "./unsubscribe";
 
 /**
@@ -72,6 +79,22 @@ export async function queueInviteEmail(input: Omit<InviteEmailInput, "origin" | 
     return true;
   } catch (e) {
     console.error("[email] couldn't queue an invitation", { error: e instanceof Error ? e.name : "unknown" });
+    return false;
+  }
+}
+
+/**
+ * Queue the email for a Lens Academic request that was not approved and was sent without signing in (no account, so
+ * no bell). Same rules as invitations: false when email isn't set up here, and never throws.
+ */
+export async function queueAcademicRejectionEmail(input: Omit<AcademicRejectionEmailInput, "origin">): Promise<boolean> {
+  const origin = lensOrigin();
+  if (!origin || !emailConfigured()) return false;
+  try {
+    await queueEmail({ to: input.to, kind: "academic_request_rejected", ...renderAcademicRejectionEmail({ ...input, origin }) });
+    return true;
+  } catch (e) {
+    console.error("[email] couldn't queue a Lens Academic rejection", { error: e instanceof Error ? e.name : "unknown" });
     return false;
   }
 }

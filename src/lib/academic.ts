@@ -5,6 +5,7 @@ import { cache } from "react";
 import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
+import { queueAcademicRejectionEmail } from "@/lib/email/outbox";
 import { rorUrl } from "@/lib/ror";
 import { institutionReadable, roleCan, type InstitutionRoleName } from "@/lib/institutionRules";
 import {
@@ -201,6 +202,10 @@ export async function decideAcademicRequest(
             : `Your Lens Academic request for ${row.institutionName} was not approved.${note ? ` ${note}` : ""}`,
       },
     });
+  } else if (decision === "rejected" && !row.requestedById && current.status === "pending") {
+    // Sent without signing in: no account, so no bell. The contact email hears it directly (a revoked approval has
+    // already told its owners and admins).
+    await queueAcademicRejectionEmail({ to: row.contactEmail, institution: row.institutionName, note });
   }
   return requestForNexboard(row);
 }

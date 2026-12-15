@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { backoffMinutes, groupByUser } from "./outbox";
 import { sendEmail } from "./resend";
-import { escapeHtml, MAX_ITEMS, renderInviteEmail, renderUpdatesEmail, updateKind } from "./templates";
+import { escapeHtml, MAX_ITEMS, renderAcademicRejectionEmail, renderInviteEmail, renderUpdatesEmail, updateKind } from "./templates";
 
 const origin = "https://dev.myhitchlens.com.au";
 const at = (m: number) => new Date(Date.UTC(2026, 11, 14, 10, m));
@@ -147,5 +147,22 @@ describe("sendEmail", () => {
     restore(before);
     assert.deepEqual(limited, { ok: false, error: "rate_limit_exceeded", retry: true, stop: true });
     assert.deepEqual(bad, { ok: false, error: "validation_error", retry: false, stop: false });
+  });
+});
+
+describe("renderAcademicRejectionEmail", () => {
+  it("says why, escapes it, and links to a new request", () => {
+    const r = renderAcademicRejectionEmail({ origin, to: "jo@vu.edu.au", institution: "Victoria University", note: "Sent without signing in <b>" });
+    assert.equal(r.subject, "Your Lens Academic request for Victoria University was not approved");
+    assert.match(r.html, /Sent without signing in &lt;b&gt;/);
+    assert.doesNotMatch(r.html, /<b>/);
+    assert.match(r.html, /dev\.myhitchlens\.com\.au\/academic\/request/);
+    assert.match(r.text, /Why: Sent without signing in <b>/);
+  });
+
+  it("no note: no reasons box", () => {
+    const r = renderAcademicRejectionEmail({ origin, to: "jo@vu.edu.au", institution: "Victoria University", note: null });
+    assert.doesNotMatch(r.html, />Why</);
+    assert.doesNotMatch(r.text, /Why:/);
   });
 });

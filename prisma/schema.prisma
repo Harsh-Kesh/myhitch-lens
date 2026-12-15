@@ -245,6 +245,9 @@ model User {
   eventEntries                StudentEventEntry[]
   mentorRequestsSent          MentorRequest[]            @relation("MentorRequestFrom")
   mentorRequestsReceived      MentorRequest[]            @relation("MentorRequestTo")
+  supervisionAsStudent        SupervisionRequest[]       @relation("SupervisionStudent")
+  supervisionAsLecturer       SupervisionRequest[]       @relation("SupervisionLecturer")
+  supervisionMessages         SupervisionMessage[]
 
   @@index([role])
 }
@@ -1131,6 +1134,8 @@ enum InstitutionRole {
   owner
   admin
   editor
+  /// Supervises student research: students of the institution can request them as a supervisor.
+  lecturer
   staff
   student
 }
@@ -1189,6 +1194,7 @@ model Institution {
   reviewCircles  ReviewCircle[]
   studentEvents  StudentEvent[]
   mentorRequests MentorRequest[]
+  supervisionRequests SupervisionRequest[]
   invoices    InstitutionInvoice[]
   researchContacts ResearchContact[]
 
@@ -1230,6 +1236,9 @@ model InstitutionMember {
   /// Student Research Studio: staff who offer to mentor students, and on what.
   mentor        Boolean         @default(false)
   mentorTopics  String[]        @default([])
+  /// Lecturers: whether students may request them as a supervisor now, and the research areas shown to students.
+  acceptingStudents Boolean     @default(true)
+  researchAreas String[]        @default([])
   /// Set when an admin removed them: they are no longer a member, and joining by domain won't add them back.
   removedAt     DateTime?
   /// Joined by a student domain while the institution asks to approve new students: no access until approved.
@@ -1428,6 +1437,7 @@ model ResearchPaper {
   peerReviews   PeerReview[]
   aiUses        AiUseLog[]
   eventEntries  StudentEventEntry[]
+  supervisionRequests SupervisionRequest[]
 
   @@index([ownerId])
   @@index([institutionId, status])
@@ -1654,4 +1664,50 @@ model MentorRequest {
 
   @@index([toUserId, status])
   @@index([fromUserId])
+}
+
+/// A student asks a lecturer of their institution to supervise them (optionally on one paper). Once the lecturer
+/// accepts, the two can chat live (SupervisionMessage) until either ends it.
+model SupervisionRequest {
+  id             String         @id @default(cuid())
+  institutionId  String
+  institution    Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User           @relation("SupervisionStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  lecturerId     String
+  lecturer       User           @relation("SupervisionLecturer", fields: [lecturerId], references: [id], onDelete: Cascade)
+  /// The paper to supervise; accepting adds the lecturer as its supervisor.
+  paperId        String?
+  paper          ResearchPaper? @relation(fields: [paperId], references: [id], onDelete: SetNull)
+  topic          String
+  message        String
+  /// pending | accepted | declined | cancelled | ended
+  status         String         @default("pending")
+  /// The lecturer's note when declining.
+  answerNote     String?
+  answeredAt     DateTime?
+  endedAt        DateTime?
+  /// When each side last read the chat, for unread counts.
+  studentReadAt  DateTime?
+  lecturerReadAt DateTime?
+  lastMessageAt  DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  messages SupervisionMessage[]
+
+  @@index([lecturerId, status])
+  @@index([studentId, status])
+}
+
+model SupervisionMessage {
+  id        String             @id @default(cuid())
+  requestId String
+  request   SupervisionRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime           @default(now())
+
+  @@index([requestId, createdAt])
 }

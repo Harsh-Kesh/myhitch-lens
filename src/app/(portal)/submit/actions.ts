@@ -44,7 +44,7 @@ import {
 import { isLanguageCode } from "@/lib/articleTemplates";
 import { documentContent, leftoverPlaceholders, missingRequiredHeadings, requiredHeadings, templateViewOf, type PickerTemplate, type TemplateView } from "@/lib/templateDocument";
 import { pickableTemplate, pickerList, templateDocument, templatesFromNexboard } from "@/lib/templates";
-import type { ArticleDestination, ArticleFormat, Prisma } from "@prisma/client";
+import type { ArticleDestination, ArticleFormat, Prisma } from "@/generated/prisma/client";
 
 export type ActionResult = { error: string } | undefined;
 

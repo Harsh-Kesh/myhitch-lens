@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import type { AcademicAccessRequest, AcademicRequestStatus } from "@prisma/client";
+import type { AcademicAccessRequest, AcademicRequestStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AcademicRequestInput } from "@/lib/academicRequest";
 import { queueAcademicRejectionEmail } from "@/lib/email/outbox";

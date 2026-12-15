@@ -45,3 +45,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .playwright-mcp/
+
+# Prisma 7 client, made by `prisma generate` (runs on npm install)
+/src/generated/

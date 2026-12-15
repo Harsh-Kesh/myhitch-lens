@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { startReview } from "@/lib/articleReview";
 import { isReviewStale } from "@/lib/reviewScoring";
 import { coverOf } from "@/lib/hubCompany";

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import NextAuth from "next-auth";
 import type { JWT } from "next-auth/jwt";
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "@/generated/prisma/client";
 import Credentials from "next-auth/providers/credentials";
 
 import { authConfig } from "@/auth.config";

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ArticleStatus } from "@prisma/client";
+import type { ArticleStatus } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { NOT_REJECTED } from "@/lib/nexboardFilter";

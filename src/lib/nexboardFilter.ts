@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Hides articles MYHitch NexBoard rejected (NexBoard plan 13zj; lib/nexboardReview.ts). A rejected article is also sent back to

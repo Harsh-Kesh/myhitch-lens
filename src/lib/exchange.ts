@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import type { ExchangeOpportunityStatus, ExchangeOpportunityType } from "@prisma/client";
+import type { ExchangeOpportunityStatus, ExchangeOpportunityType } from "@/generated/prisma/client";
 
 /**
  * Article statuses an author can route into the Exchange Hub instead of publishing directly: only an article that

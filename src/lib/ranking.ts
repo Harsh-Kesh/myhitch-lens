@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import type { ContributorTier } from "@prisma/client";
+import type { ContributorTier } from "@/generated/prisma/client";
 
 /**
  * Contributor ranking — per the boss's rule: likes, comments, and shares are

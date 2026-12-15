@@ -21,7 +21,7 @@ import { isEligibleToSubmit } from "@/lib/verification";
 import { syncContributorRank } from "@/lib/ranking";
 import { isValidAbnChecksum } from "@/lib/abn";
 import { ABN_COUNTRY } from "@/lib/platformConfig";
-import type { ExchangeOpportunityType } from "@prisma/client";
+import type { ExchangeOpportunityType } from "@/generated/prisma/client";
 
 export type ActionResult = { error: string } | { ok: true };
 

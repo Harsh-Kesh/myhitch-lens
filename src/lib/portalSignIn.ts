@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@/generated/prisma/client";
 
 import { normalizeAbn } from "@/lib/abn";
 import {

@@ -7,10 +7,12 @@
  *
  * <days>: emails that failed in the last this many days (1 to 30). [kind]: only this kind, e.g. "invite".
  */
-import { PrismaClient } from "@prisma/client";
+import { existsSync } from "node:fs";
+import { createPrismaClient } from "../src/lib/prismaClient";
 
-const prisma = new PrismaClient();
-
+// Prisma 7 no longer reads .env by itself; a variable already set wins over the file.
+if (existsSync(".env")) process.loadEnvFile(".env");
+const prisma = createPrismaClient();
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");

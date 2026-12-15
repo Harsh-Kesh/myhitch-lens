@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { InstitutionPlan } from "@prisma/client";
+import type { InstitutionPlan } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { monthStart, quotaState, type QuotaState } from "@/lib/institutionRules";

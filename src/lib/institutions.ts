@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { resolveTxt } from "node:dns/promises";
 
-import { Prisma, type InstitutionRole } from "@prisma/client";
+import { Prisma, type InstitutionRole } from "@/generated/prisma/client";
 
 import { queueInviteEmail } from "@/lib/email/outbox";
 import { loadPortalBusiness, loadPortalProfile, PortalDbError } from "@/lib/portalDb";

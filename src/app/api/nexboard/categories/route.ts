@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { categoryKeywordMap, parseNewCategory } from "@/lib/categoryRules";
 import { badRequest, logCall, nexboardGet, okJson } from "@/lib/nexboardApi";
 import { nexboardDenied } from "@/lib/nexboardReview";

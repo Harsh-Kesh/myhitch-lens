@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 import { findMembership } from "@/lib/institutions";
 import { KeyThrottle } from "@/lib/keyThrottle";

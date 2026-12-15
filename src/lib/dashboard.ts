@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 import { getEntitlements } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";

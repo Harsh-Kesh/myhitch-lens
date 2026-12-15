@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupportTicketStatus } from "@prisma/client";
+import type { SupportTicketStatus } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { planLimits } from "@/lib/academicPlans";

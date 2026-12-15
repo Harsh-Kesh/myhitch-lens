@@ -15,7 +15,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
 import { LICENSE_OPTIONS } from "@/lib/licenses";
 
-import type { ArticleDestination, ArticleFormat } from "@prisma/client";
+import type { ArticleDestination, ArticleFormat } from "@/generated/prisma/browser";
 import { ARTICLE_LANGUAGES } from "@/lib/articleTemplates";
 import type { PickerTemplate, TemplateView } from "@/lib/templateDocument";
 import { StandalonePreviewModal } from "../article/StandalonePreviewModal";

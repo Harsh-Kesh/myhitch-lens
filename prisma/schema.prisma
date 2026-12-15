@@ -2,14 +2,16 @@
 // See docs/MYHitch_Lens_Project_Plan.md §6 for the entity overview.
 // Provider is PostgreSQL (production-correct). Local dev DB via docker-compose.
 
+// Prisma 7: the client is generated into src/generated/prisma (git-ignored; `prisma generate` runs on npm install).
+// Import it as "@/generated/prisma/client" (types and enums only on the client side: "@/generated/prisma/browser").
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
+// The connection URLs live in prisma.config.ts (migrations, DIRECT_URL) and src/lib/prismaClient.ts (the app, DATABASE_URL).
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 // ---------------------------------------------------------------------------

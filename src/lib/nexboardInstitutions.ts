@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { InstitutionStatus, Prisma } from "@prisma/client";
+import type { InstitutionStatus, Prisma } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import {

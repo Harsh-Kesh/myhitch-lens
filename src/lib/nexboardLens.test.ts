@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { MAGAZINE_CAP, lensDashboard, magazineArticles, magazineBodies, type Db } from "./nexboardLens";
 
 /** A stand-in client: answers each query by a word in its text, and records the queries. */

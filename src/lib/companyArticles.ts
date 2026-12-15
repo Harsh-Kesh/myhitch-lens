@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { OrgRole, Prisma } from "@prisma/client";
+import type { OrgRole, Prisma } from "@/generated/prisma/client";
 
 import { getSubmissionAllowance, upgradeMessage } from "@/lib/entitlements";
 

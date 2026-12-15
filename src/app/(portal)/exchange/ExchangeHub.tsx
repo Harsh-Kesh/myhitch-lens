@@ -12,7 +12,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
 import type { AuthorOpportunity, ExchangeListableArticle } from "@/lib/exchange";
 import { LocalTime } from "@/components/ui/LocalTime";
-import type { ExchangeOpportunityType } from "@prisma/client";
+import type { ExchangeOpportunityType } from "@/generated/prisma/browser";
 
 import { cancelExchangeSubmission, revertToMainApp, submitToExchangeHub } from "./actions";
 

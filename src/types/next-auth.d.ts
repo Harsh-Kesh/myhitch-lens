@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "@/generated/prisma/client";
 import type { DefaultSession } from "next-auth";
 
 /** Add `id` and `role` to the session/user and JWT types. */

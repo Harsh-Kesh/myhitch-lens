@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { AUTHOR_TERMS_SECTIONS, AUTHOR_TERMS_VERSION } from "@/lib/authorTerms";
 import { cn } from "@/lib/cn";
 import { blockingIssues, type LegalReview, type LegalStatus } from "@/lib/legalReviewTypes";
-import type { ArticleDestination } from "@prisma/client";
+import type { ArticleDestination } from "@/generated/prisma/browser";
 
 import { runLegalReview } from "./actions";
 

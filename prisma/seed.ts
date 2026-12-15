@@ -1,13 +1,17 @@
 /**
  * Seeds the canonical 11 categories from the single source of truth
- * (`src/data/categories.ts`). Run with:  npx prisma db seed
+ * (`src/data/categories.ts`). Run with:  npm run db:seed
  */
-import { PrismaClient, type UserRole } from "@prisma/client";
+import { existsSync } from "node:fs";
+import type { UserRole } from "../src/generated/prisma/client";
+import { createPrismaClient } from "../src/lib/prismaClient";
 import bcrypt from "bcryptjs";
 import { CATEGORIES } from "../src/data/categories";
 import { defaultArticles, defaultQueue } from "../src/data/defaults";
 
-const prisma = new PrismaClient();
+// Prisma 7 no longer reads .env by itself; a variable already set wins over the file.
+if (existsSync(".env")) process.loadEnvFile(".env");
+const prisma = createPrismaClient();
 
 const slugify = (text: string) =>
   text

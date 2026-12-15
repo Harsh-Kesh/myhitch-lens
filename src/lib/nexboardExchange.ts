@@ -1,7 +1,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { ExchangeOpportunityStatus } from "@prisma/client";
+import type { ExchangeOpportunityStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isValidAbnChecksum } from "@/lib/abn";
 import { resolveAuthorAccount } from "@/lib/authorPaymentAccount";

@@ -22,7 +22,7 @@ import {
 } from "@/lib/companyTeam";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { mintProvenance } from "@/lib/provenance";
-import type { OrgRole } from "@prisma/client";
+import type { OrgRole } from "@/generated/prisma/client";
 
 export type ActionResult = { error: string } | { ok: true };
 

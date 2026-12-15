@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 /**
  * The queries behind /api/nexboard/dashboard and /api/nexboard/magazine/* (NEXBOARD_DATA_CONTRACT.md). They are the same SQL

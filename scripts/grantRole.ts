@@ -10,10 +10,12 @@
  * accounts are refused: their role is managed by their company membership.
  * The new role applies at their next sign-in (sessions are JWTs).
  */
-import { PrismaClient } from "@prisma/client";
+import { existsSync } from "node:fs";
+import { createPrismaClient } from "../src/lib/prismaClient";
 
-const prisma = new PrismaClient();
-
+// Prisma 7 no longer reads .env by itself; a variable already set wins over the file.
+if (existsSync(".env")) process.loadEnvFile(".env");
+const prisma = createPrismaClient();
 const ALLOWED = new Set(["editor", "admin", "reader"]);
 
 async function main() {

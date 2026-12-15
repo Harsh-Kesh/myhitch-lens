@@ -4,7 +4,6 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import {
-  PLAN_LIMITS,
   QUOTA_ALERT_PERCENT,
   canReviewArticle,
   institutionOpen,
@@ -13,6 +12,7 @@ import {
   needsInstitutionReview,
   type MyhitchReview,
 } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { institutionManagers, resolveMembership, type Membership } from "@/lib/institutions";
 import { institutionUsage } from "@/lib/institutionStats";
 
@@ -125,6 +125,7 @@ export async function notifyInstitutionReviewers(articleId: string) {
  * Call after a submission or a scan.
  */
 export async function checkQuotaAlerts(institutionId: string, now = new Date()) {
+  const PLAN_LIMITS = await planLimits();
   const inst = await prisma.institution.findUnique({ where: { id: institutionId }, select: { name: true, plan: true, alertsSent: true } });
   if (!inst) return;
   const usage = await institutionUsage(institutionId, inst.plan, now);

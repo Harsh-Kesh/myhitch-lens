@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import { PLAN_LIMITS } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { institutionManagers } from "@/lib/institutions";
 
 /**
@@ -17,6 +17,7 @@ const RECHECK_DAYS = 30;
 type Sent = Record<string, string>;
 
 export async function runNotices(institutionId: string | null, now = new Date()): Promise<{ institutions: number; sent: number }> {
+  const PLAN_LIMITS = await planLimits();
   const rows = await prisma.institution.findMany({
     where: { status: "active", ...(institutionId ? { id: institutionId } : {}) },
     select: { id: true, name: true, plan: true, planEndsAt: true, recheckDueAt: true, alertsSent: true },

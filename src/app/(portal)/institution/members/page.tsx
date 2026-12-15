@@ -1,10 +1,11 @@
-import { PLAN_LIMITS } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { listDepartments, listInvites, listMembers, placesInUse } from "@/lib/institutions";
 
 import { MembersPanel } from "../ConsoleClient";
 import { requirePage } from "../context";
 
 export default async function InstitutionMembersPage() {
+  const PLAN_LIMITS = await planLimits();
   const m = await requirePage("manage_members");
   const [members, invites, departments, used] = await Promise.all([
     listMembers(m.institution.id),

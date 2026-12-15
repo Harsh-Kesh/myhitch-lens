@@ -4,7 +4,6 @@ import type { InstitutionStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import {
-  PLAN_LIMITS,
   TRUSTED_AFTER_CLEAN_ARTICLES,
   addMonths,
   isInstitutionPlan,
@@ -13,6 +12,7 @@ import {
   type InstitutionPlanName,
   type TrustLevelName,
 } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { institutionManagers } from "@/lib/institutions";
 import { institutionOverview, institutionUsage } from "@/lib/institutionStats";
 import { rorUrl } from "@/lib/ror";
@@ -104,6 +104,7 @@ async function cleanPublished(institutionId: string) {
 }
 
 export async function institutionDetailForNexboard(id: string) {
+  const PLAN_LIMITS = await planLimits();
   const row = await prisma.institution.findUnique({ where: { id }, select: LIST_SELECT });
   if (!row) return null;
   const [overview, usage, departments, clean, invoices, recentArticles] = await Promise.all([
@@ -240,6 +241,7 @@ const STATUS_TEXT: Record<"active" | "suspended" | "revoked", string> = {
 export type UpdateOutcome = { ok: true } | { ok: false; status: number; error: string };
 
 export async function updateInstitution(id: string, u: InstitutionUpdate): Promise<UpdateOutcome> {
+  const PLAN_LIMITS = await planLimits();
   const inst = await prisma.institution.findUnique({ where: { id }, select: { id: true, name: true, status: true, plan: true, recheckDueAt: true } });
   if (!inst) return { ok: false, status: 404, error: "Institution not found." };
 

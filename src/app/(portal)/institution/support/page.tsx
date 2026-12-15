@@ -1,6 +1,6 @@
 import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { cn } from "@/lib/cn";
-import { PLAN_LIMITS } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { ticketsFor } from "@/lib/institutionSupport";
 
 import { SupportPanel } from "../ConsoleClient";
@@ -16,6 +16,7 @@ const GUIDE = [
 ];
 
 export default async function InstitutionSupportPage({ searchParams }: { searchParams: Promise<{ subject?: string }> }) {
+  const PLAN_LIMITS = await planLimits();
   const m = await requirePage("support");
   const [{ subject }, tickets] = await Promise.all([searchParams, ticketsFor(m.institution.id)]);
   const tier = PLAN_LIMITS[m.institution.plan].support;

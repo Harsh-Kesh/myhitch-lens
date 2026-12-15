@@ -5,7 +5,7 @@ import { dashCard, dashHeading, EmptyState, StatChip } from "@/components/ui/Das
 import { BarChartIcon, BookIcon, BriefcaseIcon, HeartIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { consortiumReport } from "@/lib/consortiums";
-import { PLAN_LIMITS } from "@/lib/institutionRules";
+import { planLimits } from "@/lib/academicPlans";
 import { listDepartments } from "@/lib/institutions";
 import { institutionArticles, institutionOverview } from "@/lib/institutionStats";
 
@@ -25,6 +25,7 @@ const STATUS: Record<string, string> = {
 };
 
 export default async function InstitutionAnalyticsPage() {
+  const PLAN_LIMITS = await planLimits();
   const m = await requirePage("view_analytics");
   const [overview, articles, departments, consortium] = await Promise.all([
     institutionOverview(m.institution.id),

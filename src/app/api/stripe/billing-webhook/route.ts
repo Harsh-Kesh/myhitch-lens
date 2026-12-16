@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
-import { markSubscriptionEnded, recordSubscriptionPayment, syncSubscription } from "@/lib/billing";
+import { markSubscriptionEnded, recordChargeRefunds, recordInstitutionInvoiceCharge, recordSubscriptionPayment, syncSubscription } from "@/lib/billing";
 import { syncInstitutionInvoice } from "@/lib/institutionBilling";
 import { getBillingStripe } from "@/lib/stripe";
 
@@ -12,6 +12,9 @@ import { getBillingStripe } from "@/lib/stripe";
  * after checkout: renewals, plan changes and cancellations made in the billing
  * portal, failed payments. Every handler re-reads the subscription from Stripe
  * and writes its CURRENT state, so redelivered or out-of-order events are safe.
+ *
+ * It also keeps what NexBoard's revenue ledger needs: each paid invoice with Stripe's fee (invoice.paid), and each
+ * refund (charge.refunded, charge.refund.updated: both must be ticked on this endpoint in Stripe's dashboard).
  *
  * Verified by Stripe's signature over the raw body, with this endpoint's own
  * signing secret (STRIPE_BILLING_WEBHOOK_SECRET), not by a login.
@@ -62,13 +65,27 @@ export async function POST(request: Request) {
       case "invoice.payment_failed":
       case "invoice.paid": {
         const invoice = event.data.object as Stripe.Invoice;
-        if (await syncInstitutionInvoice(invoice)) break;
+        if (await syncInstitutionInvoice(invoice)) {
+          if (event.type === "invoice.paid") await recordInstitutionInvoiceCharge(stripe, invoice);
+          break;
+        }
         const ref = invoiceSubscriptionRef(invoice);
         if (ref) {
           const id = typeof ref === "string" ? ref : ref.id;
           await syncSubscription(await stripe.subscriptions.retrieve(id));
-          if (event.type === "invoice.paid") await recordSubscriptionPayment(invoice, id);
+          if (event.type === "invoice.paid") await recordSubscriptionPayment(invoice, id, stripe);
         }
+        break;
+      }
+      case "charge.refunded": {
+        await recordChargeRefunds(stripe, event.data.object as Stripe.Charge);
+        break;
+      }
+      case "charge.refund.updated": {
+        // a refund that was pending went through (or failed): read the charge's refunds again
+        const refund = event.data.object as Stripe.Refund;
+        const chargeId = typeof refund.charge === "string" ? refund.charge : refund.charge?.id;
+        if (chargeId) await recordChargeRefunds(stripe, await stripe.charges.retrieve(chargeId));
         break;
       }
       default:

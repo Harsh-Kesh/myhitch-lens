@@ -6,6 +6,8 @@ import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { getPlan } from "@/lib/entitlements";
+import { lensPrices } from "@/lib/lensPrices";
+import type { PaidPlan } from "@/lib/lensPriceRules";
 import { prisma } from "@/lib/prisma";
 import { formatAud } from "@/lib/plans";
 
@@ -28,12 +30,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     getPlan(session.user.id),
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
-      select: { plan: true, status: true, interval: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, extraSeats: true },
+      select: { plan: true, status: true, interval: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, portalPlanKey: true, extraSeats: true },
     }),
   ]);
 
   const paid = plan.code !== "free";
-  const price = paid ? (sub?.interval === "year" ? plan.yearlyCents : plan.monthlyCents) : null;
+  // what this customer pays: their own price (they keep an older one until they move), else the price offered now
+  const ref = sub?.stripeSubscriptionId ? { portalPlanKey: sub.portalPlanKey, stripePriceId: sub.stripePriceId } : null;
+  const price = paid ? (await lensPrices()).amountFor(plan.code as PaidPlan, sub?.interval === "year" ? "year" : "month", ref) : null;
 
   return (
     <>

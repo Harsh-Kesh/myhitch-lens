@@ -211,7 +211,7 @@ export const ACADEMIC_SWITCHABLE = [
 ];
 
 /** Every plans_v1 item field: one of these that is not switchable is "not_switchable", anything else "unknown_field". */
-const ITEM_FIELDS = [
+export const ITEM_FIELDS = [
   "id", "kind", "name", "description", "country", "currency", "basis", "interval", "amountCents", "rateBp", "unit", "minCents", "maxCents",
   "tax", "trialDays", "features", "limits", "effectiveFrom", "status", "termsUrl", "soldVia", "storeProductIds", "stripe",
 ];

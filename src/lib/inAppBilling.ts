@@ -17,6 +17,7 @@ import {
   syncSubscription,
 } from "@/lib/billing";
 import { InAppBillingError } from "@/lib/billingErrors";
+import { priceKey } from "@/lib/lensPriceRules";
 import {
   changeInAppPlanViaPortal,
   confirmInAppSubscriptionViaPortal,
@@ -194,8 +195,8 @@ export async function changeInAppPlan(userId: string, planInput: unknown, interv
   const { customerId, subscriptionId } = await paidRow(userId);
 
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-  const planItem = subscription.items.data.find((i) => parseLookupKey(i.price.lookup_key));
-  const current = parseLookupKey(planItem?.price.lookup_key);
+  const planItem = subscription.items.data.find((i) => parseLookupKey(priceKey(i.price)));
+  const current = parseLookupKey(planItem ? priceKey(planItem.price) : null);
   if (!planItem || !current) throw new BillingError("We couldn't find your plan in billing. Please contact support.");
   if (current.plan === plan && current.interval === interval) throw new InAppBillingError(400, "You're already on this plan.");
 

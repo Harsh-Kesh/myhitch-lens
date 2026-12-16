@@ -1740,11 +1740,117 @@ model AcademicPlanSetting {
 
 /// Every change NexBoard applied, by NexBoard's change id, so sending one twice changes nothing the second time.
 model AcademicPlanChange {
-  changeId  String          @id
-  plan      InstitutionPlan
-  kind      String
-  body      Json
-  appliedAt DateTime        @default(now())
+  changeId      String          @id
+  plan          InstitutionPlan
+  kind          String
+  body          Json
+  /// Null while a change sent with a later effectiveFrom (plan_change_v1) waits; set when it is applied.
+  appliedAt     DateTime?       @default(now())
+  effectiveFrom DateTime?
+  /// The AcademicPlanSetting columns a scheduled change sets when it is due.
+  pendingUpdate Json?
+  /// plan_change_v1: the answer sent, read back by GET /api/nexboard/plans/changes/{changeId}.
+  result        Json?
+
+  @@index([appliedAt, effectiveFrom])
+}
+
+/// One version of a legal document MYHitch NexBoard sent (POST /api/nexboard/legal/documents). Kept for good: a
+/// version is never changed or deleted. Lens's legal pages show the live one (lib/legalDocs.ts).
+model LegalDocumentVersion {
+  documentId       String
+  version          Int
+  /// NexBoard's id for the delivery: the same sendId again changes nothing.
+  sendId           String    @unique
+  /// NexBoard's platform: "group" and "lens" are shown here; any other is kept, not shown.
+  platform         String
+  type             String
+  title            String
+  country          String
+  language         String
+  effectiveFrom    DateTime
+  /// Markdown, exactly as sent (checked against sha256 before it is stored).
+  body             String
+  sha256           String
+  summaryOfChanges String?
+  /// none | new_users | everyone_at_next_sign_in
+  acceptance       String
+  noticeDays       Int       @default(0)
+  approvedAt       DateTime?
+  receivedAt       DateTime  @default(now())
+
+  @@id([documentId, version])
+  @@index([type])
+}
+
+/// One account accepted one version of a legal document. Never deleted, and not linked to User so it outlives the account.
+model LegalAcceptance {
+  id         String   @id @default(cuid())
+  userId     String
+  /// NexBoard's document id; Lens's own typed terms are recorded as "typed:<name>" (not reported to NexBoard).
+  documentId String
+  version    Int
+  sha256     String
+  /// sign_up | sign_in | checkout | listing | submission
+  place      String
+  acceptedAt DateTime @default(now())
+
+  @@unique([userId, documentId, version])
+  @@index([documentId, version])
+}
+
+/// A decision MYHitch Legal sent from NexBoard (POST /api/nexboard/legal/matters/{id}/decision), and what Lens did.
+model LegalMatterDecision {
+  decisionId       String    @id
+  matterId         String
+  action           String
+  amountCents      Int?
+  reasons          String
+  messageToParties String
+  decidedAt        DateTime?
+  /// carried_out | in_progress | refused
+  status           String
+  carriedOutAt     DateTime?
+  matterStatus     String
+  refusal          Json?
+  manualSteps      Json      @default("[]")
+  receivedAt       DateTime  @default(now())
+
+  @@index([matterId, receivedAt])
+}
+
+/// Subscription history, written only by the database trigger on "Subscription" (migration
+/// 20261226000000_nexboard_standard), never by the app. Read by GET /api/nexboard/subscriptions/events.
+model SubscriptionEvent {
+  id             String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  subscriptionId String
+  /// started | renewed | upgraded | downgraded | cancel_requested | ended | payment_failed | payment_recovered
+  event          String
+  plan           PlanCode
+  previousPlan   PlanCode?
+  interval       BillingInterval?
+  extraSeats     Int              @default(0)
+  occurredAt     DateTime         @default(now())
+  recordedAt     DateTime         @default(now())
+
+  @@index([recordedAt, id])
+  @@index([subscriptionId])
+}
+
+/// One paid invoice of a Lens plan subscription on Lens's own Stripe account, copied from the billing webhook
+/// (invoice.paid). The id is a hash of Stripe's invoice id, never the id itself.
+model SubscriptionPayment {
+  id             String           @id
+  subscriptionId String
+  plan           PlanCode
+  interval       BillingInterval?
+  grossCents     Int
+  taxCents       Int              @default(0)
+  currency       String           @default("AUD")
+  paidAt         DateTime
+  recordedAt     DateTime         @default(now())
+
+  @@index([recordedAt])
 }
 
 /// A student asks a lecturer of their institution to supervise them (optionally on one paper). Once the lecturer

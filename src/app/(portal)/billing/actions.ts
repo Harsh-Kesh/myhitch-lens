@@ -12,6 +12,7 @@ import {
   switchPlanWithoutPayment,
 } from "@/lib/billing";
 import { isPlanCode } from "@/lib/plans";
+import { liveToAccept, recordAcceptances } from "@/lib/legalDocs";
 
 export type CheckoutResult = { url: string } | { error: string } | { login: true };
 
@@ -28,7 +29,10 @@ export async function startCheckout(plan: string, interval: string): Promise<Che
     return { error: "Staff accounts don't need a plan." };
   }
   const result = await startCheckoutFor(session.user.id, plan, interval);
-  return "error" in result ? { error: result.error } : result;
+  if ("error" in result) return { error: result.error };
+  // Going on to payment accepts the live documents NexBoard sent that are accepted at checkout (the line under the button says so).
+  await recordAcceptances(session.user.id, await liveToAccept("checkout").catch(() => []), "checkout");
+  return result;
 }
 
 /** Open the Stripe Billing Portal (change plan, payment method, invoices, cancel). */

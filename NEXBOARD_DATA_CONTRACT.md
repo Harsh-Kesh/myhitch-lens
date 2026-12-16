@@ -103,36 +103,218 @@ Parameter: `ids` (required, comma-separated article ids, 1 to 100 after removing
 
 ## `GET plans` (contract `plans_v1`)
 
-NexBoard's Commercial section reads Lens's plans here (NexBoard plans 13zz14 and 13zz18). `data`:
+NexBoard's Commercial section reads Lens's plans here (NexBoard plans 13zz14, 13zz18 and 13zz40). The answer follows the
+standard's "Plans, prices and fees" and keeps the older fields NexBoard's first Lens reader uses, so both readers work.
+The whole catalogue, no pages (hard cap 500 items). The body also has `platform: "lens"`. `meta: { total, stripeChecked }`.
 
-- `version`: a number that goes up by one with every change NexBoard applies.
-- `items`: every plan. Lens Academic plans have `id` `academic:<plan>` (`pilot`, `department`, `institution`,
-  `consortium`), `group` `lens_academic` and `changeable: true`. Each has `name`, `description`, `charge` (as a person
-  reads it), `basis` (`free`, `period` or `quote`), `amountCents` (null unless `period`), `currency`, `interval`
-  (`month` or `year` when `period`), `months`, `features` (its limits as `Label: value` lines) and `retired`.
-  Lens's own subscription plans have `id` `lens:<code>`, `group` `lens` and `changeable: false` with
-  `notChangeableBecause`: their prices are held in Stripe.
-- `fees`: Lens's own fees, read only.
+`data`:
 
-The academic plans are stored in `AcademicPlanSetting`. The paid plans start "by quote" with no price.
+| Field | Meaning |
+|---|---|
+| `platform`, `platformName` | `lens`, `MYHitch Lens`. |
+| `catalogueVersion` | A hash of every item as Lens holds it. Changes whenever an item changes (a NexBoard change, or a price changed in Lens's code). Stripe's live readings and promotion codes are left out of it: Lens does not hold them. |
+| `changedAt` | When NexBoard's last change was applied, or null. |
+| `items[]` | Every plan, add-on and commission (below). |
+| `promoCodes[]` | Lens's active Stripe promotion codes (checkout allows them): `code`, `description` (the coupon's name), `appliesTo[]` (item ids; every paid Lens plan when the coupon is not limited to products), `percentOffBp`, `amountOffCents`, `validFrom`, `validUntil`, `maxRedemptions`, `active`. Empty when Lens can't read Stripe (no key, or plans billed through the Portal). |
+| `switchable` | Item id to the fields `POST plans/changes` can change: the Lens Academic plans take `name`, `description`, `features`, `basis`, `amountCents`, `interval`, `status` and `limits.members`, `limits.departments`, `limits.submissionsPerMonth`, `limits.scansPerMonth`, `limits.months`, `limits.analyticsExport`, `limits.profilePage`, `limits.support`. Every other item: none. |
+| `version` | Older: how many changes NexBoard has applied. |
+| `fees[]` | Older: `{ id, name, amountCents, interval, currency, changeable }` for the extra seat. |
 
-## `POST plans/changes`
+Each item has the standard's fields: `id`, `kind`, `name`, `description`, `country` (`AU`), `currency` (`AUD`),
+`basis`, `interval`, `amountCents`, `rateBp`, `unit`, `minCents`, `maxCents` (null), `tax` (`gst_included`: Lens adds no
+tax at checkout), `trialDays` (0), `features[]`, `limits`, `effectiveFrom`, `status` (`active` or `legacy`), `termsUrl`
+(null), `soldVia[]`, `storeProductIds[]` (empty), `stripe`. And the older ones: `group`, `charge`, `gstIncluded` (null),
+`retired`, `stripePriceId`, `changeable`.
 
-NexBoard sends a change once its Finance, Legal and Director review approved it. Body:
+| Items | Ids | Notes |
+|---|---|---|
+| Lens Academic plans | `academic:pilot`, `academic:department`, `academic:institution`, `academic:consortium` | `group` `lens_academic`, `changeable: true`. From `AcademicPlanSetting`. `basis` `free`, `period` or `quote`; `limits` `{ members, departments, submissionsPerMonth, scansPerMonth, months, analyticsExport, profilePage, support }`; `features` are the limits as `Label: value` lines; `months` (older); `effectiveFrom` the row's last change; `stripe` null (invoiced, no Stripe Price). |
+| Lens plans | `lens:free`, `lens:creator`, `lens:professional`, `lens:business` (monthly), `lens:creator_year`, `lens:professional_year`, `lens:business_year` | `group` `lens`, `changeable: false` with `notChangeableBecause`. Prices from `src/lib/plans.ts`; `features` the plan's highlights; `limits` `{ monthlySubmissions, exchangeListings, maxPagesPerArticle, includedSeats }`; the monthly item keeps the older `yearlyCents`. `stripe` is `{ priceId, productId, amountCents, active, matches }` read live by lookup key (`lens_<plan>_<interval>`), null when Lens can't read Stripe. |
+| Extra seat | `lens:extra_seat`, `lens:extra_seat_year` | `kind` `add_on`, `unit` `user`, Stripe lookup keys `lens_business_extra_seat_month` / `_year`. |
+| Exchange Hub commission | `lens:sponsorship_commission` | `kind` `commission`, `basis` `percent`, `rateBp` from `PLATFORM_FEES.sponsorship` (2000), `unit` `sponsorship`. |
+
+Ids keep the `academic:` and `lens:` prefixes NexBoard already stores (the standard asks for lower case, digits and `_`
+only); changing them would break NexBoard's saved references.
+
+## `POST plans/changes` (contract `plan_change_v1`; older body: `plans_change_v1`)
+
+NexBoard sends a change once its Finance, Legal and Director review approved it. Two bodies are taken.
+
+**The standard's** (NexBoard plan 13zz40):
+
+```json
+{ "changeId": "chg_123", "itemId": "academic:department", "action": "update",
+  "changes": { "basis": "period", "amountCents": 450000, "interval": "year" },
+  "effectiveFrom": "2027-01-01T00:00:00Z", "existingCustomers": "keep" }
+```
+
+- `action` `update` (default), `add` or `retire`; `changes` uses `plans_v1` field names, `limits.<name>` for a limit.
+- `effectiveFrom` later than now: the change waits (`status: "scheduled"`) and is applied the first time Lens reads its
+  academic plans after that time (within 30 seconds of any page or call that uses them). Left out: applied now.
+- `existingCustomers` `keep` (default) or `move_at_renewal`: `affectedCustomers` is then the number of institutions on
+  the plan, and `manualSteps` says to tell them (institutions are invoiced, so nothing moves by itself).
+- Answer `data`: `changeId`, `itemId`, `action`, `effectiveFrom`, `existingCustomers`, `status` (`applied`,
+  `scheduled` or `refused`), `appliedAt`, `catalogueVersion`, `refusal` (`{ code, reason }` or null),
+  `affectedCustomers`, `manualSteps[]`.
+- A refusal is a `200` with `status: "refused"`: `unknown_item`; `needs_development` for every `lens:` item (prices
+  are Stripe Prices chosen by lookup key in Lens's code) and for `add`; `not_switchable` / `unknown_field` /
+  `invalid_value` for an academic plan. Refusals are not stored: sending one again gives the same answer.
+- The same `changeId` again returns the same answer and changes nothing; with different details it is a `400`. `400`
+  also for a body that is not a change.
+
+**NexBoard's older Lens body** (plan 13zz18), told apart by `kind` (and no `action`/`changes`), is answered exactly as
+before:
 
 ```json
 { "changeId": "chg_123", "itemId": "academic:department", "kind": "price",
   "proposed": { "basis": "period", "amountCents": 450000, "interval": "year" } }
 ```
 
-- `kind`: `price` (`basis` `period` with `amountCents` and `interval`, or `free`, or `quote`), `rename`
-  (`proposed.name`), `describe` (`proposed.description`), `features` (`proposed.features`: the `Label: value` lines
-  from `GET plans`, edited) or `retire` (no longer offered; institutions on it keep it).
-- `add` and changes to `lens:` plans are refused with the reason (400, `problems`).
-- The same `changeId` twice applies once: the second answer has `repeated: true`.
-- With `"check": true` nothing is applied: the answer is `data: { checked: true }` or the 400 with `problems`. NexBoard asks
-  this when a change is proposed, so a reviewer never approves a change Lens would refuse.
+- `kind`: `price`, `rename`, `describe`, `features` or `retire`. `add` and `lens:` items are refused with a `400`
+  `{ error, problems }`. The same `changeId` twice applies once (`repeated: true`). `"check": true` only checks.
 - Answer: contract `plans_change_v1`, `data: { version, repeated }`.
+
+## `GET plans/changes/{changeId}` (contract `plan_change_v1`)
+
+What happened to one change, with the same `data` as above (a scheduled change that has come due is applied first).
+Changes sent with the older body are answered in the same shape. `404` when Lens does not know the change (refusals are
+not kept).
 
 `POST academic/institutions/{id}/invoices` now takes no `amountCents` when the institution's plan has a price: the plan's
 price and currency are used.
+
+## Legal documents (NexBoard plan 13zz16; standard "Legal documents and legal matters")
+
+### `POST legal/documents` (contract `legal_document_v1`)
+
+Body as the standard says: `sendId`, `documentId` (UUID), `type`, `group`, `platform`, `version`, `title`, `country`,
+`language`, `effectiveFrom`, `body` (Markdown), `sha256`, `summaryOfChanges`, `acceptance`, `noticeDays`, `approvedAt`.
+Kept in `LegalDocumentVersion`, every version for good, never changed. `data`: `sendId`, `documentId`, `version`,
+`status`, `pageUrl`, `refusal`.
+
+- `status`: `live` (the highest version that has started), `scheduled` (a later one, live from its `effectiveFrom`),
+  `stored` (an older version, or a document Lens does not show), or `refused`.
+- Lens shows documents for platform `lens` and the group's (`group: true` or platform `group`), country `AU`, language
+  `en`. Any other is stored and listed, never shown. No `platform` and no `group`: taken as `lens`.
+- Where each is shown (`pageUrl`, from `AUTH_URL`): `terms_of_use` at `/terms`, `privacy_policy` at `/privacy`, every
+  other type at `/legal/<type>`. Lens's own version of a type is shown before the group's. Each page shows the version
+  and effective date and renders the Markdown with raw HTML, images and non-web links switched off. Until a type is
+  live, `/terms` and `/privacy` link to `NEXT_PUBLIC_TERMS_URL` / `NEXT_PUBLIC_PRIVACY_URL`.
+- `creator_agreement` is also what an author accepts when submitting an article (it replaces the typed draft in
+  `src/lib/authorTerms.ts` while live).
+- Refusals (`200`, `status: "refused"`): `hash_mismatch`, `version_exists` (same `documentId` and `version`, different
+  `sha256`), `invalid_body`, `unknown_country`, `unknown_language`. `400` for a body that is not a document, or a
+  `sendId` used before for another document. The same `sendId` again changes nothing.
+
+Not built: the notice to existing users `noticeDays` before a change (Lens has no notice sender for this yet).
+
+### `GET legal/documents` (contract `legal_documents_v1`)
+
+`data.documents[]`: `documentId`, `platform`, `type`, `title`, `country`, `language`, `versions[]` (`{ version, sha256,
+effectiveFrom, receivedAt }`), `liveVersion`, `liveSha256`, `scheduledVersion`, `pageUrl`. `data.handTyped[]` (`{ path,
+title }`): `/terms` and `/privacy` (until NexBoard's version is live they link to MYHitch's main site) and `/submit` (the
+typed Author Content Terms, until a `creator_agreement` is live). `meta.total`. Hard cap 500 documents.
+
+### `GET legal/acceptances` (contract `legal_acceptances_v1`)
+
+`data.items[]`: `documentId`, `version`, `accountsInScope`, `accepted`, `pending`, `lastAcceptedAt`, for every version
+shown on Lens that has started and needs accepting (`acceptance` not `none`). `pending` is counted for the live version
+only: accounts created since it started (`new_users`) or every account (`everyone_at_next_sign_in`) that has not accepted
+it; for a document accepted on submission, only accounts with an article. Counts only, never who.
+
+Where acceptances are recorded (`LegalAcceptance`: account id, `documentId`, `version`, `sha256`, time, `place`; never
+deleted, no email):
+
+- `submission`: the author's acceptance on the submit screen, of the live `creator_agreement`, or of the typed draft
+  (kept as `documentId` `typed:author_terms:<version>`, `version` 0, and not reported to NexBoard). Also still kept with
+  the article (`aiScores.legalAcceptance`).
+- `checkout`: going on to payment for a Lens plan (pricing page, author dashboard) accepts every live document that needs
+  accepting other than those accepted on submission; the line under the buttons says so.
+- Not asked at `sign_in` or `sign_up`: signing in to Lens goes through the MYHitch portal, which Lens does not control.
+  An `everyone_at_next_sign_in` document is asked again at the next checkout.
+
+## Legal matters
+
+### `GET legal/matters` (contract `legal_matters_v1`)
+
+Query `status` (`open` default, or `all`: also those closed in the last 90 days), `since`, `limit` (1 to 500, default
+100), `offset`. `data.items[]` and `meta: { total, limit, offset }`. Read from what Lens already keeps:
+
+| `matterId` | `kind` | From | Open while | `actions` (open only) |
+|---|---|---|---|---|
+| `copyright:<ticket id>` | `copyright_claim` | A copyright report on an article (`DisputeTicket`, reason `copyright`) | the ticket is `open` or `under_review` | `remove_content` (the takedown an editor would make: article unpublished, author struck, notified), `reject` (dismissed) |
+| `counter:<ticket id>` | `counter_notice` | The author's appeal against that takedown | the appeal is `pending` | `restore_content` (article put back, strike removed), `reject` (takedown stands) |
+| `comment:<comment id>` | `complaint` | Readers' reports on a comment (`ModerationFlag`) | a report is unresolved | `remove_content` (comment deleted), `reject` (reports dismissed) |
+
+Each item: `matterId`, `kind`, `status` (`open` or `closed`), `openedAt`, `updatedAt` (the last of: opened, the last
+report, an editor's decision in the staff audit log, a NexBoard decision), `dueAt` and `dueReason` (null), `risk`
+(`medium`; comment reports `low`), `summary` (a fixed sentence, no personal details), `subject` (`{ type: "article", id }`,
+or `{ type: "other", id: <comment id> }`), `actions`, `decisionId`. Editorial appeals (plagiarism flag, category,
+editorial call) are not legal matters and stay with Lens's editors.
+
+### `GET legal/matters/{matterId}` (contract `legal_matter_v1`)
+
+The list item plus `parties[]` (`{ role, name, accountId }`: the claimant and the author, or the comment's writer),
+`statements[]` (`{ at, role, text }`: the claim, the author's counter-notice, the comment and what each report said; who
+reported a comment is not passed on), `evidence[]` (empty: Lens keeps no files for these), `history[]` (`{ at, step }`,
+from the staff audit log), `amountCents` and `currency` (null). The one endpoint with personal details. `404` when
+unknown.
+
+### `POST legal/matters/{matterId}/decision` (contract `legal_decision_v1`)
+
+Body `decisionId`, `action`, `amountCents`, `reasons`, `messageToParties`, `decidedAt`. Kept in `LegalMatterDecision`.
+`data`: `decisionId`, `matterId`, `action`, `status` (`carried_out` or `refused`), `carriedOutAt`, `matterStatus`,
+`refusal` (`action_not_allowed`, `matter_closed`), `manualSteps` (empty). A carried out decision closes the matter.
+`messageToParties` goes to the people involved as a Lens notification (and its email). Every decision, refused or not,
+is written to the staff audit log as "MYHitch Legal decision (NexBoard)" with the action and reasons, so Lens's editors
+and admins see it on Trust & Safety > Staff activity. The same `decisionId` again returns the same answer; sent for
+another matter or action it is a `400`. `404` when the matter is unknown.
+
+## Revenue (standard "Revenue: transactions and subscriptions")
+
+All AUD cents. `data` is the array of rows (as NexBoard's ledger reader expects) and `meta: { total, limit, offset,
+since }`. `limit` 1 to 500 (default 100), `offset`, `since` an ISO time (rows with `recordedAt` at or after it).
+
+### `GET transactions` (contract `transactions_v1`)
+
+Every field of the standard: `id`, `kind`, `originalId`, `occurredAt`, `recordedAt`, `country` (`AU`), `currency`,
+`soldVia` (`stripe`), `grossCents`, `feeCents`, `taxCents`, `thirdPartyCents`, `processingCents`, `processingPaidBy`,
+`itemId`, `amountCents`, `rateBp`, `subscriptionId`, `objectType`, `objectId`. Oldest first by `recordedAt`, then `id`.
+`grossCents = feeCents + taxCents + thirdPartyCents` on every row.
+
+| `id` | What | Money |
+|---|---|---|
+| `ledger:<id>` | An Exchange Hub sponsorship or an ownership sale (`RevenueLedger` `sponsorship` / `report_sale`) | `feeCents` MYHitch's commission (`feeApplied`), `thirdPartyCents` the author's share, `rateBp` the commission rate; `itemId` `lens:sponsorship_commission` for a sponsorship. `objectType` `article`. |
+| `invoice:<id>` | A paid Lens Academic invoice (`InstitutionInvoice`, `status` `paid`) | All of it is `feeCents`; `itemId` `academic:<plan>` (the institution's plan now: an invoice does not record its plan). `objectType` `institution`. |
+| `subscription-payment:<id>` | A paid Lens plan invoice (`SubscriptionPayment`, written by the billing webhook on `invoice.paid`) | `taxCents` Stripe's tax on the invoice (0 unless Stripe Tax is on), the rest `feeCents`; `itemId` the plan, `subscriptionId` and `objectId` Lens's subscription id. The id is a hash, never Stripe's invoice id. |
+
+Known gaps: Lens records no payment company charges (`processingCents` 0, `processingPaidBy` `myhitch`), no tax outside
+Stripe's invoice tax, and no refunds or chargebacks (none are recorded anywhere in Lens today), so every row is a `sale`.
+Plans billed through the MYHitch Business Portal (`SUBSCRIPTIONS_VIA_PORTAL=true`) are paid to the Portal's Stripe
+account and send Lens no paid invoice, so they have no `subscription-payment` rows.
+
+### `GET subscriptions` (contract `subscriptions_v1`)
+
+Every Lens plan subscription that was ever paid (`Subscription`, one row per account, updated in place), ordered by
+`id`: `id`, `accountId` (Lens's user id), `itemId` (`lens:<plan>` or `lens:<plan>_year`), `status` (`active`,
+`past_due`, `cancelling` when it ends at `currentPeriodEnd`, `ended`), `amountCents` (the catalogue price with Business
+extra seats; promotions are not recorded), `currency`, `interval`, `startedAt` (its last `started` event, else the row's
+last change), `currentPeriodEnd`, `endedAt`, `country` (`AU`), `soldVia` (`stripe`). An ended subscription's row has
+gone back to Free, so its plan is read from its history. A row that never got past checkout is left out. The same
+account subscribing again keeps the same `id` (a new `started` event).
+
+### `GET subscriptions/events` (contract `subscription_events_v1`)
+
+`id`, `subscriptionId`, `event`, `itemId`, `previousItemId`, `amountCents` (the plan's catalogue price), `currency`,
+`occurredAt`, `recordedAt`, oldest first by `recordedAt`. Written only by the database trigger `Subscription_history` on
+`Subscription` (migration `20261226000000_nexboard_standard`):
+
+- `started`: the row becomes paid (plan not `free`, status `active` or `past_due`); `ended`: a paid row becomes
+  canceled, incomplete or Free (the event carries the plan it ended on);
+- `upgraded` / `downgraded`: the plan changes (a higher plan, or the same plan moved to yearly, is an upgrade);
+- `renewed`: `currentPeriodEnd` moves later on an active row with the same plan and interval;
+- `payment_failed` / `payment_recovered`: `active` to `past_due` and back;
+- `cancel_requested`: `cancelAtPeriodEnd` turns on.
+
+The migration adds a `started` event for every subscription paid when it runs, dated by the row's last change (Lens kept
+no start date).

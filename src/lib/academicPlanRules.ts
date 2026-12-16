@@ -198,3 +198,132 @@ export function chargeText(r: Pick<AcademicPlanRow, "basis" | "amountCents" | "c
   const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: r.currency.toUpperCase() }).format(r.amountCents / 100);
   return r.months === 12 ? `${money} a year` : r.months === 1 ? `${money} a month` : `${money} every ${r.months} months`;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The standard's plan_change_v1 (platform data standard, "Plans, prices and fees"): { changeId, itemId, action,
+// changes, effectiveFrom, existingCustomers }. NexBoard's older Lens body ({ kind, proposed }, above) keeps working.
+
+/** The fields of an academic plan NexBoard can change by itself (plans_v1 names; limits.<name> for a limit). */
+export const ACADEMIC_SWITCHABLE = [
+  "name", "description", "features", "basis", "amountCents", "interval", "status",
+  "limits.members", "limits.departments", "limits.submissionsPerMonth", "limits.scansPerMonth", "limits.months",
+  "limits.analyticsExport", "limits.profilePage", "limits.support",
+];
+
+/** Every plans_v1 item field: one of these that is not switchable is "not_switchable", anything else "unknown_field". */
+const ITEM_FIELDS = [
+  "id", "kind", "name", "description", "country", "currency", "basis", "interval", "amountCents", "rateBp", "unit", "minCents", "maxCents",
+  "tax", "trialDays", "features", "limits", "effectiveFrom", "status", "termsUrl", "soldVia", "storeProductIds", "stripe",
+];
+
+export type StandardAction = "update" | "add" | "retire";
+export interface StandardChange {
+  changeId: string;
+  itemId: string;
+  action: StandardAction;
+  changes: Record<string, unknown>;
+  effectiveFrom: string | null;
+  existingCustomers: "keep" | "move_at_renewal";
+}
+
+/** The standard body, or the sentence for a 400 when it is not a change at all. */
+export function parseStandardChange(raw: unknown): { ok: true; value: StandardChange } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "The body must be a JSON object." };
+  const b = raw as Record<string, unknown>;
+  if (typeof b.changeId !== "string" || !/^[A-Za-z0-9_.:-]{1,100}$/.test(b.changeId)) return { ok: false, error: "changeId must be 1 to 100 letters, digits, _ . : or -." };
+  if (typeof b.itemId !== "string" || !b.itemId || b.itemId.length > 100) return { ok: false, error: "itemId is required." };
+  const action = b.action ?? "update";
+  if (action !== "update" && action !== "add" && action !== "retire") return { ok: false, error: "action must be update, add or retire." };
+  const changes = b.changes ?? {};
+  if (typeof changes !== "object" || changes === null || Array.isArray(changes)) return { ok: false, error: "changes must be an object." };
+  if (action === "update" && !Object.keys(changes).length) return { ok: false, error: "An update needs at least one field in changes." };
+  const at = b.effectiveFrom ?? null;
+  if (at !== null && (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(at) || Number.isNaN(Date.parse(at)))) return { ok: false, error: "effectiveFrom must be an ISO time." };
+  const existing = b.existingCustomers ?? "keep";
+  if (existing !== "keep" && existing !== "move_at_renewal") return { ok: false, error: "existingCustomers must be keep or move_at_renewal." };
+  return {
+    ok: true,
+    value: { changeId: b.changeId, itemId: b.itemId, action, changes: changes as Record<string, unknown>, effectiveFrom: at === null ? null : new Date(at).toISOString(), existingCustomers: existing },
+  };
+}
+
+export type Refusal = { code: "unknown_item" | "unknown_field" | "invalid_value" | "not_active" | "not_switchable" | "needs_development" | "needs_store_product"; reason: string };
+
+const isCount = (v: unknown) => v === null || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9_999_999);
+
+/**
+ * What an approved standard change sets on one academic plan (its current row), or why it is refused. Pure: the same
+ * change on the same row always gives the same answer.
+ */
+export function standardUpdate(row: AcademicPlanRow, c: Pick<StandardChange, "action" | "changes">): { ok: true; update: Partial<AcademicPlanRow> } | { ok: false; refusal: Refusal } {
+  const no = (code: Refusal["code"], reason: string) => ({ ok: false as const, refusal: { code, reason } });
+  if (c.action === "add") return no("needs_development", "A new Lens Academic plan needs a change to Lens's code (the plan list is fixed).");
+  if (c.action === "retire") return { ok: true, update: { retired: true } };
+
+  const u: Partial<AcademicPlanRow> = {};
+  for (const [field, v] of Object.entries(c.changes)) {
+    if (!ACADEMIC_SWITCHABLE.includes(field)) {
+      const known = ITEM_FIELDS.includes(field) || field.startsWith("limits.");
+      return no(known ? "not_switchable" : "unknown_field", known ? `Lens Academic can't change ${field} by itself.` : `${field} is not a plans_v1 field.`);
+    }
+    const bad = (why: string) => no("invalid_value", `${field} ${why}`);
+    switch (field) {
+      case "name":
+        if (typeof v !== "string" || !v.trim() || v.trim().length > 60) return bad("must be 1 to 60 characters.");
+        u.label = v.trim();
+        break;
+      case "description":
+        if (typeof v !== "string" || !v.trim() || v.trim().length > 500) return bad("must be 1 to 500 characters.");
+        u.summary = v.trim();
+        break;
+      case "features": {
+        const f = parseFeatureLines(v);
+        if (!f.ok) return bad(f.problems.join(" "));
+        Object.assign(u, f.value);
+        break;
+      }
+      case "basis":
+        if (v !== "free" && v !== "quote" && v !== "period") return bad('must be "period", "free" or "quote".');
+        u.basis = v;
+        break;
+      case "amountCents":
+        if (v !== null && !(Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 100_000_000)) return bad("must be a whole number from 100 to 100000000, or null.");
+        u.amountCents = v as number | null;
+        break;
+      case "interval":
+        if (v !== "month" && v !== "year") return bad('must be "month" or "year".');
+        u.months = v === "year" ? 12 : 1;
+        break;
+      case "status":
+        if (v !== "active" && v !== "legacy") return bad('must be "active" or "legacy".');
+        u.retired = v === "legacy";
+        break;
+      case "limits.months":
+        if (!(Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 60)) return bad("must be a whole number from 1 to 60.");
+        u.months = v as number;
+        break;
+      case "limits.analyticsExport":
+      case "limits.profilePage":
+        if (typeof v !== "boolean") return bad("must be true or false.");
+        u[field === "limits.analyticsExport" ? "analyticsExport" : "profilePage"] = v;
+        break;
+      case "limits.support":
+        if (v !== "help_centre" && v !== "tickets" && v !== "account_manager") return bad("must be help_centre, tickets or account_manager.");
+        u.support = v;
+        break;
+      default:
+        if (!isCount(v)) return bad("must be a whole number, or null for no limit.");
+        u[field.slice("limits.".length) as CountKey] = v as number | null;
+    }
+  }
+  const after = { ...row, ...u };
+  if (after.basis === "period") {
+    if (after.amountCents === null) return no("invalid_value", "A plan charged by period needs amountCents.");
+    if (after.months !== 1 && after.months !== 12) return no("invalid_value", "A plan charged by period is charged a month or a year (interval).");
+  } else if (u.amountCents != null) {
+    return no("invalid_value", `A ${after.basis} plan has no amountCents.`);
+  } else if (after.amountCents !== null) {
+    u.amountCents = null;
+  }
+  return { ok: true, update: u };
+}

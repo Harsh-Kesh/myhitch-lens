@@ -40,6 +40,8 @@ export function LegalReviewModal({
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<LegalReview | null>(null);
   const [termsVersion, setTermsVersion] = useState(AUTHOR_TERMS_VERSION);
+  // NexBoard's live Author terms (creator_agreement), rendered on the server with raw HTML switched off; null: the typed draft below.
+  const [terms, setTerms] = useState<{ title: string | null; html: string } | null>(null);
   const [agreeTerms, setAgreeTerms] = useState(false);
 
   const run = useCallback(async () => {
@@ -52,6 +54,7 @@ export function LegalReviewModal({
       else {
         setReview(res.review);
         setTermsVersion(res.termsVersion);
+        setTerms(res.terms);
       }
     } catch {
       setError("The legal check failed. Please try again.");
@@ -196,11 +199,13 @@ export function LegalReviewModal({
           {!blocked && (
           <section className="mt-5" aria-label="Author Content Terms">
             <div className="flex items-baseline justify-between">
-              <h4 className="text-[13px] font-bold text-text-main">Author Content Terms</h4>
-              <span className="text-[10.5px] text-text-muted">Version {termsVersion}</span>
+              <h4 className="text-[13px] font-bold text-text-main">{terms?.title ?? "Author Content Terms"}</h4>
+              <span className="text-[10.5px] text-text-muted">Version {terms ? termsVersion.split(":").pop() : termsVersion}</span>
             </div>
             <div className="mt-2 max-h-52 overflow-y-auto rounded-lg border border-line bg-bg-primary p-3.5">
-              {AUTHOR_TERMS_SECTIONS.map((s) => (
+              {terms ? (
+                <div className="legal-doc text-[11.5px] leading-relaxed text-text-muted" dangerouslySetInnerHTML={{ __html: terms.html }} />
+              ) : AUTHOR_TERMS_SECTIONS.map((s) => (
                 <div key={s.title} className="mb-3 last:mb-0">
                   <p className="text-[12px] font-semibold text-text-main">{s.title}</p>
                   <p className="mt-0.5 text-[11.5px] leading-relaxed text-text-muted">{s.body}</p>

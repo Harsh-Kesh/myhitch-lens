@@ -28,7 +28,8 @@ export type StaffAction =
   | "nexboard.academic_decision"
   | "nexboard.institution_update"
   | "nexboard.invoice_create"
-  | "nexboard.exchange_review";
+  | "nexboard.exchange_review"
+  | "nexboard.legal_decision";
 
 export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity";
 

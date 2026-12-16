@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import type Stripe from "stripe";
 
 import { BillingError, BillingUnavailableError } from "@/lib/billingErrors";
@@ -333,6 +334,28 @@ export async function markSubscriptionEnded(subscription: Stripe.Subscription): 
     data: { plan: "free", status: "canceled", cancelAtPeriodEnd: false, interval: null, extraSeats: 0 },
   });
   await syncVerification(row.userId);
+}
+
+/**
+ * Keeps one paid plan invoice for NexBoard's revenue ledger (SubscriptionPayment, GET /api/nexboard/transactions): the
+ * amount paid and Stripe's tax on it. Keyed by a hash of the invoice id, so a redelivered event changes nothing, and
+ * no Stripe id is stored. Call after syncSubscription, so the Subscription row has this Stripe subscription.
+ */
+export async function recordSubscriptionPayment(invoice: Stripe.Invoice, stripeSubscriptionId: string): Promise<void> {
+  const paid = invoice.amount_paid ?? 0;
+  if (paid <= 0) return;
+  const sub = await prisma.subscription.findFirst({ where: { stripeSubscriptionId }, select: { id: true, plan: true, interval: true } });
+  if (!sub || sub.plan === "free") return;
+  // Stripe's tax: `tax` on older API versions, `total_taxes[]` on newer ones; none unless Stripe Tax is on.
+  const loose = invoice as unknown as { tax?: number | null; total_taxes?: { amount: number }[] | null };
+  const tax = loose.tax ?? (loose.total_taxes ?? []).reduce((n, t) => n + (t.amount ?? 0), 0);
+  const paidAt = invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : new Date();
+  const id = createHash("sha256").update(`lens-invoice:${invoice.id}`).digest("hex").slice(0, 32);
+  await prisma.subscriptionPayment.upsert({
+    where: { id },
+    update: {},
+    create: { id, subscriptionId: sub.id, plan: sub.plan, interval: sub.interval, grossCents: paid, taxCents: Math.max(0, tax), currency: (invoice.currency ?? "aud").toUpperCase(), paidAt },
+  });
 }
 
 /**

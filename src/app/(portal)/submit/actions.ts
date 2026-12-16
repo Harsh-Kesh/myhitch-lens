@@ -31,7 +31,7 @@ import { suggestImageText, type ImageTextResult } from "@/lib/imageText";
 import { isRewriteAction, MAX_INSTRUCTION_CHARS, MAX_REWRITE_CHARS, MIN_INSTRUCTION_CHARS, rewriteText } from "@/lib/rewrite";
 import { pageBreakdown, suggestLayout, type LayoutHints, type PageBreakdown } from "@/lib/layoutHints";
 import { cleanSeo, suggestSeo, type SeoMetadata } from "@/lib/seoMetadata";
-import { AUTHOR_TERMS_VERSION } from "@/lib/authorTerms";
+import { authorTermsNow, recordAcceptances } from "@/lib/legalDocs";
 import { legalContentHash, reviewLegal } from "@/lib/legalReview";
 import { blockingIssues, type LegalReview } from "@/lib/legalReviewTypes";
 import {
@@ -337,7 +337,7 @@ export async function submitForReview(input: {
   if (
     !input.legal ||
     input.legal.termsAccepted !== true ||
-    input.legal.termsVersion !== AUTHOR_TERMS_VERSION
+    input.legal.termsVersion !== (await authorTermsNow()).token
   ) {
     return { error: "Please review and accept the Author Content Terms before submitting." };
   }
@@ -408,12 +408,15 @@ export async function submitForReview(input: {
         // What was checked and what the author agreed to, kept with the article for editors and for the record.
         legalReview: storedReview,
         legalAcceptance: {
-          termsVersion: AUTHOR_TERMS_VERSION,
+          termsVersion: input.legal.termsVersion,
           acceptedAt: new Date().toISOString(),
         },
       } as unknown as Prisma.InputJsonObject,
     },
   });
+
+  // The same acceptance, kept for good in LegalAcceptance (NexBoard counts it when the terms are NexBoard's).
+  await recordAcceptances(session.user.id, [(await authorTermsNow()).accept], "submission");
 
   // The originality review (Copyleaks) runs after the response, so submitting isn't held up by it. An article waiting
   // for its university's review is checked once the university approves it.
@@ -809,7 +812,7 @@ export async function runPreSubmitChecklist(input: {
 export async function runLegalReview(input: {
   articleId: string;
   destination: ArticleDestination;
-}): Promise<{ error: string } | { review: LegalReview; termsVersion: string }> {
+}): Promise<{ error: string } | { review: LegalReview; termsVersion: string; terms: { title: string | null; html: string } | null }> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
   if (suspendedError) return suspendedError;
@@ -856,7 +859,8 @@ export async function runLegalReview(input: {
     data: { aiScores: { ...base, legalReview: review } as unknown as Prisma.InputJsonObject },
   });
 
-  return { review, termsVersion: AUTHOR_TERMS_VERSION };
+  const terms = await authorTermsNow();
+  return { review, termsVersion: terms.token, terms: terms.html ? { title: terms.title, html: terms.html } : null };
 }
 
 /** AI search title, description and keywords for the draft in the editor. Suggestions only; nothing is saved. */

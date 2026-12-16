@@ -77,6 +77,9 @@ export function PlanCta({
       >
         {isPending ? "Please wait…" : label}
       </button>
+      <p className="mt-2 text-[11px] text-text-muted">
+        By continuing to payment you agree to the <Link href="/terms" className="underline">Terms of Service</Link>.
+      </p>
       {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
     </>
   );

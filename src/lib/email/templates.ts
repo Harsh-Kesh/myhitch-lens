@@ -469,3 +469,48 @@ Didn't send it? You can ignore this email: nothing was set up.`;
 
   return { subject, html, text };
 }
+
+// ── Notices: a legal document or a plan changes (NexBoard plan 13zz40) ──────────────────────────────────────────────
+
+export interface NoticeEmailInput {
+  origin: string;
+  subject: string;
+  eyebrow: string;
+  headline: string;
+  /** Plain sentences, in order. */
+  lines: string[];
+  /** A boxed passage, such as what changed: shown as plain text. */
+  box: { label: string; text: string } | null;
+  action: { label: string; path: string };
+  /** Why they got it. */
+  why: string;
+}
+
+/**
+ * A notice about the account itself (a legal document or a plan is changing). It is sent whatever the update-email
+ * setting says, so it carries no unsubscribe link.
+ */
+export function renderNoticeEmail(input: NoticeEmailInput): RenderedEmail {
+  const url = lensUrl(input.origin, input.action.path);
+  const box = input.box
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 4px;border:1px solid ${BRAND.line};border-radius:14px">
+  <tr><td style="padding:16px 18px">
+    <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${BRAND.muted};padding-bottom:6px">${escapeHtml(input.box.label)}</div>
+    <div style="font-size:15px;line-height:22px;color:${BRAND.ink};white-space:pre-line">${escapeHtml(input.box.text)}</div>
+  </td></tr>
+</table>`
+    : "";
+  const body = `${input.lines.map((l) => `<p style="margin:0 0 18px;font-size:16px;line-height:25px">${escapeHtml(l)}</p>`).join("\n")}
+${box}
+${button(url, input.action.label)}`;
+  const html = frame({ origin: input.origin, preheader: input.lines[0] ?? input.headline, eyebrow: input.eyebrow, headline: input.headline, body, footer: escapeHtml(input.why) });
+  const text = [
+    input.headline,
+    "",
+    ...input.lines.flatMap((l) => [l, ""]),
+    ...(input.box ? [`${input.box.label}:`, input.box.text, ""] : []),
+    `${input.action.label}: ${url}`,
+    textFooter([input.why]),
+  ].join("\n");
+  return { subject: input.subject.slice(0, 300), html, text };
+}

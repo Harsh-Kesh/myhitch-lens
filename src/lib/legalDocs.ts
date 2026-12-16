@@ -71,6 +71,15 @@ export async function liveDocument(type: string) {
   return v ? prisma.legalDocumentVersion.findUnique({ where: { documentId_version: { documentId: v.documentId, version: v.version } } }) : null;
 }
 
+/** True for a version that takes effect later (shown from the link in the notice users are emailed). */
+export const appliesLater = (v: { effectiveFrom: Date }) => v.effectiveFrom.getTime() > Date.now();
+
+/** One version of a type's document shown here (Lens's own before the group's), with its text; null when there is none. */
+export async function documentVersion(type: string, version: number) {
+  const rows = (await prisma.legalDocumentVersion.findMany({ where: { type, version } })).filter(shownHere);
+  return rows.find((r) => r.platform === "lens") ?? rows[0] ?? null;
+}
+
 /**
  * The terms an author accepts on submitting: NexBoard's live creator_agreement for Lens when there is one, else the
  * draft typed into authorTerms.ts. `token` is what the submit screen sends back, so an author can only accept the text

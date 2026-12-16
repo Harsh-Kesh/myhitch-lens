@@ -62,6 +62,7 @@ describe("rowFromSnapshot", () => {
       currentPeriodEnd: new Date(1_900_000_000 * 1000),
       cancelAtPeriodEnd: false,
       extraSeats: 0,
+      portalPlanKey: "professional_year",
     });
   });
   test("extra seats count only on Business; a cancellation at the period end (flag or date) is a cancellation", () => {

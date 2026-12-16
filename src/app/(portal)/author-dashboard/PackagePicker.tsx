@@ -8,6 +8,7 @@ import { startCheckout, switchPlan } from "@/app/(portal)/billing/actions";
 import { buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
+import type { OfferedPrices } from "@/lib/lensPrices";
 import { PLANS, PLAN_CODES, formatAud, type BillingInterval, type PlanCode } from "@/lib/plans";
 
 /**
@@ -19,12 +20,15 @@ export function PackagePicker({
   current,
   hasOwnPaidPlan,
   freeSwitch,
+  prices,
 }: {
   current: PlanCode;
   /** The user already has their own active paid subscription (change it in billing, don't buy a second). */
   hasOwnPaidPlan: boolean;
   /** Test mode: the buttons switch plan immediately and take no payment. */
   freeSwitch: boolean;
+  /** The prices Lens offers now (lensPrices.ts). */
+  prices: OfferedPrices;
 }) {
   const router = useRouter();
   const [interval, setInterval] = useState<BillingInterval>("month");
@@ -90,7 +94,7 @@ export function PackagePicker({
         {PLAN_CODES.map((code, index) => {
           const plan = PLANS[code];
           const isCurrent = code === current;
-          const cents = interval === "year" ? plan.yearlyCents : plan.monthlyCents;
+          const cents = interval === "year" ? prices[code].year : prices[code].month;
           const lower = index < currentIndex;
 
           let action: React.ReactNode = null;

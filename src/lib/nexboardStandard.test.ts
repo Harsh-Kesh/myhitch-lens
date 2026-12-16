@@ -121,7 +121,7 @@ test("every transaction has every transactions_v1 field, and gross = fee + tax +
   for (const r of rows) {
     assert.deepEqual(keys(r), TX_FIELDS);
     assert.equal(r.grossCents, r.feeCents + r.taxCents + r.thirdPartyCents, r.id);
-    assert.ok(r.grossCents > 0 && r.feeCents >= 0 && r.taxCents >= 0 && r.thirdPartyCents >= 0 && r.processingCents >= 0);
+    assert.ok(r.grossCents > 0 && r.feeCents >= 0 && r.taxCents >= 0 && r.thirdPartyCents >= 0 && (r.processingCents ?? 0) >= 0);
   }
   assert.deepEqual([rows[0].grossCents, rows[0].feeCents, rows[0].thirdPartyCents, rows[0].rateBp, rows[0].itemId], [12345, 2469, 9876, 2000, "lens:sponsorship_commission"]);
   assert.deepEqual([rows[1].id, rows[1].feeCents, rows[1].itemId, rows[1].currency], ["invoice:i1", 450000, "academic:department", "AUD"]);

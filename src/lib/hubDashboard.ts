@@ -27,6 +27,7 @@ import {
 import { StorageUploadError, storeUpload } from "@/lib/mediaUpload";
 import { getMyNotifications, markAllNotificationsReadFor, markNotificationReadFor } from "@/lib/notifications";
 import { PLAN_BENEFITS, PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
+import { offeredPrices } from "@/lib/lensPrices";
 import { EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS, PLAN_CODES, PLANS } from "@/lib/plans";
 import { setAvatarFor, updateProfileFor } from "@/lib/profile";
 
@@ -45,7 +46,7 @@ const dollars = (cents: number | null) => (cents === null ? null : cents / 100);
 
 export async function billing(ctx: HubCompany) {
   const userId = ctx.user.id;
-  const [plan, sub, ownsPaidPlan, allowance, card] = await Promise.all([
+  const [plan, sub, ownsPaidPlan, allowance, card, prices] = await Promise.all([
     getPlan(userId),
     prisma.subscription.findUnique({
       where: { userId },
@@ -54,6 +55,7 @@ export async function billing(ctx: HubCompany) {
     hasActivePaidPlan(userId),
     getSubmissionAllowance(userId),
     defaultPaymentMethod(userId),
+    offeredPrices(),
   ]);
   // Their own subscription, when it's the plan they're on (not one inherited from a company).
   const own = sub && sub.plan === plan.code && plan.code !== "free" ? sub : null;
@@ -74,8 +76,8 @@ export async function billing(ctx: HubCompany) {
       return {
         code,
         name: p.name,
-        monthly: dollars(p.monthlyCents),
-        yearly: dollars(p.yearlyCents),
+        monthly: dollars(prices[code].month),
+        yearly: dollars(prices[code].year),
         benefits: PLAN_HIGHLIGHTS[code],
         comingSoon: PLAN_BENEFITS.filter((b) => b.comingSoon && b.has(p.entitlements)).map((b) => b.label),
       };

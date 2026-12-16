@@ -4,7 +4,7 @@ What MYHitch Lens gives to MYHitch NexBoard. NexBoard reads Lens only through th
 
 ## Common rules
 
-- Base path `/api/nexboard/`. The data endpoints (`ping`, `dashboard`, `magazine/*`, `plans`, `audit`, the `GET academic/*` lists) are `GET` and read-only. The `POST` endpoints change Lens: `plans/changes`, `categories`, the article review endpoints, `academic/requests/{id}/decision`, `academic/institutions/{id}` and its `invoices`, and the Exchange Hub review.
+- Base path `/api/nexboard/`. The data endpoints (`ping`, `dashboard`, `magazine/*`, `plans`, `audit`, `counts`, the `GET academic/*` lists) are `GET` and read-only. The `POST` endpoints change Lens: `plans/changes`, `categories`, the article review endpoints, `academic/requests/{id}/decision`, `academic/institutions/{id}` and its `invoices`, and the Exchange Hub review.
 - Header `x-api-key` must equal the environment variable `NEXBOARD_API_KEY` (compared in constant time). Missing or wrong key: `401 {"error":"Unauthorized"}`. Variable not set on Lens: `501 {"error":"..."}`. The key is checked before anything else, including parameter checks.
 - Wrong keys are limited: after 20 wrong keys from one address in 15 minutes, every call from that address gets `429 {"error":"..."}` with a `Retry-After` header (seconds) until the 15 minutes are up, and Lens logs it once. A right key clears the count.
 - Success body: `{ "contract": "<name>_v1", "asOf": "<ISO time>", "data": ..., "meta"?: {...}, "range"?: {...} }`. `range` is present when the call takes dates and echoes them.
@@ -17,7 +17,7 @@ What MYHitch Lens gives to MYHitch NexBoard. NexBoard reads Lens only through th
 - Versioning: the `contract` value names the exact shape. Adding a field is not breaking; renaming or removing one is, and ships as `_v2`.
 - The article review endpoints (`articles/review-queue`, `POST articles/:id/review`, `POST articles/:id/originality-check`) are older and not part of these contracts. They use the same key. `articles/review-queue` answers `{ data, meta: { count, capped, nextCursor } }`: newest published first, at most 1000 rows (or `limit`, 1 to 1000); when `capped` is true, call again with `cursor` set to `nextCursor` for the next page. Each row also has `format`, `template`, `templateVersion` and `language`.
 
-Date parameters must be real days (`2026-02-30` is refused), `to >= from`, and each range at most 4000 days counting both ends (raised from 400 for NexBoard's "All time", NexBoard plan 13zr).
+Date parameters must be real days (`2026-02-30` is refused), `to >= from`, and each range at most 4000 days counting both ends (raised from 400 for NexBoard's "All time", NexBoard plan 13zr). `counts` is the exception: at most 400 days apart (its own section).
 
 ## `GET ping`
 
@@ -318,3 +318,27 @@ account subscribing again keeps the same `id` (a new `started` event).
 
 The migration adds a `started` event for every subscription paid when it runs, dated by the row's last change (Lens kept
 no start date).
+
+## `GET counts` (contract `counts_v1`; standard "Accounts and sign-ups", NexBoard plan 13zz41)
+
+Accounts opened per Sydney day, for NexBoard's sales targets. Counts only, never an account id, name or email.
+
+`?from&to` (`YYYY-MM-DD`, both included, at most 400 days apart; both or neither). Without them, the 30 days ending
+today in Sydney. A bad date, only one of the two, or a longer range is a `400`. `range` echoes the days used.
+
+```json
+{ "contract": "counts_v1", "platform": "lens", "asOf": "2026-12-16T01:02:03.000Z",
+  "data": [{ "day": "2026-12-01", "country": "AU", "measure": "end_users", "n": 3 }],
+  "meta": { "measures": ["end_users", "business_accounts"] }, "range": { "from": "2026-11-17", "to": "2026-12-16" } }
+```
+
+`data` is one row per `day`, `measure` and `country` whose `n` is above zero, ordered by `day`, `measure`, `country`
+(null last). `day` is the Sydney day of the row's `createdAt`.
+
+| `measure` | Counts | `country` |
+|---|---|---|
+| `end_users` | Every person's Lens account (`User`), except Lens staff (role `editor` or `admin`). Lens has no reader mode: every new account is an author, so readers and writers are one kind of personal account. A company's login and its members are people too and count here. | The profile's country (`Profile.country`, a name from the profile form) as ISO code: `AU`, `NZ`, `GB`, `US`, `CA`, `SG`; null when blank or `Other`. It is the person's current choice, not where they signed up. |
+| `business_accounts` | Companies (`Organization`, made when a MYHitch Business Portal business joins Lens) and Lens Academic institutions (`Institution`, made when NexBoard approves an access request, whatever their status since). | Institution: its country (`AU`). Company: null (Lens keeps no country for it). |
+
+Deleted accounts still count on the day they were opened (Lens keeps the scrubbed row). Lens marks no test accounts, so
+none can be left out. `verified_users` and `app_downloads` are the hub's measures; Lens does not report them.

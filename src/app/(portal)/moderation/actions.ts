@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { recordStaffAction, staffActor } from "@/lib/staffAudit";
+import { decideTakedownAppeal, dismissCopyrightReport, takedownArticle } from "@/lib/takedowns";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -15,38 +17,12 @@ async function requireEditor() {
   return session.user;
 }
 
-function articleIdFromSubject(subject: string): string {
-  return subject.split(" — ")[0]?.trim() ?? "";
-}
-
 /** Uphold a copyright report: unpublish the article, strike the author, close the ticket. */
 export async function removeArticle(ticketId: string): Promise<ActionResult> {
-  await requireEditor();
-  const ticket = await prisma.disputeTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) return { error: "Report not found." };
-
-  const articleId = articleIdFromSubject(ticket.subject);
-  const article = await prisma.article.findUnique({
-    where: { id: articleId },
-    select: { authorId: true, title: true },
-  });
-
-  if (article) {
-    await prisma.$transaction([
-      prisma.disputeTicket.update({ where: { id: ticketId }, data: { status: "resolved" } }),
-      prisma.article.update({ where: { id: articleId }, data: { status: "rejected" } }),
-      prisma.user.update({ where: { id: article.authorId }, data: { copyrightStrikes: { increment: 1 } } }),
-      prisma.notification.create({
-        data: {
-          userId: article.authorId,
-          type: "takedown",
-          text: `Your article "${article.title}" was removed following a copyright report. You can appeal this decision from your dashboard.`,
-        },
-      }),
-    ]);
-  } else {
-    await prisma.disputeTicket.update({ where: { id: ticketId }, data: { status: "resolved" } });
-  }
+  const editor = await requireEditor();
+  const r = await takedownArticle(ticketId);
+  if ("error" in r) return r;
+  await recordStaffAction(await staffActor(editor), "report.takedown", { type: "ticket", id: ticketId }, `${r.title ?? r.articleId} (article ${r.articleId})`);
 
   revalidatePath("/trust-safety");
   revalidatePath("/explore");
@@ -56,49 +32,20 @@ export async function removeArticle(ticketId: string): Promise<ActionResult> {
 
 /** Dismiss a copyright report as unfounded. */
 export async function dismissReport(ticketId: string): Promise<ActionResult> {
-  await requireEditor();
-  await prisma.disputeTicket.update({ where: { id: ticketId }, data: { status: "rejected" } });
+  const editor = await requireEditor();
+  const r = await dismissCopyrightReport(ticketId);
+  if ("error" in r) return r;
+  await recordStaffAction(await staffActor(editor), "report.dismiss", { type: "ticket", id: ticketId }, r.subject);
   revalidatePath("/trust-safety");
   return { ok: true };
 }
 
 /** Editor decides a pending appeal: reinstate the article, or uphold the takedown. */
 export async function resolveAppeal(ticketId: string, decision: "uphold" | "reinstate"): Promise<ActionResult> {
-  await requireEditor();
-  const ticket = await prisma.disputeTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) return { error: "Report not found." };
-  if (ticket.appealStatus !== "pending") return { error: "This appeal has already been decided." };
-
-  const articleId = articleIdFromSubject(ticket.subject);
-  const article = await prisma.article.findUnique({ where: { id: articleId }, select: { authorId: true, title: true } });
-  if (!article) return { error: "Article not found." };
-
-  if (decision === "reinstate") {
-    await prisma.$transaction([
-      prisma.disputeTicket.update({ where: { id: ticketId }, data: { appealStatus: "upheld" } }),
-      prisma.article.update({ where: { id: articleId }, data: { status: "published" } }),
-      // The takedown is reversed — the earlier strike shouldn't stand against the author.
-      prisma.user.update({ where: { id: article.authorId }, data: { copyrightStrikes: { decrement: 1 } } }),
-      prisma.notification.create({
-        data: {
-          userId: article.authorId,
-          type: "appeal",
-          text: `Your appeal for "${article.title}" was upheld — the article is live again.`,
-        },
-      }),
-    ]);
-  } else {
-    await prisma.$transaction([
-      prisma.disputeTicket.update({ where: { id: ticketId }, data: { appealStatus: "denied" } }),
-      prisma.notification.create({
-        data: {
-          userId: article.authorId,
-          type: "appeal",
-          text: `Your appeal for "${article.title}" was reviewed and denied. The removal stands.`,
-        },
-      }),
-    ]);
-  }
+  const editor = await requireEditor();
+  const r = await decideTakedownAppeal(ticketId, decision);
+  if ("error" in r) return r;
+  await recordStaffAction(await staffActor(editor), decision === "reinstate" ? "appeal.reinstate" : "appeal.deny", { type: "ticket", id: ticketId }, `${r.title} (article ${r.articleId})`);
 
   revalidatePath("/trust-safety");
   revalidatePath("/author-dashboard");
@@ -108,9 +55,16 @@ export async function resolveAppeal(ticketId: string, decision: "uphold" | "rein
 
 /** Suspend an author after repeated copyright violations — blocks new submissions. */
 export async function suspendAuthor(userId: string, reason: string): Promise<ActionResult> {
-  await requireEditor();
-  const text = reason.trim();
+  const actor = await requireEditor();
+  const text = reason.trim().slice(0, 500);
   if (!text) return { error: "A reason is required." };
+  if (userId === actor.id) return { error: "You can't suspend your own account." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, displayName: true } });
+  if (!target) return { error: "Account not found." };
+  // Suspending MYHitch staff is an admin decision, never one editor's.
+  if ((target.role === "editor" || target.role === "admin") && actor.role !== "admin") {
+    return { error: "Only an admin can suspend an editor or admin account." };
+  }
 
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { suspended: true } }),
@@ -118,6 +72,7 @@ export async function suspendAuthor(userId: string, reason: string): Promise<Act
       data: { userId, type: "suspended", text: `Your account was suspended: ${text}` },
     }),
   ]);
+  await recordStaffAction(await staffActor(actor), "user.suspend", { type: "user", id: userId }, `${target.displayName} · ${text}`);
 
   revalidatePath("/trust-safety");
   return { ok: true };
@@ -125,13 +80,19 @@ export async function suspendAuthor(userId: string, reason: string): Promise<Act
 
 /** Lift a suspension. */
 export async function unsuspendAuthor(userId: string): Promise<ActionResult> {
-  await requireEditor();
+  const actor = await requireEditor();
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, displayName: true } });
+  if (!target) return { error: "Account not found." };
+  if ((target.role === "editor" || target.role === "admin") && actor.role !== "admin") {
+    return { error: "Only an admin can lift a suspension on an editor or admin account." };
+  }
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { suspended: false } }),
     prisma.notification.create({
       data: { userId, type: "suspended", text: "Your account suspension has been lifted." },
     }),
   ]);
+  await recordStaffAction(await staffActor(actor), "user.unsuspend", { type: "user", id: userId }, target.displayName);
   revalidatePath("/trust-safety");
   return { ok: true };
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { dashCard, dashHeading, EmptyState, StatChip } from "@/components/ui/DashboardKit";
@@ -9,6 +10,7 @@ import { getMyVerification } from "@/lib/verification";
 import { getNextIssueSummary } from "@/lib/magazine";
 import { formatPageRange } from "@/lib/magazineLayout";
 import { cn } from "@/lib/cn";
+import { studentMembership } from "@/lib/research/studentDashboard";
 import { VerificationStatus } from "./VerificationPanel";
 import { RemovedArticles } from "./RemovedArticles";
 import { DeleteDraftButton } from "./DeleteDraftButton";
@@ -28,13 +30,21 @@ function tierLabel(tier: string | null): string {
 
 export default async function AuthorDashboardPage() {
   const session = await auth();
+  // A university's students work from the Student Dashboard: their access and allowance come through the university.
+  const userId = session!.user.id;
+  // all independent: fetched together, so the page waits for the slowest one, not the sum of them
+  const [student, space, verification, nextIssue, connectStatus, { totalWithdrawn }, entitlements, allowance] = await Promise.all([
+    userId ? studentMembership(userId) : Promise.resolve(null),
+    getAuthorSpace(userId),
+    getMyVerification(userId),
+    getNextIssueSummary(userId),
+    getConnectStatus(),
+    getPayoutHistory(),
+    getEntitlements(userId),
+    getSubmissionAllowance(userId),
+  ]);
+  if (userId && student) redirect("/student");
   const name = session?.user?.name ?? "Author";
-  const space = await getAuthorSpace(session!.user.id);
-  const verification = await getMyVerification(session!.user.id);
-  const nextIssue = await getNextIssueSummary(session!.user.id);
-  const connectStatus = await getConnectStatus();
-  const { totalWithdrawn } = await getPayoutHistory();
-  const [entitlements, allowance] = await Promise.all([getEntitlements(session!.user.id), getSubmissionAllowance(session!.user.id)]);
   const canMonetise = entitlements.monetisation;
   const { articles, drafts, pendingReview, removedArticles, copyrightStrikes, totalViews, totalLikes, published, totalEarnings, earningsBreakdown, walletBalance, rankPosition, rankTier, rankPoints } = space;
 
@@ -48,7 +58,7 @@ export default async function AuthorDashboardPage() {
       {/* Profile header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-bg-secondary p-5 max-[480px]:p-4">
         <div className="flex min-w-0 items-center gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#2da4df_0%,#0056b3_100%)] text-lg font-bold text-white">{name.charAt(0)}</div>
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#28abdf_0%,#020c3f_100%)] text-lg font-bold text-white">{name.charAt(0)}</div>
           <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold text-text-main max-[480px]:text-base">
               {name}
@@ -56,7 +66,7 @@ export default async function AuthorDashboardPage() {
             </h3>
             <p className="mt-0.5 text-xs text-text-muted">
               {rankPosition != null ? (
-                <>Rank <span className="font-semibold text-text-main">#{rankPosition} · {tierLabel(rankTier)} tier</span> · {rankPoints.toLocaleString()} pts</>
+                <>Rank <span className="font-semibold text-text-main">#{rankPosition} · {tierLabel(rankTier)} tier</span> · {rankPoints.toLocaleString("en-AU")} pts</>
               ) : (
                 <span className="text-text-muted">No rank yet — publish to earn points</span>
               )}
@@ -71,8 +81,8 @@ export default async function AuthorDashboardPage() {
       {/* Quick stats */}
       <div className="mb-6 grid grid-cols-4 gap-4 max-[768px]:grid-cols-2 max-[480px]:grid-cols-1">
         <StatChip icon={<BookIcon className="size-4" />} value={published} label="Published" />
-        <StatChip icon={<BarChartIcon className="size-4" />} value={totalViews.toLocaleString()} label="Total views" />
-        <StatChip icon={<HeartIcon className="size-4" />} value={totalLikes.toLocaleString()} label="Total likes" />
+        <StatChip icon={<BarChartIcon className="size-4" />} value={totalViews.toLocaleString("en-AU")} label="Total views" />
+        <StatChip icon={<HeartIcon className="size-4" />} value={totalLikes.toLocaleString("en-AU")} label="Total likes" />
         {canMonetise ? (
           <StatChip icon={<DollarSignIcon className="size-4" />} value={formatAUD(totalEarnings)} label="Earnings" accent />
         ) : (
@@ -147,7 +157,10 @@ export default async function AuthorDashboardPage() {
                     : "border-line bg-bg-secondary hover:border-primary",
                 )}
               >
-                <Link href={`/submit?draft=${draft.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3">
+                <Link
+                  href={`${draft.format === "standalone" ? "/submit/standalone" : "/submit"}?draft=${draft.id}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3"
+                >
                   {draft.status === "changes_requested" ? (
                     <svg className="size-4 shrink-0 text-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                   ) : (
@@ -156,7 +169,7 @@ export default async function AuthorDashboardPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-text-main">{draft.title}</p>
                     <p className={cn("text-[11px]", draft.status === "changes_requested" ? "font-semibold text-warning" : "text-text-muted")}>
-                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString()}
+                      {draft.status === "changes_requested" ? "Revision requested — click to edit" : draft.format === "standalone" ? "Standalone draft" : "Draft"} · {new Date(draft.updatedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })}
                     </p>
                   </div>
                 </Link>
@@ -184,7 +197,7 @@ export default async function AuthorDashboardPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-text-main">{item.title}</p>
                   <p className="text-[11px] text-text-muted">
-                    Submitted {new Date(item.submittedAt).toLocaleDateString()} · Awaiting editorial review
+                    Submitted {new Date(item.submittedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })} · Awaiting editorial review
                   </p>
                 </div>
               </div>
@@ -206,7 +219,12 @@ export default async function AuthorDashboardPage() {
               <div className="col-[1/-1]">
                 <EmptyState
                   text="You haven't published any articles yet."
-                  cta={<Link href="/submit" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write your first article</Link>}
+                  cta={
+                    <span className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                      <Link href="/submit" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write your first article</Link>
+                      <Link href="/submit/standalone" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline">Write a standalone article</Link>
+                    </span>
+                  }
                 />
               </div>
             ) : (
@@ -219,7 +237,7 @@ export default async function AuthorDashboardPage() {
                   <Link href={`/article?id=${article.id}`} className="mb-2 font-heading text-[15px] leading-snug font-bold text-text-main transition-colors hover:text-primary">{article.title}</Link>
                   <p className="mb-4 line-clamp-2 flex-1 text-[12.5px] text-text-muted">{article.summary}</p>
                   <div className="flex items-center justify-between border-t border-line pt-3 text-[11.5px] text-text-muted">
-                    <span>{article.views.toLocaleString()} views</span>
+                    <span>{article.views.toLocaleString("en-AU")} views</span>
                     {canMonetise && article.earnings > 0 && (
                       <span className="font-semibold text-success">+{formatAUD(article.earnings)}</span>
                     )}

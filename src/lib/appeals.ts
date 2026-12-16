@@ -26,6 +26,19 @@ async function staffNotices(text: string) {
   return staff.map((u) => ({ userId: u.id, type: "appeal", text }));
 }
 
+/**
+ * Whether the article was taken down for copyright and that takedown still stands (it wasn't reinstated on appeal).
+ * Such an article is only reversed through the copyright appeal (`appealTakedownFor` / moderation resolveAppeal),
+ * never through an editorial appeal, which would otherwise send it back to review and around the takedown.
+ */
+export async function hasStandingTakedown(articleId: string): Promise<boolean> {
+  const t = await prisma.disputeTicket.findFirst({
+    where: { subject: { startsWith: `${articleId} — ` }, reason: "copyright", status: "resolved", appealStatus: { not: "upheld" } },
+    select: { id: true },
+  });
+  return !!t;
+}
+
 /** Author files a counter-notice against a copyright takedown of their article. */
 export async function appealTakedownFor(author: Author, articleId: string, appealText: string): Promise<AppealResult> {
   const text = appealText.trim();
@@ -75,10 +88,13 @@ export async function fileEditorialAppealFor(
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
-    select: { authorId: true, title: true },
+    select: { authorId: true, title: true, status: true },
   });
   if (!article) return { error: "Article not found.", status: 404 };
   if (article.authorId !== author.id) return { error: "Not your article.", status: 403 };
+  if (article.status === "rejected" && (await hasStandingTakedown(input.articleId))) {
+    return { error: "This article was removed after a copyright report. Use the copyright appeal for it instead.", status: 409 };
+  }
 
   const existing = await prisma.disputeTicket.findFirst({
     where: {

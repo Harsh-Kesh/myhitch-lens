@@ -4,6 +4,8 @@ import { getPlanCode } from "@/lib/entitlements";
 import { MAGAZINE_SECTIONS, sectionOfPage, type PageRange } from "@/lib/magazineLayout";
 import { PLANS, type PlanCode } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { NOT_REJECTED, ON_PUBLIC_LENS } from "@/lib/nexboardFilter";
+import { releasedPlacement } from "@/lib/magazineIssues";
 
 /**
  * There is ONE MYHitch Lens magazine a month: 128 pages, with a block of pages
@@ -111,7 +113,8 @@ function allocate(rows: PlacementRow[]): Map<string, PagePlacement | null> {
 
 async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
   const rows = await prisma.article.findMany({
-    where: { status: "published", publishedAt: { gte: issue.start, lte: issue.end } },
+    // standalone articles (Independent Article Exchange) have their own page and are never in the magazine
+    where: { status: "published", format: "magazine", publishedAt: { gte: issue.start, lte: issue.end }, ...NOT_REJECTED, ...ON_PUBLIC_LENS },
     select: {
       id: true,
       title: true,
@@ -152,6 +155,8 @@ export interface MagazinePlacement {
   totalArticlesThisIssue: number;
   /** True when the article isn't published yet — this is a live projection, not a locked-in page. */
   isEstimate: boolean;
+  /** Set once the article is printed in a released, designed issue (NexBoard's Magazine studio): its real pages. */
+  released?: { number: number; title: string };
 }
 
 /** Compute (or, for an unpublished article, project) its monthly-issue page placement. */
@@ -160,6 +165,7 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
     where: { id: articleId },
     select: {
       status: true,
+      format: true,
       publishedAt: true,
       authorId: true,
       magazineFeatured: true,
@@ -169,7 +175,8 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
       author: { select: { displayName: true } },
     },
   });
-  if (!article) return null;
+  // a standalone article never goes into the magazine, so it has no placement
+  if (!article || article.format === "standalone") return null;
 
   const isPublished = article.status === "published" && Boolean(article.publishedAt);
   const effectiveDate = article.publishedAt ?? new Date();
@@ -196,6 +203,21 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
 
   const block = allocate(all).get(articleId) ?? null;
   const { magazineRange, maxPagesPerArticle } = PLANS[plan].entitlements;
+  // once a designed issue holding the article is released, its real pages replace the projection
+  const printed = isPublished ? await releasedPlacement(articleId) : null;
+  if (printed)
+    return {
+      issue,
+      page: printed.firstPage,
+      pageEnd: printed.lastPage,
+      pagesAllotted: printed.lastPage - printed.firstPage + 1,
+      planRange: magazineRange,
+      sectionLabel: printed.issue.title,
+      isFeatured: article.magazineFeatured,
+      totalArticlesThisIssue: all.length,
+      isEstimate: false,
+      released: { number: printed.issue.number, title: printed.issue.title },
+    };
   return {
     issue,
     page: block?.pageStart ?? null,

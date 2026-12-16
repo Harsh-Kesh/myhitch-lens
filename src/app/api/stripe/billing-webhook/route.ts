@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
-import { markSubscriptionEnded, syncSubscription } from "@/lib/billing";
+import { markSubscriptionEnded, recordSubscriptionPayment, syncSubscription } from "@/lib/billing";
+import { syncInstitutionInvoice } from "@/lib/institutionBilling";
 import { getBillingStripe } from "@/lib/stripe";
 
 /**
@@ -50,13 +51,23 @@ export async function POST(request: Request) {
         await markSubscriptionEnded(event.data.object as Stripe.Subscription);
         break;
       }
+      // Lens Academic institution invoices (lib/institutionBilling.ts) carry their own metadata; no subscription.
+      case "invoice.finalized":
+      case "invoice.sent":
+      case "invoice.voided":
+      case "invoice.marked_uncollectible": {
+        await syncInstitutionInvoice(event.data.object as Stripe.Invoice);
+        break;
+      }
       case "invoice.payment_failed":
       case "invoice.paid": {
-        const invoice = event.data.object as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null };
-        const ref = invoice.subscription;
+        const invoice = event.data.object as Stripe.Invoice;
+        if (await syncInstitutionInvoice(invoice)) break;
+        const ref = invoiceSubscriptionRef(invoice);
         if (ref) {
           const id = typeof ref === "string" ? ref : ref.id;
           await syncSubscription(await stripe.subscriptions.retrieve(id));
+          if (event.type === "invoice.paid") await recordSubscriptionPayment(invoice, id);
         }
         break;
       }
@@ -73,6 +84,17 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ received: true });
+}
+
+type SubRef = string | { id: string } | null | undefined;
+
+/**
+ * The subscription an invoice bills. Newer Stripe API versions keep it under parent.subscription_details; older ones
+ * had it at the top level. Read both, so the webhook works whichever version the account sends.
+ */
+function invoiceSubscriptionRef(invoice: Stripe.Invoice): SubRef {
+  const loose = invoice as unknown as { subscription?: SubRef; parent?: { subscription_details?: { subscription?: SubRef } | null } | null };
+  return loose.parent?.subscription_details?.subscription ?? loose.subscription ?? null;
 }
 
 export const dynamic = "force-dynamic";

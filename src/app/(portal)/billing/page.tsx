@@ -28,7 +28,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     getPlan(session.user.id),
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
-      select: { plan: true, status: true, interval: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, stripeCustomerId: true, extraSeats: true },
+      select: { plan: true, status: true, interval: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, extraSeats: true },
     }),
   ]);
 
@@ -99,7 +99,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         )}
 
         <div className="flex flex-wrap gap-3">
-          {sub?.stripeCustomerId && (
+          {/* Billed through the Portal there is no Lens-side customer id, only the subscription. */}
+          {(sub?.stripeCustomerId || sub?.stripeSubscriptionId) && (
             <form action={openBillingPortal}>
               <button type="submit" className={buttonClasses("primary", "md")}>
                 Manage billing

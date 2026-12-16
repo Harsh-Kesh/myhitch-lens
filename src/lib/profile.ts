@@ -21,11 +21,23 @@ export interface ProfileInput {
 }
 
 export async function updateProfileFor(userId: string, input: ProfileInput): Promise<ProfileUpdateResult> {
-  const displayName = input.displayName.trim();
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const displayName = text(input.displayName);
   if (!displayName) return { error: "Display name can't be empty." };
+  if (displayName.length > 80) return { error: "Display names can be up to 80 characters." };
+  const bio = text(input.bio);
+  if (bio.length > 2000) return { error: "Your bio can be up to 2,000 characters." };
+  // The website is shown as a link, so only a plain web address is kept.
+  let website = text(input.website);
+  if (website && !/^[a-z][a-z0-9+.-]*:/i.test(website)) website = `https://${website}`;
+  if (website.length > 300 || (website && !/^https?:\/\/[^\s<>"]+$/i.test(website))) {
+    return { error: "Enter your website as a full address starting with https://." };
+  }
+  input = { ...input, bio, website };
 
-  const country = input.country.trim();
-  const abnInput = country === ABN_COUNTRY ? input.abn.trim() || null : null;
+  const country = text(input.country);
+  if (country.length > 80) return { error: "Choose a country from the list." };
+  const abnInput = country === ABN_COUNTRY ? text(input.abn) || null : null;
 
   let abn: string | null = null;
   let abnEntityName: string | undefined;

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { OrgRole } from "@prisma/client";
+import type { OrgRole } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { normalizeAbn } from "@/lib/abn";
@@ -160,4 +160,17 @@ export async function revokeCompanyInvite(orgId: string, inviteId: string): Prom
   });
   if (result.count !== 1) return { error: "That invitation no longer exists.", status: 404 };
   return { ok: true };
+}
+
+/**
+ * Take a member out of their company. Their account is kept and becomes a
+ * plain author again: a "corporate" account with no company has nowhere to go
+ * (the company page needs a membership, and the author pages exclude it).
+ */
+export async function removeCompanyMember(membershipId: string, userId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await tx.orgMembership.delete({ where: { id: membershipId } });
+    const left = await tx.orgMembership.count({ where: { userId } });
+    if (left === 0) await tx.user.updateMany({ where: { id: userId, role: "corporate" }, data: { role: "author" } });
+  });
 }

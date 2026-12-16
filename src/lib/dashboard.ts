@@ -1,9 +1,10 @@
 import "server-only";
 
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 import { getEntitlements } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
+import { NOT_REJECTED } from "@/lib/nexboardFilter";
 import type { PlanEntitlements } from "@/lib/plans";
 
 export interface SavedArticle {
@@ -34,7 +35,7 @@ export interface ReaderSpace {
 export async function getReaderSpace(userId: string): Promise<ReaderSpace> {
   const [bookmarks, follows, notifications] = await Promise.all([
     prisma.bookmark.findMany({
-      where: { userId },
+      where: { userId, article: NOT_REJECTED },
       orderBy: { createdAt: "desc" },
       include: {
         article: {
@@ -94,6 +95,8 @@ export interface DraftArticle {
   title: string;
   updatedAt: string;
   status: string;
+  /** standalone drafts reopen in the standalone editor */
+  format: "magazine" | "standalone";
 }
 export interface PendingReviewArticle {
   id: string;
@@ -161,7 +164,7 @@ export async function getAuthorSpace(userId: string): Promise<AuthorSpace> {
     prisma.article.findMany({
       where: { authorId: userId, status: { in: ["draft", "changes_requested"] } },
       orderBy: { updatedAt: "desc" },
-      select: { id: true, title: true, updatedAt: true, status: true },
+      select: { id: true, title: true, updatedAt: true, status: true, format: true },
     }),
     prisma.article.findMany({
       where: { authorId: userId, status: "in_review" },
@@ -297,6 +300,7 @@ export async function getAuthorSpace(userId: string): Promise<AuthorSpace> {
       title: d.title || "Untitled draft",
       updatedAt: d.updatedAt.toISOString(),
       status: d.status,
+      format: d.format,
     })),
     pendingReview: pendingReviewRows.map((p) => ({
       id: p.id,

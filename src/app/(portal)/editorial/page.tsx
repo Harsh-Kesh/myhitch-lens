@@ -8,7 +8,7 @@ export default async function EditorialPage() {
   const [queue, opportunities] = await Promise.all([listReviewQueue(), listOpenOpportunitiesForEditors()]);
   return (
     <>
-      <EditorialBoard queue={queue} />
+      <EditorialBoard queue={queue.items} total={queue.total} />
       <ExchangeOpportunityQueue opportunities={opportunities} />
     </>
   );

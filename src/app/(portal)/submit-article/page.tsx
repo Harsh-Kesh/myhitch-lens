@@ -1,0 +1,85 @@
+import Link from "next/link";
+
+import { auth } from "@/auth";
+import { EmptyState } from "@/components/ui/DashboardKit";
+import { ViewHeader } from "@/components/ui/ViewHeader";
+import { prisma } from "@/lib/prisma";
+
+import { isReviewStale } from "@/lib/reviewScoring";
+
+import { SubmittedArticlesTable, type ArticleReviewView, type SubmittedArticle } from "./SubmittedArticlesTable";
+
+type ReviewRow = Omit<ArticleReviewView, "state"> & { state: ArticleReviewView["state"]; createdAt: Date };
+
+/** A check still waiting after too long is shown as failed, so it never sits on "In review" forever. */
+function toReviewView(row: ReviewRow | undefined): ArticleReviewView | null {
+  if (!row) return null;
+  const { createdAt, ...view } = row;
+  if (view.state === "pending" && isReviewStale(createdAt)) {
+    return { ...view, state: "error", error: "No result came back from the plagiarism checker. Run the check again." };
+  }
+  return view;
+}
+
+export default async function SubmitArticlePage() {
+  const session = await auth();
+
+  // Everything the author has sent in: drafts that were never submitted aren't listed.
+  const rows = await prisma.article.findMany({
+    where: {
+      authorId: session!.user.id,
+      status: { in: ["in_review", "changes_requested", "approved", "scheduled", "published", "rejected"] },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      updatedAt: true,
+      articleReviews: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          state: true,
+          plagiarismPercent: true,
+          aiPercent: true,
+          maxPlagiarism: true,
+          maxAi: true,
+          plagiarismPassed: true,
+          aiPassed: true,
+          error: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+
+  const articles: SubmittedArticle[] = rows.map((r) => ({
+    id: r.id,
+    title: r.title || "Untitled",
+    submittedAt: r.updatedAt.toISOString(),
+    approval:
+      r.status === "in_review"
+        ? "pending"
+        : r.status === "changes_requested" || r.status === "rejected"
+          ? "not_approved"
+          : "approved",
+    isPublished: r.status === "published",
+    canEdit: r.status === "changes_requested",
+    review: toReviewView(r.articleReviews[0]),
+  }));
+
+  return (
+    <>
+      <ViewHeader title="Submit Article" subtitle="Track your submissions, then publish what's been approved." />
+      {articles.length === 0 ? (
+        <EmptyState
+          text="You haven't submitted any articles yet."
+          cta={<Link href="/submit" className="text-[13px] font-semibold text-primary hover:underline">Write an article</Link>}
+        />
+      ) : (
+        <SubmittedArticlesTable articles={articles} />
+      )}
+    </>
+  );
+}

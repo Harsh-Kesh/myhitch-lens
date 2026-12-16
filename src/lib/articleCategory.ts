@@ -1,6 +1,7 @@
 import "server-only";
 
 import { CATEGORIES } from "@/data/categories";
+import { bestCategory, categoryKeywordMap } from "@/lib/categoryRules";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -8,40 +9,13 @@ import { prisma } from "@/lib/prisma";
  * MYHitch app's company composer (through the hub).
  */
 
-const TAG_CATEGORY_MAP: Record<string, string[]> = {
-  "AI": ["artificial intelligence", "machine learning", "deep learning", "nlp", "llm", "neural network", "generative ai", "computer vision", "ai"],
-  "Supply Chain": ["supply chain", "logistics", "warehousing", "fleet", "shipping", "freight", "procurement", "inventory"],
-  "Technology": ["software", "hardware", "cloud", "devops", "cybersecurity", "blockchain", "iot", "api", "technology"],
-  "Business": ["business", "strategy", "management", "startup", "entrepreneurship", "marketing", "leadership"],
-  "Finance": ["finance", "fintech", "banking", "investment", "cryptocurrency", "trading", "economics"],
-  "Healthcare": ["healthcare", "medical", "biotech", "pharma", "clinical", "telemedicine", "health"],
-  "Education": ["education", "e-learning", "academic", "university", "training", "teaching"],
-  "Travel": ["travel", "aviation", "tourism", "hospitality", "saf", "sustainable aviation"],
-  "Lifestyle": ["lifestyle", "wellness", "remote work", "culture", "design", "creative"],
-  "Research": ["research", "scientific", "laboratory", "academic paper", "methodology"],
-  "Community": ["community", "governance", "discussion", "panel", "contributor"],
-};
-
-/** The category an article's tags point to (the website picks it this way on submit). */
+/**
+ * The category an article's tags point to (the website picks it this way on submit): Lens's keyword lists plus
+ * categories added by MYHitch NexBoard (src/lib/categoryRules.ts).
+ */
 export async function deriveCategoryFromTags(tagNames: string[]): Promise<string> {
-  const lower = tagNames.map((t) => t.toLowerCase());
-  let bestCategory = "Research";
-  let bestScore = 0;
-
-  for (const [categoryName, keywords] of Object.entries(TAG_CATEGORY_MAP)) {
-    let score = 0;
-    for (const tag of lower) {
-      for (const keyword of keywords) {
-        if (tag.includes(keyword) || keyword.includes(tag)) score++;
-      }
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestCategory = categoryName;
-    }
-  }
-
-  const category = await prisma.category.findFirst({ where: { name: bestCategory } });
+  const bestName = bestCategory(tagNames, await categoryKeywordMap());
+  const category = await prisma.category.findFirst({ where: { name: bestName } });
   if (category) return category.id;
   const fallback = await prisma.category.findFirst();
   return fallback!.id;

@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { MobileMenu } from "@/components/layout/MobileMenu";
-import { ButtonLink } from "@/components/ui/Button";
+import { MenuIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 export const LANDING_NAV = [
@@ -13,63 +14,145 @@ export const LANDING_NAV = [
   { href: "/features", label: "Features" },
   { href: "/workflow", label: "Workflow" },
   { href: "/functions", label: "Specs & Functions" },
+  { href: "/academic", label: "Lens Academic" },
   { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ] as const;
 
+export function isActiveNav(pathname: string, href: string): boolean {
+  return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+}
+
+/** The topbar's date line, in Australian English (empty on the server, so hydration agrees). */
+const subscribeToNothing = () => () => {};
+const formatToday = () =>
+  new Intl.DateTimeFormat("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Australia/Sydney",
+  }).format(new Date());
+
+function useToday(): string {
+  return useSyncExternalStore(subscribeToNothing, formatToday, () => "");
+}
+
 /**
- * `.landing-header` - sticky, blurred top bar shared by every public page.
- * The active link is derived from the route instead of being hard-coded per
- * file as it was in the static build.
+ * The public header (brand portal design): a topbar with the date, the centred
+ * logo and the sign-in actions, over a navigation bar. Once the page scrolls the
+ * topbar slides away, a small logo and a "Launch App" button slide into the
+ * navigation bar, and a sky line along its bottom edge tracks reading progress.
  */
 export function LandingHeader() {
   const pathname = usePathname();
+  const today = useToday();
+  const headerRef = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  useEffect(() => {
+    let frame = 0;
+    // Page height and breakpoint are measured on load/resize only, so a scroll
+    // frame never forces a layout read.
+    let threshold = 104;
+    let max = 0;
+    const measure = () => {
+      threshold = window.matchMedia("(max-width: 900px)").matches ? 64 : 104;
+      max = document.documentElement.scrollHeight - window.innerHeight;
+    };
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      setScrolled(y > threshold);
+      headerRef.current?.style.setProperty("--p", max > 0 ? Math.min(1, y / max).toFixed(4) : "0");
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+    measure();
+    update();
+    // content below can change height (images, fonts): re-measure when it does
+    const ro = new ResizeObserver(onResize);
+    ro.observe(document.body);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   return (
-    <header className="sticky top-0 z-100 flex h-[var(--header-h)] items-center justify-between gap-4 border-b border-line bg-[var(--header-bg)] px-10 transition-colors duration-300 [backdrop-filter:var(--glass-blur)] max-[1024px]:px-6 max-[640px]:px-4">
-      <Link href="/" className="inline-flex cursor-pointer items-center gap-2.5 align-middle">
-        <Image
-          src="/images/logo.png"
-          alt="MYHitch Lens"
-          width={280}
-          height={159}
-          priority
-          className="h-16 w-auto object-contain align-middle max-[1024px]:h-12 max-[640px]:h-10"
-        />
-      </Link>
-
-      {/* Between 1024px and ~1200px the seven links plus the action cluster no
-          longer clear the gutters, so both tighten before the drawer takes
-          over at 1024px. */}
-      <nav className="flex gap-8 max-[1280px]:gap-5 max-[1024px]:hidden">
-        {LANDING_NAV.map((item) => {
-          const isActive = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 max-[1280px]:text-[15px]",
-                isActive ? "text-primary" : "text-text-muted hover:text-text-main",
-              )}
+    <>
+      <header ref={headerRef} className={cn("lx-header", scrolled && "is-scrolled")}>
+        <div className="lx-wrap lx-topbar">
+          <div className="lx-tb-left">
+            <button
+              type="button"
+              className="lx-menu-btn"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              aria-controls="lx-mobile-menu"
+              onClick={() => setMenuOpen(true)}
             >
-              {item.label}
+              <MenuIcon className="size-6" />
+            </button>
+            <span>
+              <b>Trusted Knowledge. Verified Voices.</b>
+              <span>{today}</span>
+            </span>
+          </div>
+
+          <Link href="/" className="lx-tb-logo" aria-label="MYHitch Lens, home">
+            <Image src="/images/logo.png" alt="MYHitch Lens" width={280} height={159} priority />
+          </Link>
+
+          <div className="lx-tb-right">
+            <Link href="/auth/choose" className="lx-btn lx-btn-line lx-signin">
+              Sign in
             </Link>
-          );
-        })}
-      </nav>
+            <Link href="/auth/login?mode=signup" className="lx-btn lx-btn-ink">
+              Launch App
+            </Link>
+          </div>
+        </div>
 
-      <div className="flex items-center gap-4 max-[1280px]:gap-2.5 max-[1024px]:hidden">
-        <ButtonLink href="/auth/login?mode=signin" variant="secondary" className="whitespace-nowrap">
-          Sign In
-        </ButtonLink>
-        <ButtonLink href="/auth/login?mode=signup" className="whitespace-nowrap">
-          Launch App
-        </ButtonLink>
-      </div>
+        <div className="lx-navbar">
+          <div className="lx-wrap lx-nb">
+            <Link href="/" className="lx-nb-logo" aria-hidden="true" tabIndex={-1}>
+              <Image src="/images/logo.png" alt="" width={120} height={68} />
+            </Link>
+            <nav className="lx-nb-links" aria-label="Main">
+              {LANDING_NAV.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActiveNav(pathname, item.href) ? "page" : undefined}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="lx-nb-cta" aria-hidden={!scrolled}>
+              <Link href="/auth/login?mode=signup" className="lx-btn lx-btn-sky" tabIndex={scrolled ? 0 : -1}>
+                Launch App
+              </Link>
+            </div>
+          </div>
+          <span className="lx-progress" aria-hidden="true" />
+        </div>
+      </header>
 
-      <MobileMenu />
-    </header>
+      <MobileMenu open={menuOpen} onClose={closeMenu} />
+    </>
   );
 }

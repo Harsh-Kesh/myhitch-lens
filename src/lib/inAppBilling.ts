@@ -16,30 +16,31 @@ import {
   seatLookupKey,
   syncSubscription,
 } from "@/lib/billing";
+import { InAppBillingError } from "@/lib/billingErrors";
+import {
+  changeInAppPlanViaPortal,
+  confirmInAppSubscriptionViaPortal,
+  createInAppSubscriptionViaPortal,
+  defaultPaymentMethodViaPortal,
+  setCancelAtPeriodEndViaPortal,
+} from "@/lib/portalBilling";
+import { subscriptionsViaPortal } from "@/lib/portalPayments";
 import { getBillingStripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 
 /**
  * Lens plans bought and managed inside the MYHitch app with Stripe's native
- * PaymentSheet, instead of the web Checkout and Billing Portal. Same Stripe
- * account, prices (`lens_<plan>_<interval>`) and Subscription row as
- * src/lib/billing.ts: a subscription made here carries the same metadata as a
- * checkout one, so syncSubscription and the billing webhook treat it the same.
+ * PaymentSheet, instead of the web Checkout and Billing Portal. Same prices,
+ * plans and Subscription row as src/lib/billing.ts, and the same switch:
+ * with SUBSCRIPTIONS_VIA_PORTAL=true every function here goes through the
+ * Portal (src/lib/portalBilling.ts) and Lens holds no Stripe key; otherwise it
+ * uses Lens's own Stripe account as before.
  */
 
 /** The Stripe API version the app's PaymentSheet SDK expects for ephemeral keys. */
 export const PAYMENT_SHEET_API_VERSION = "2024-06-20";
 
-/** A refusal with the HTTP status (and extra JSON) the hub answers with. */
-export class InAppBillingError extends BillingError {
-  constructor(
-    public status: number,
-    message: string,
-    public extra: Record<string, unknown> = {},
-  ) {
-    super(message);
-  }
-}
+export { InAppBillingError };
 
 export type PaymentSheetKeys = { publishableKey: string; customerId: string; ephemeralKey: string };
 
@@ -113,6 +114,13 @@ export async function createInAppSubscription(
   intervalInput: unknown,
 ): Promise<PaymentSheetKeys & { clientSecret: string; subscriptionId: string }> {
   const { plan, interval } = validPlan(planInput, intervalInput);
+  if (subscriptionsViaPortal()) {
+    await refuseStaff(userId);
+    if (await hasActivePaidPlan(userId)) {
+      throw new InAppBillingError(409, "You already have a paid plan. Use Manage billing to change or cancel it.");
+    }
+    return createInAppSubscriptionViaPortal(userId, plan, interval);
+  }
   const stripe = stripeOrRefuse();
   await refuseStaff(userId);
   if (await hasActivePaidPlan(userId)) {
@@ -145,6 +153,7 @@ export async function createInAppSubscription(
 export async function confirmInAppSubscription(userId: string, subscriptionIdInput: unknown): Promise<void> {
   const subscriptionId = String(subscriptionIdInput ?? "").trim();
   if (!/^sub_[A-Za-z0-9_]+$/.test(subscriptionId)) throw new InAppBillingError(400, "That subscription isn't valid.");
+  if (subscriptionsViaPortal()) return confirmInAppSubscriptionViaPortal(userId, subscriptionId);
   const stripe = requireStripe();
 
   let subscription: Stripe.Subscription;
@@ -176,6 +185,10 @@ export async function confirmInAppSubscription(userId: string, subscriptionIdInp
  */
 export async function changeInAppPlan(userId: string, planInput: unknown, intervalInput: unknown): Promise<void> {
   const { plan, interval } = validPlan(planInput, intervalInput);
+  if (subscriptionsViaPortal()) {
+    await refuseStaff(userId);
+    return changeInAppPlanViaPortal(userId, plan, interval);
+  }
   const stripe = stripeOrRefuse();
   await refuseStaff(userId);
   const { customerId, subscriptionId } = await paidRow(userId);
@@ -237,6 +250,7 @@ async function needsCustomer(
 
 /** Cancel at the end of the paid period (true), or keep the plan going again (false). */
 export async function setCancelAtPeriodEnd(userId: string, cancel: boolean): Promise<void> {
+  if (subscriptionsViaPortal()) return setCancelAtPeriodEndViaPortal(userId, cancel);
   const stripe = requireStripe();
   const { subscriptionId } = await paidRow(userId);
   const updated = await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: cancel });
@@ -245,6 +259,7 @@ export async function setCancelAtPeriodEnd(userId: string, cancel: boolean): Pro
 
 /** The card (or wallet) Stripe charges for renewals, when there is one. Never throws. */
 export async function defaultPaymentMethod(userId: string): Promise<{ brand: string; last4: string } | null> {
+  if (subscriptionsViaPortal()) return defaultPaymentMethodViaPortal(userId);
   const stripe = getBillingStripe();
   if (!stripe) return null;
   const row = await prisma.subscription.findUnique({

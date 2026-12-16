@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { buttonClasses } from "@/components/ui/Button";
 import { FeatureCard, featuresGrid } from "@/components/ui/FeatureCard";
 import {
@@ -31,12 +32,12 @@ const FEATURES = [
   {
     icon: <EditSquareIcon className={featureIcon} />,
     title: "Rich Ingestion Workspace",
-    text: "Submit publications with ease. Our workspace supports uploading Word docs or PDFs, executing direct parsing routines to extract headlines and text. Embed figures, charts, Nexus explainer videos, and audio narrations directly.",
+    text: "Submit publications with ease. Our workspace supports uploading Word docs or PDFs, executing direct parsing routines to extract headlines and text. Embed figures, charts, tables and videos directly.",
   },
   {
     icon: <PackageIcon className={featureIcon} />,
     title: "AI Quality Assistant",
-    text: "Optimized generative models scan drafts to check grammar errors, detect plagiarism risks, translate texts across 4 languages, generate abstract summaries, index SEO keywords, and compile audio narration files.",
+    text: "A writing assistant helps with grammar, summaries and SEO keywords, and every submission is checked for plagiarism and AI-generated text before an editor reviews it.",
   },
   {
     icon: <CheckCircleIcon className={featureIcon} />,
@@ -71,56 +72,40 @@ const blueprintIcon = "size-[22px] text-primary";
 
 const BLUEPRINTS: Record<BlueprintKey, Blueprint> = {
   chain: {
-    tab: "Vetting & DRM Protocols",
-    title: "Credentials Vetting & DRM Protocols",
+    tab: "Review & Originality",
+    title: "Editorial Review & Originality Checks",
     icon: <ShieldIcon className={blueprintIcon} />,
-    desc: "We protect the integrity of knowledge. Every author submitting to MYHitch Lens goes through a multi-tier credentials verification. Approved articles are cryptographically hashed and assigned decentralized digital rights management (DRM) tokens to prove origin timestamps and prevent unauthorized text scraping.",
-    bullets: [
-      "Decentralized author rank indexing",
-      "Double-blind peer review automation",
-      "Cryptographic timestamp hash keys",
-    ],
-    simulatorTitle: "DRM PROTOCOL SIMULATOR",
-    simulator: `> Verifying Author: Dr. Sarah Chen
-> Credentials Rating: GOLD (98.6%)
-> Document Hashing: SHA-256 ...
-> Generating DRM Token: OK
-> Status: SECURE_DRM_VERIFIED`,
+    desc: "Every submission is checked for plagiarism and AI-generated text, then reviewed by a Lens editor who approves it, asks for changes, or declines it. Readers can report copyright problems, and authors can appeal decisions.",
+    bullets: ["Plagiarism and AI-text checks on submission", "Editor approval before anything is published", "Copyright reports and appeals"],
+    simulatorTitle: "HOW A SUBMISSION MOVES",
+    simulator: `> Submitted for review
+> Originality check: plagiarism and AI text
+> Editor review: approve, request changes or decline
+> Published, or scheduled for a date`,
   },
   ai: {
-    tab: "Intelligent Telemetry AI",
-    title: "Intelligent Telemetry AI",
+    tab: "AI Writing Assistant",
+    title: "AI Writing Assistant",
     icon: <CpuIcon className={blueprintIcon} />,
-    desc: "Get real-time insights on your data flow. Our integrated AI suite automatically parses incoming Word and PDF publications, generates readable summaries, recommends optimized SEO tags, checks grammar structures, and translates text.",
-    bullets: [
-      "Direct document file parsing",
-      "Keyword semantic extraction",
-      "Neural voice narration synthesis",
-    ],
-    simulatorTitle: "DRM PROTOCOL SIMULATOR",
-    simulator: `> Scanning Document Patterns...
-> Summary: "The Decoupling of Global Supply..."
-> Suggested Keywords: "AI Logistics", "Near-shoring"
-> Translation status: French (Français) - OK
-> Output: AI_ANALYSIS_COMPLETED`,
+    desc: "Import a Word document into the editor, then get help tightening the writing, drafting a summary and choosing SEO keywords. The assistant suggests; the author decides, and writes the article.",
+    bullets: ["Word document import", "Summaries and SEO keyword suggestions", "Grammar and clarity help"],
+    simulatorTitle: "WHAT THE ASSISTANT DOES",
+    simulator: `> Import: Word document into the editor
+> Suggest: a summary for the article
+> Suggest: SEO keywords
+> The author accepts or ignores each one`,
   },
   mart: {
-    tab: "MYHitch Mart Procurement",
-    title: "MYHitch Mart Procurement",
+    tab: "Article Exchange",
+    title: "Article Exchange with NexBoard",
     icon: <ShoppingCartIcon className={blueprintIcon} />,
-    desc: "An intelligent commerce bridge. With MYHitch Mart integration enabled, reading a technical article dynamically renders matched product list recommendations for supply chain materials, logistics equipment, or server computing nodes.",
-    bullets: [
-      "Automatic semantic product matching",
-      "Direct checkout link mapping",
-      "Vetted supply chain inventory connections",
-    ],
-    simulatorTitle: "DRM PROTOCOL SIMULATOR",
-    simulator: `> Scanning article terms...
-> Detected: "regional warehouse", "lead times"
-> Matches Found in Mart:
-  - Smart Telemetry Tracker v3.2 ($249.00)
-  - Asset Corridors Routing license ($85.00/mo)
-> Status: COMMERCE_LINKS_ACTIVE`,
+    desc: "Authors can offer articles that passed Lens review to publishers on NexBoard. An agreement is recorded, and a second Lens reviewer confirms it before the article moves.",
+    bullets: ["Only reviewed articles can be offered", "Agreements recorded with the publisher", "Two-person confirmation by Lens staff"],
+    simulatorTitle: "HOW AN EXCHANGE WORKS",
+    simulator: `> Author offers a reviewed article
+> The agreement with the publisher is recorded
+> A second Lens reviewer confirms it
+> The article moves to the publisher`,
   },
 };
 
@@ -134,7 +119,7 @@ export default function FeaturesPage() {
   return (
     <div ref={mainRef}>
       <LandingHero
-        image="/images/features_hero.png"
+        image={photo(PHOTOS.desk, 1800)}
         badge="Platform Capabilities"
         title={
           <>
@@ -158,7 +143,7 @@ export default function FeaturesPage() {
 
       {/* Interactive Platform Capabilities Blueprint */}
       <section className="border-y border-line bg-bg-secondary py-20 max-[768px]:py-14">
-        <div className="mx-auto max-w-[1100px] px-5">
+        <div className="lx-wrap">
           <div className="mb-[50px] text-center max-[768px]:mb-10">
             <BadgePill className="mb-3">Technical Blueprint</BadgePill>
             <h2 className="mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">
@@ -212,7 +197,7 @@ export default function FeaturesPage() {
             <div className="flex h-full min-h-[300px] flex-col justify-center gap-4 rounded-lg border border-line bg-bg-secondary p-6 font-mono text-[12.5px] text-text-main max-[480px]:min-h-[240px] max-[480px]:p-4 max-[480px]:text-[11.5px]">
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3 font-bold text-primary">
                 <span>{active.simulatorTitle}</span>
-                <span className="shrink-0 rounded border border-[#2da4df] px-1.5 py-0.5 text-[11px] text-[#2da4df]">
+                <span className="shrink-0 rounded border border-sky px-1.5 py-0.5 text-[11px] text-sky">
                   ACTIVE
                 </span>
               </div>

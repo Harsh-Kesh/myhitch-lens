@@ -28,7 +28,7 @@ import {
 } from "./actions";
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" });
 }
 
 const STATUS_LABEL: Record<string, string> = {

@@ -11,6 +11,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import type { IssueArticleRow, MagazineIssue } from "@/lib/magazine";
 import { MAGAZINE_PAGES, MAGAZINE_SECTIONS, formatPageRange } from "@/lib/magazineLayout";
 import { PLANS } from "@/lib/plans";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import { setMagazineFeature } from "./actions";
 
@@ -111,7 +112,7 @@ export function MagazineCuration({
                     {a.title}
                   </Link>
                   <span className="ml-2 text-[11.5px] text-text-muted">
-                    by {a.author} · {PLANS[a.plan].name} · {new Date(a.publishedAt).toLocaleString()}
+                    by {a.author} · {PLANS[a.plan].name} · <LocalTime iso={new Date(a.publishedAt).toISOString()} />
                   </span>
                   {a.pageStart === null && (
                     <span className="ml-2 text-[11.5px] text-warning">

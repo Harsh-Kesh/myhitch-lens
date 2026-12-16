@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { BellIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { NotificationView } from "@/lib/notifications";
-import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
+import { loadOlderNotifications, markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -17,7 +17,7 @@ function timeAgo(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" });
 }
 
 export function NotificationBell({
@@ -33,6 +33,24 @@ export function NotificationBell({
   const [isPending, startTransition] = useTransition();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // Older pages loaded with "Show older", after the newest ones the layout sends.
+  const [older, setOlder] = useState<NotificationView[]>([]);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const shown = [...notifications, ...older.filter((o) => !notifications.some((n) => n.id === o.id))];
+
+  async function showOlder() {
+    const last = shown[shown.length - 1];
+    if (!last) return;
+    setLoadingOlder(true);
+    try {
+      const page = await loadOlderNotifications(last.createdAt);
+      setOlder((o) => [...o, ...page.items]);
+      setHasMore(page.hasMore);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   const PANEL_WIDTH = 320;
 
@@ -85,9 +103,9 @@ export function NotificationBell({
         onClick={toggle}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         aria-expanded={open}
-        className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-bg-tertiary text-text-main transition-colors hover:border-line-hover hover:bg-surface-hover"
+        className="relative inline-flex size-[38px] cursor-pointer items-center justify-center rounded-lg bg-primary-glow text-primary transition-colors hover:bg-primary hover:text-text-inverse"
       >
-        <BellIcon className="size-4" />
+        <BellIcon className="size-[18px]" />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-danger text-[9px] font-bold text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -114,11 +132,11 @@ export function NotificationBell({
               </button>
             )}
           </div>
-          {notifications.length === 0 ? (
+          {shown.length === 0 ? (
             <p className="p-6 text-center text-[12.5px] text-text-muted">No notifications yet.</p>
           ) : (
             <div className="flex flex-col">
-              {notifications.map((n) => (
+              {shown.map((n) => (
                 <button
                   key={n.id}
                   type="button"
@@ -132,6 +150,16 @@ export function NotificationBell({
                   <span className="text-[10.5px] text-text-muted">{timeAgo(n.createdAt)}</span>
                 </button>
               ))}
+              {hasMore && notifications.length >= 20 && (
+                <button
+                  type="button"
+                  onClick={showOlder}
+                  disabled={loadingOlder}
+                  className="cursor-pointer px-4 py-2.5 text-center text-[11.5px] font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  {loadingOlder ? "Loading…" : "Show older"}
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -1,14 +1,15 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 import { companyArticleWhere } from "@/lib/companyArticles";
 import { prisma } from "@/lib/prisma";
+import { NOT_REJECTED, ON_PUBLIC_LENS } from "@/lib/nexboardFilter";
 import { coverOf, readingOf } from "@/lib/articleBlocks";
 
 /** Published, public articles for the MYHitch app (through the hub). */
 
-const PUBLIC = { status: "published" as const, lane: { in: ["public" as const, "hybrid" as const] } };
+const PUBLIC = { status: "published" as const, lane: { in: ["public" as const, "hybrid" as const] }, ...NOT_REJECTED, ...ON_PUBLIC_LENS };
 
 function readTimeOf(aiScores: unknown): number {
   const min =
@@ -84,7 +85,7 @@ export async function listPublicArticles(opts: {
   if (opts.category) and.push({ category: { slug: opts.category } });
   if (opts.q) {
     // Every word has to match somewhere, as the website's Explore search narrows as you type.
-    for (const word of opts.q.split(/s+/).filter(Boolean).slice(0, 8)) {
+    for (const word of opts.q.split(/\s+/).filter(Boolean).slice(0, 8)) {
       and.push({
         OR: [
           { title: { contains: word, mode: "insensitive" } },

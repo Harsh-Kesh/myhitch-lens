@@ -1,9 +1,7 @@
-"use client";
-
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { LandingHero } from "@/components/layout/LandingHero";
-import { ButtonLink } from "@/components/ui/Button";
+import { HeroSlider, type Slide } from "@/components/landing/HeroSlider";
 import {
   ActivityIcon,
   BarChartIcon,
@@ -18,25 +16,9 @@ import {
   ShieldIcon,
   UsersIcon,
 } from "@/components/ui/icons";
-import {
-  BadgePill,
-  Container,
-  HeroAccent,
-  HeroBadge,
-  SectionSubtitle,
-  SectionTitle,
-} from "@/components/ui/Primitives";
-import { HERO_REVEAL } from "@/components/layout/LandingHero";
-import { useGsapReveal } from "@/hooks/useGsapReveal";
+import { photo, PHOTOS } from "@/lib/photos";
 
-const STATS = [
-  { value: "15K+", label: "Verified Authors" },
-  { value: "120K+", label: "Published Articles" },
-  { value: "99.8%", label: "Plagiarism Free" },
-  { value: "35M+", label: "Monthly Readers" },
-];
-
-const iconClass = "size-6 text-primary";
+const iconClass = "size-6";
 
 /** The 12 platform specifications rendered in the ecosystem index grid. */
 const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
@@ -78,7 +60,7 @@ const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
   {
     icon: <CpuIcon className={iconClass} />,
     title: "AI Quality Assistants",
-    desc: "Generative helpers evaluating plagiarism check scores, generating summaries, and rendering vocal audio narrations.",
+    desc: "Writing helpers for grammar, summaries and SEO tags, plus plagiarism and AI-text checks on every submission.",
   },
   {
     icon: <BookIcon className={iconClass} />,
@@ -93,12 +75,12 @@ const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
   {
     icon: <ShieldIcon className={iconClass} />,
     title: "Governance Bylaws",
-    desc: "Appeals dispute workflows, compliance monitoring, DRM copyright protection, and double-blind peer review.",
+    desc: "Reports, copyright claims, appeals and moderation, handled by the Lens Trust & Safety team.",
   },
   {
     icon: <PowerIcon className={iconClass} />,
     title: "MYHitch Integrations",
-    desc: "Embed Mart product procurement links, JetNRest travel offset forms, and consulting event booking calendars.",
+    desc: "Sign in with your MYHitch account, and open Lens from the MYHitch business hub and NexBoard.",
   },
 ];
 
@@ -112,196 +94,118 @@ const TIMELINE = [
     desc: "Quality Assistant checks grammar, generates summaries, and handles SEO tags.",
   },
   {
-    title: "3. Peer Review",
-    desc: "Double-blind vetting workflow routing drafts to specialized reviewers.",
+    title: "3. Editorial Review",
+    desc: "Lens editors review each submission, alongside plagiarism and AI-text checks.",
   },
   {
-    title: "4. DRM Minting",
-    desc: "Approved drafts are hashed, timestamped, and issued DRM tokens.",
+    title: "4. Publishing",
+    desc: "Approved articles are published straight away or on a scheduled date.",
   },
   {
-    title: "5. Publishing Payout",
-    desc: "Article goes live and becomes searchable, with direct Mart commerce linking and payouts.",
+    title: "5. Readers & Earnings",
+    desc: "The article becomes searchable, and its author follows views and earnings in their dashboard.",
   },
 ];
 
-/** `.capability-card` */
-const capabilityCard =
-  "rounded-lg border border-line bg-bg-primary p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary hover:shadow-[0_4px_20px_var(--shadow-color)]";
+const HERO: Slide[] = [
+  {
+    chip: "Vision: Trusted Knowledge. Verified Voices.",
+    title: "Where Experts Write and AI Refines.",
+    dek: "The publishing platform designed for verified authors, corporate publishers, and high-impact research. Combining rigorous editorial workflows with cutting-edge AI features.",
+    image: photo(PHOTOS.writing, 2000),
+    primary: { href: "/auth/login?mode=signup", label: "Get Started Today" },
+    secondary: { href: "/contact", label: "Contact Support" },
+  },
+];
+
+/** Stagger index for `[data-reveal]` (read by the CSS as `--i`). */
+const stagger = (i: number) => ({ ["--i" as string]: i });
 
 export default function HomePage() {
-  const mainRef = useGsapReveal<HTMLElement>([
-    { ...HERO_REVEAL, y: 35, duration: 1 },
-    {
-      targets: ".stats-section .stat-card",
-      trigger: ".stats-section",
-      stagger: 0.12,
-    },
-    {
-      targets:
-        ".workflow-section .section-title, .workflow-section .section-subtitle, .workflow-section .timeline-node, .workflow-section .cta-btn",
-      trigger: ".workflow-section",
-    },
-    {
-      targets:
-        ".partnership-cta-section .hero-badge, .partnership-cta-section .section-title, .partnership-cta-section .section-subtitle, .partnership-cta-section .cta-btn",
-      trigger: ".partnership-cta-section",
-      y: 45,
-      duration: 0.9,
-      stagger: 0.15,
-    },
-  ]);
-
   return (
-    <main ref={mainRef}>
-      {/* Hero Section */}
-      <LandingHero
-        image="/images/home_hero.png"
-        badge="Vision: Trusted Knowledge. Verified Voices."
-        title={
-          <>
-            Where Experts Write and <HeroAccent>AI Refines</HeroAccent>.
-          </>
-        }
-        subtitle="The publishing platform designed for verified authors, corporate publishers, and high-impact research. Combining rigorous editorial workflows with cutting-edge AI features."
-      />
-
-      {/* Platform Statistics */}
-      <section className="stats-section border-y border-line bg-bg-secondary py-10">
-        {/* Wrapping four stats one-per-row reads as a stack of orphans, so
-            phones get a tidy 2x2 instead. */}
-        <Container className="flex flex-wrap justify-around gap-6 max-[640px]:grid max-[640px]:grid-cols-2 max-[640px]:gap-8">
-          {STATS.map((stat) => (
-            <div key={stat.label} className="stat-card text-center">
-              <h3 className="mb-1 font-heading text-[38px] font-extrabold text-primary max-[480px]:text-[30px]">
-                {stat.value}
-              </h3>
-              <p className="text-[13px] tracking-[1px] text-text-muted uppercase max-[480px]:text-[11.5px] max-[480px]:tracking-[0.5px]">
-                {stat.label}
-              </p>
-            </div>
-          ))}
-        </Container>
+    <main>
+      {/* Hero */}
+      <section className="lx-portal">
+        <div className="lx-wrap">
+          <HeroSlider slides={HERO} />
+        </div>
       </section>
 
       {/* Features Showcase Grid (12 Capabilities) */}
-      <section
-        id="features"
-        className="border-b border-line bg-bg-primary py-20 max-[768px]:py-14"
-      >
-        <Container className="text-center">
-          <div className="mx-auto mb-10 max-w-[600px] text-center">
-            <BadgePill className="mb-6">Ecosystem Index</BadgePill>
-            <SectionTitle className="mt-3">
-              Core Platform Functions &amp; Vetting Capabilities
-            </SectionTitle>
-            <SectionSubtitle>
-              A verified workspace built strictly to the 12 platform specifications
-              ensuring trust, safe revenue, and advanced editorial reviews.
-            </SectionSubtitle>
-          </div>
-
-          <div className="mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-5 text-left">
-            {CAPABILITIES.map((capability) => (
-              <div key={capability.title} className={capabilityCard}>
-                <div className="mb-3 text-2xl">{capability.icon}</div>
-                <h3 className="mb-2 font-heading text-base leading-[1.25] font-bold text-text-main">
-                  {capability.title}
-                </h3>
-                <p className="text-[13px] leading-[1.5] text-text-muted">
-                  {capability.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-[50px]">
-            <ButtonLink
-              href="/functions"
-              size="lg"
-              className="max-[480px]:w-full max-[480px]:text-sm"
-            >
+      <section className="lx-band lx-band-grey" id="features">
+        <div className="lx-wrap">
+          <div className="lx-band-head" data-reveal>
+            <div>
+              <span className="lx-label">Ecosystem Index</span>
+              <h2 className="lx-h2">Core Platform Functions &amp; Vetting Capabilities</h2>
+              <p className="lx-lede">
+                A verified workspace built strictly to the 12 platform specifications ensuring trust, safe revenue, and
+                advanced editorial reviews.
+              </p>
+            </div>
+            <Link href="/functions" className="lx-btn lx-btn-line">
               View Detailed Technical Specifications →
-            </ButtonLink>
+            </Link>
           </div>
-        </Container>
-      </section>
-
-      {/* Platform Workflow Diagram (Editorial Flow) */}
-      <section
-        id="workflow"
-        className="workflow-section border-t border-line bg-bg-primary py-20 max-[768px]:py-14"
-      >
-        <div className="mx-auto max-w-[1100px] px-5 text-center">
-          <div className="mb-[50px]">
-            <BadgePill className="mb-3">Publication Lifecycle</BadgePill>
-            <h2 className="section-title mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">
-              The Landscape Workflow Timeline
-            </h2>
-            <p className="section-subtitle mx-auto max-w-[600px] text-base text-text-muted">
-              Trace the structural lifecycle of articles as they progress through our
-              vetting, AI optimization, peer review, and monetization channels.
-            </p>
-          </div>
-
-          {/* Landscape Timeline Grid */}
-          <div className="relative my-10 flex flex-nowrap items-start justify-between gap-5 overflow-x-auto overflow-y-hidden pb-5">
-            {/* Connecting line background */}
-            <div className="absolute top-[22px] right-[10%] left-[10%] z-1 h-0.5 bg-line" />
-
-            {TIMELINE.map((step, index) => (
-              <div
-                key={step.title}
-                className="timeline-node relative z-2 min-w-[180px] flex-1 text-center"
-              >
-                <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-full border-2 border-primary bg-bg-primary text-[15px] font-extrabold text-primary shadow-[0_0_0_4px_var(--bg-primary),0_0_12px_var(--primary-glow)] transition-all duration-300">
-                  {index + 1}
-                </div>
-                <h4 className="mb-2 font-heading text-[15px] font-bold text-text-main">
-                  {step.title}
-                </h4>
-                <p className="px-2.5 text-[12.5px] leading-[1.5] text-text-muted">
-                  {step.desc}
-                </p>
+          <div className="lx-caps">
+            {CAPABILITIES.map((capability, i) => (
+              <div key={capability.title} className="lx-cap" data-reveal style={stagger(i % 4)}>
+                <span className="lx-cap-ic">{capability.icon}</span>
+                <h3>{capability.title}</h3>
+                <p>{capability.desc}</p>
               </div>
             ))}
-          </div>
-
-          <div className="mt-10">
-            <ButtonLink
-              href="/workflow"
-              variant="secondary"
-              size="lg"
-              className="cta-btn max-[480px]:w-full max-[480px]:text-sm"
-            >
-              View Detailed Workflow Timeline →
-            </ButtonLink>
           </div>
         </div>
       </section>
 
+      {/* Platform Workflow Diagram (Editorial Flow) */}
+      <section className="lx-band lx-band-navy lx-dark" id="workflow">
+        <div className="lx-wrap">
+          <div className="lx-band-head" data-reveal>
+            <div>
+              <span className="lx-label">Publication Lifecycle</span>
+              <h2 className="lx-h2">The Landscape Workflow Timeline</h2>
+              <p className="lx-lede">
+                Trace the structural lifecycle of articles as they progress through our vetting, AI optimization, peer
+                review, and monetization channels.
+              </p>
+            </div>
+            <Link href="/workflow" className="lx-btn lx-btn-ghost">
+              View Detailed Workflow Timeline →
+            </Link>
+          </div>
+          <ol className="lx-steps">
+            {TIMELINE.map((step, index) => (
+              <li key={step.title} className="lx-step" data-reveal style={stagger(index)}>
+                <i aria-hidden="true">{index + 1}</i>
+                <h3>{step.title.replace(/^\d+\.\s*/, "")}</h3>
+                <p>{step.desc}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
       {/* Corporate Partnership Section */}
-      <section className="partnership-cta-section border-y border-line bg-bg-secondary py-20 text-center max-[768px]:py-14">
-        <div className="mx-auto max-w-[800px] px-5">
-          <HeroBadge className="hero-badge mb-4">
-            Corporate &amp; Academic Publishing
-          </HeroBadge>
-          <h2 className="section-title mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">
-            Enterprise Solutions for Modern Publisher Standards
-          </h2>
-          <p className="section-subtitle mx-auto mb-8 max-w-[680px] text-base leading-[1.8] text-text-muted max-[480px]:text-[15px]">
-            Connect your logistics journals, academic institution reviews, or technical
-            departments directly to the MYHitch verification engine. Enforce credentials
-            vetting, automate double-blind review queues, and secure copyright DRM
-            protection.
-          </p>
-          <ButtonLink
-            href="/contact?subject=Partnership"
-            size="lg"
-            className="cta-btn max-[480px]:w-full max-[480px]:text-sm"
-          >
-            Get in Touch with our Partnerships Team →
-          </ButtonLink>
+      <section className="lx-band">
+        <div className="lx-wrap">
+          <div className="lx-cta lx-dark" data-reveal>
+            <div>
+              <span className="lx-label">Corporate &amp; Academic Publishing</span>
+              <h2 className="lx-h2">Enterprise Solutions for Modern Publisher Standards</h2>
+              <p className="lx-lede">
+                Connect your logistics journals, academic institution reviews, or technical departments directly to the
+                MYHitch Lens review workflow. Manage your authors, run your own review queue before Lens editors, and
+                handle copyright reports through Trust &amp; Safety.
+              </p>
+            </div>
+            <div className="lx-actions">
+              <Link href="/contact?subject=Partnership" className="lx-btn lx-btn-sky">
+                Get in Touch with our Partnerships Team →
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
     </main>

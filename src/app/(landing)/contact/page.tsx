@@ -1,47 +1,54 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { Button } from "@/components/ui/Button";
 import { formControl, FormGroup, workspacePanel } from "@/components/ui/Form";
-import { MailIcon, MapPinIcon } from "@/components/ui/icons";
+import { MailIcon } from "@/components/ui/icons";
 import { HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 import { cn } from "@/lib/cn";
 
+import { sendContactMessage } from "./actions";
+
+/** Values match CONTACT_TOPICS in ./actions. */
 const TOPICS = [
-  { value: "vetting", label: "Author Verification Vetting" },
-  { value: "corporate", label: "Corporate Accounts & API access" },
-  { value: "support", label: "Compliance & Policy Dispute Support" },
-  { value: "general", label: "General Partnerships" },
+  { value: "vetting", label: "Author verification" },
+  { value: "corporate", label: "Company accounts & API access" },
+  { value: "support", label: "Policy & dispute support" },
+  { value: "general", label: "Partnerships & general" },
 ];
 
-/** Info panel heading shared by the three cards in the right column. */
+/** Info panel heading shared by the cards in the right column. */
 const infoHeading = "m-0 flex items-center gap-2 font-heading text-base font-bold";
 
 export default function ContactPage() {
   const rootRef = useGsapReveal<HTMLDivElement>([HERO_REVEAL]);
-  const router = useRouter();
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [topic, setTopic] = useState(TOPICS[0].value);
   const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [pending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    alert(
-      `Thanks, ${name}!\nYour message has been compiled in our logs. We will contact you at ${email} within 24 hours.`,
-    );
-    router.push("/");
+    setError(null);
+    startTransition(async () => {
+      const res = await sendContactMessage({ name, email, topic, message, website }).catch(() => ({ ok: false as const, error: "Your message couldn't be sent. Please try again." }));
+      if (res.ok) setSent(true);
+      else setError(res.error);
+    });
   }
 
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/contact_hero.png"
+        image={photo(PHOTOS.contact, 1800)}
         badge="Get in Touch"
         title={
           <>
@@ -52,16 +59,24 @@ export default function ContactPage() {
       />
 
       <main className="py-15">
-        <div className="mx-auto max-w-[1100px] px-6 max-[480px]:px-5">
+        <div className="lx-wrap">
           <div className="flex flex-wrap gap-10 max-[768px]:gap-6">
             {/* Section 1: Form Column. The columns wrap at their preferred
                 widths but stay shrinkable, so neither one forces a horizontal
                 scroll on a narrow phone. */}
             <div className="min-w-0 flex-[1.2_1_320px]">
+              {sent ? (
+                <div className={cn(workspacePanel, "flex flex-col gap-2")} role="status">
+                  <h2 className="m-0 font-heading text-lg font-bold text-text-main">Thanks, your message was sent.</h2>
+                  <p className="m-0 text-sm text-text-muted">We&apos;ll reply to {email}.</p>
+                </div>
+              ) : (
               <form
                 onSubmit={handleSubmit}
                 className={cn(workspacePanel, "flex flex-col gap-4")}
               >
+                {/* Hidden from people; bots fill it in. */}
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={website} onChange={(event) => setWebsite(event.target.value)} />
                 <FormGroup label="Full Name" htmlFor="contactName">
                   <input
                     id="contactName"
@@ -113,62 +128,30 @@ export default function ContactPage() {
                   />
                 </FormGroup>
 
-                <Button type="submit" className="w-full">
-                  Submit Contact Ticket
+                {error && (
+                  <p role="alert" className="m-0 text-sm text-danger">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" className="w-full" disabled={pending}>
+                  {pending ? "Sending…" : "Send message"}
                 </Button>
               </form>
+              )}
             </div>
 
             {/* Section 2: Contact Info Column */}
             <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-6">
-              {/* Office Address Card */}
-              <div
-                className={cn(workspacePanel, "flex flex-col gap-3 p-6 text-left")}
-              >
-                <h4 className={cn(infoHeading, "text-text-main")}>
-                  <MapPinIcon className="size-[18px] text-primary" />
-                  HQ Operations Office
-                </h4>
-                <p className="m-0 text-sm leading-[1.6] text-text-muted">
-                  MYHitch Global Operations Center
-                  <br />
-                  450 Science Drive, Suite 102
-                  <br />
-                  Palo Alto, CA 94301
-                </p>
-              </div>
-
-              {/* Direct Help Lines Card */}
               <div
                 className={cn(workspacePanel, "flex flex-col gap-3 p-6 text-left")}
               >
                 <h4 className={cn(infoHeading, "text-text-main")}>
                   <MailIcon className="size-[18px] text-primary" />
-                  Direct Departments
+                  How we reply
                 </h4>
                 <p className="m-0 text-sm leading-[1.6] text-text-muted">
-                  <strong>Author Vetting:</strong> vetting@myhitch.org
-                  <br />
-                  <strong>Enterprise Licensing:</strong> corporate@myhitch.org
-                  <br />
-                  <strong>Compliance:</strong> safety@myhitch.org
-                </p>
-              </div>
-
-              {/* Live Vetting Status Card */}
-              <div
-                className={cn(
-                  workspacePanel,
-                  "flex flex-col gap-3 border-primary bg-primary-glow p-6 text-left",
-                )}
-              >
-                <h4 className={cn(infoHeading, "text-primary")}>
-                  <span className="bg-primary" />
-                  Vetting Board Status
-                </h4>
-                <p className="m-0 text-[13.5px] leading-[1.6] text-text-muted">
-                  Our credentials validation committee is active. Vetting applications
-                  are processed within 24-48 business hours.
+                  Your message goes straight to the MYHitch Lens team, and we reply by email. If you have a Lens
+                  account, signed-in help (reports, appeals, your articles) is in your dashboard.
                 </p>
               </div>
             </div>

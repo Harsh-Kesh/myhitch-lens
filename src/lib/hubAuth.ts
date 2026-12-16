@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
+import { KeyThrottle, clientAddress } from "@/lib/keyThrottle";
 
 /**
  * The MYHitch hub (backend of the MYHitch mobile app) calls Lens with its own
@@ -15,16 +16,25 @@ function sameSecret(a: string, b: string): boolean {
   return timingSafeEqual(x, y);
 }
 
-/** A response refusing the call, or null when the hub's key is right. */
+const keyThrottle = new KeyThrottle("hub-api");
+
+/** A response refusing the call, or null when the hub's key is right. Too many wrong keys from one caller get 429 for a while. */
 export function hubDenied(request: Request): NextResponse | null {
   const expected = process.env.HUB_API_KEY;
   if (!expected) {
     return NextResponse.json({ error: "MYHitch hub integration is not configured yet." }, { status: 501 });
   }
+  const client = clientAddress(request);
+  const wait = keyThrottle.retryAfter(client);
+  if (wait > 0) {
+    return NextResponse.json({ error: "Too many wrong API keys. Try again later." }, { status: 429, headers: { "Retry-After": String(wait) } });
+  }
   const given = request.headers.get("x-api-key") ?? "";
   if (!given || !sameSecret(given, expected)) {
+    keyThrottle.fail(client);
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  keyThrottle.succeed(client);
   return null;
 }
 

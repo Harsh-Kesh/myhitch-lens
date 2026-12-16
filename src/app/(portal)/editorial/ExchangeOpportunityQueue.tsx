@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { BriefcaseIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { EditorOpportunity } from "@/lib/exchange";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 import {
   approveExchangeOpportunity,
@@ -99,7 +100,7 @@ export function ExchangeOpportunityQueue({ opportunities }: { opportunities: Edi
 
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-text-muted">
                 {o.expectedValue != null && <span>Expected value: {formatAUD(o.expectedValue)}</span>}
-                {o.closingAt && <span>Closes: {new Date(o.closingAt).toLocaleDateString()}</span>}
+                {o.closingAt && <span>Closes: <LocalTime iso={new Date(o.closingAt).toISOString()} dateOnly /></span>}
               </div>
 
               {o.agreedBrandName ? (

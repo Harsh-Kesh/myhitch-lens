@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import type { ContributorTier } from "@prisma/client";
+import type { ContributorTier } from "@/generated/prisma/client";
 
 /**
  * Contributor ranking — per the boss's rule: likes, comments, and shares are
@@ -40,6 +40,8 @@ export interface ContributorScoreBreakdown {
   shares: number;
   sponsorshipDeals: number;
   sponsorshipRevenue: number;
+  /** Research Studio peer reviews: points for each review, more when the author marks it helpful. */
+  peerReviewPoints: number;
 }
 
 /** Recomputes an author's score live from their real activity — nothing here is cached. */
@@ -52,7 +54,7 @@ export async function computeContributorScore(userId: string): Promise<Contribut
   const likes = articles.reduce((sum, a) => sum + a.likesCount, 0);
   const shares = articles.reduce((sum, a) => sum + a.sharesCount, 0);
 
-  const [comments, sponsorship] = await Promise.all([
+  const [comments, sponsorship, peer] = await Promise.all([
     articleIds.length > 0
       ? prisma.comment.count({ where: { articleId: { in: articleIds } } })
       : Promise.resolve(0),
@@ -61,16 +63,18 @@ export async function computeContributorScore(userId: string): Promise<Contribut
       _sum: { gross: true },
       _count: true,
     }),
+    prisma.peerReview.aggregate({ where: { reviewerId: userId }, _sum: { pointsAwarded: true } }),
   ]);
+  const peerReviewPoints = peer._sum.pointsAwarded ?? 0;
 
   const sponsorshipDeals = sponsorship._count;
   const sponsorshipRevenue = Number(sponsorship._sum.gross ?? 0);
 
   const base = likes * WEIGHTS.like + comments * WEIGHTS.comment + shares * WEIGHTS.share;
   const sponsorshipBonus = sponsorshipDeals * SPONSORSHIP.perDeal + sponsorshipRevenue * SPONSORSHIP.perDollarRevenue;
-  const points = Math.round(base + sponsorshipBonus);
+  const points = Math.round(base + sponsorshipBonus + peerReviewPoints);
 
-  return { points, tier: tierForPoints(points), likes, comments, shares, sponsorshipDeals, sponsorshipRevenue };
+  return { points, tier: tierForPoints(points), likes, comments, shares, sponsorshipDeals, sponsorshipRevenue, peerReviewPoints };
 }
 
 /**

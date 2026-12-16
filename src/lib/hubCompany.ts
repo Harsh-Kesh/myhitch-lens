@@ -17,7 +17,14 @@ import {
   submissionAllowanceError,
   type CompanyAbility,
 } from "@/lib/companyArticles";
-import { getSeatUsage, inviteToCompany, pendingInvites, resolveLegalEntity, revokeCompanyInvite } from "@/lib/companyTeam";
+import {
+  getSeatUsage,
+  inviteToCompany,
+  pendingInvites,
+  removeCompanyMember,
+  resolveLegalEntity,
+  revokeCompanyInvite,
+} from "@/lib/companyTeam";
 import { MAX_EXTRA_SEATS } from "@/lib/plans";
 import { mintProvenance } from "@/lib/provenance";
 import { bearer, hubDenied, verifyHubToken } from "@/lib/hubAuth";
@@ -154,6 +161,15 @@ async function ensureCompany(userId: string, business: { name: string; abn: stri
 }
 
 /**
+ * Whether the hub's myhitchId has the shape of an Auth0 user id ("connection|id"), the id web sign-in links accounts by
+ * (portalSignIn). Only such an id is stored as the account's PlatformIdentity: storing anything else would make web
+ * sign-in refuse the account ("email already linked to a different identity").
+ */
+export function linkableMyhitchId(id: string): boolean {
+  return /^[a-z0-9-]+\|[^\s|]{1,200}$/i.test(id);
+}
+
+/**
  * The Lens company account of a MYHitch business: found by its MYHitch id,
  * else by its email (it's linked then), else made new - a corporate user who
  * owns a new organization. An author account found either way stays an
@@ -193,7 +209,17 @@ export async function openHubSession(input: {
       throw new HubError(409, "This email's Lens account belongs to another MYHitch account. Log in on the Lens website instead.");
     }
     await ensureCompany(existing.id, business);
-    if (!identity) await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+    if (!identity && linkableMyhitchId(myhitchId)) {
+      await prisma.platformIdentity.create({ data: { userId: existing.id, myhitchId } });
+      // Linking by email trusts MYHitch to have verified that email; tell the owner so a wrong link is noticed.
+      await prisma.notification.create({
+        data: {
+          userId: existing.id,
+          type: "system",
+          text: `Your Lens account was linked to the MYHitch business "${businessName}", so it can open Lens from the MYHitch hub. If this wasn't you, contact Lens support.`,
+        },
+      });
+    }
     return existing.id;
   }
 
@@ -209,7 +235,7 @@ export async function openHubSession(input: {
       profile: { create: {} },
       wallet: { create: {} },
       rank: { create: {} },
-      platformIdentity: { create: { myhitchId } },
+      ...(linkableMyhitchId(myhitchId) ? { platformIdentity: { create: { myhitchId } } } : {}),
     },
     select: { id: true },
   });
@@ -334,7 +360,7 @@ export async function removeMember(ctx: HubCompany, userId: string) {
   });
   if (!target) throw new HubError(404, "That member isn't part of your company.");
   if (target.isAdmin) throw new HubError(400, "Can't remove another owner.");
-  await prisma.orgMembership.delete({ where: { id: target.id } });
+  await removeCompanyMember(target.id, userId);
   refresh();
 }
 
@@ -456,6 +482,7 @@ export async function listArticles(ctx: HubCompany) {
       tags: { select: { tag: { select: { name: true } } } },
       author: { select: { id: true, displayName: true } },
       revisions: { orderBy: { createdAt: "desc" }, take: 1, select: { note: true } },
+      nexboardReview: { select: { status: true } },
     },
   });
   return rows.map((r) => {
@@ -479,6 +506,8 @@ export async function listArticles(ctx: HubCompany) {
       likes: r.likesCount,
       views: r.viewsCount,
       lastNote: r.status === "rejected" || r.status === "changes_requested" ? r.revisions[0]?.note ?? null : null,
+      // MYHitch NexBoard's decision (plan 13zj); the app's isSitePublic hides a "rejected" item
+      reviewStatus: r.nexboardReview?.status ?? null,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
       publishedAt: r.publishedAt?.toISOString() ?? null,

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@/generated/prisma/client";
 
 import { normalizeAbn } from "@/lib/abn";
 import {
@@ -114,7 +114,21 @@ async function findLinkOrCreate(
     where: { myhitchId: auth0UserId },
     include: { user: true },
   });
-  if (linked) return toSignedIn(linked.user);
+  if (linked) {
+    // The portal is the source of truth for the email: when it changed there (and is verified, checked above), Lens
+    // follows, so notifications, invites and domain checks use the current address. Never onto an email another Lens
+    // account already holds; that is logged and the old address kept.
+    if (linked.user.email !== email && !linked.user.deletedAt) {
+      try {
+        const updated = await prisma.user.update({ where: { id: linked.user.id }, data: { email, emailVerified: new Date() } });
+        return toSignedIn(updated);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        console.error("[sso] portal email changed to one another Lens account holds; keeping the old Lens email", { userId: linked.user.id });
+      }
+    }
+    return toSignedIn(linked.user);
+  }
 
   // 3. Same verified email.
   const byEmail = await prisma.user.findUnique({
@@ -150,6 +164,12 @@ async function findLinkOrCreate(
 
   // 4. New user.
   const decided = resolveNewUserRole();
+  // Someone a company invited before they ever signed in starts as a reader, so
+  // `activatePendingInvite` below can turn them into that company's member
+  // (an author is never converted). If activation fails, `upgradeLegacyReader`
+  // still makes them an author, as for anyone else.
+  const invited = await prisma.orgInvite.findFirst({ where: { email, acceptedAt: null }, select: { id: true } });
+  if (invited && !decided.org) decided.role = "reader";
 
   const displayName = profile.displayName?.trim() || email.split("@")[0] || "Member";
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -301,9 +321,21 @@ async function autofillFromPortal(user: PortalSignedInUser, auth0UserId: string)
   }
 }
 
+/**
+ * A company member who was removed before removal reset the role is left as
+ * "corporate" with no company. Make them an author again (their work is kept).
+ */
+async function releaseOrphanCorporate(user: PortalSignedInUser): Promise<PortalSignedInUser> {
+  if (user.role !== "corporate") return user;
+  const member = await prisma.orgMembership.findFirst({ where: { userId: user.id }, select: { id: true } });
+  if (member) return user;
+  await prisma.user.updateMany({ where: { id: user.id, role: "corporate" }, data: { role: "author" } });
+  return { ...user, role: "author" };
+}
+
 export async function signInPortalUser(auth0UserId: string): Promise<PortalSignedInUser | null> {
   const user = await findLinkOrCreate(auth0UserId);
   if (!user) return null;
-  const upgraded = await upgradeLegacyReader(await activatePendingInvite(user));
+  const upgraded = await releaseOrphanCorporate(await upgradeLegacyReader(await activatePendingInvite(user)));
   return autofillFromPortal(upgraded, auth0UserId);
 }

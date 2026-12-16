@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { isSuspended, SUSPENDED_MESSAGE } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
 import { BillingError, setExtraSeats } from "@/lib/billing";
 import {
@@ -12,10 +13,16 @@ import {
   submissionAllowanceError,
   type CompanyAbility,
 } from "@/lib/companyArticles";
-import { inviteToCompany, pendingInvites, resolveLegalEntity, revokeCompanyInvite } from "@/lib/companyTeam";
+import {
+  inviteToCompany,
+  pendingInvites,
+  removeCompanyMember,
+  resolveLegalEntity,
+  revokeCompanyInvite,
+} from "@/lib/companyTeam";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { mintProvenance } from "@/lib/provenance";
-import type { OrgRole } from "@prisma/client";
+import type { OrgRole } from "@/generated/prisma/client";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -42,12 +49,14 @@ async function requireMembership() {
 async function requireOwner() {
   const ctx = await requireMembership();
   if (!ctx.membership.isAdmin) throw new Error("Only the company owner can do this.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 
 async function requireAbility(ability: CompanyAbility) {
   const ctx = await requireMembership();
   if (!companyCan(ctx.membership, ability)) throw new Error("Not authorized for this action.");
+  if (await isSuspended(ctx.user.id)) throw new Error(SUSPENDED_MESSAGE);
   return ctx;
 }
 
@@ -172,7 +181,7 @@ export async function removeSubAccount(userId: string): Promise<ActionResult> {
   if (!target) return { error: "That member isn't part of your company." };
   if (target.isAdmin) return { error: "Can't remove another owner." };
 
-  await prisma.orgMembership.delete({ where: { id: target.id } });
+  await removeCompanyMember(target.id, userId);
 
   revalidatePath("/company");
   return { ok: true };
@@ -213,10 +222,12 @@ export async function listMyCompanyArticles(): Promise<CompanyArticle[]> {
 export async function submitCompanyArticle(input: { title: string; content: string }): Promise<ActionResult> {
   const { user, membership } = await requireAbility("write");
 
-  const title = input.title.trim();
-  const content = input.content.trim();
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  const content = typeof input.content === "string" ? input.content.trim() : "";
   if (!title) return { error: "Add a title." };
+  if (title.length > 300) return { error: "Titles can be up to 300 characters." };
   if (content.length < 50) return { error: "Write at least a few sentences." };
+  if (content.length > 100_000) return { error: "Articles can be up to 100,000 characters." };
   const overAllowance = await submissionAllowanceError(user.id);
   if (overAllowance) return { error: overAllowance };
 
@@ -337,8 +348,9 @@ export async function approveCompanyArticle(articleId: string): Promise<ActionRe
 
 export async function rejectCompanyArticle(articleId: string, reason: string): Promise<ActionResult> {
   const { user, membership } = await requireAbility("review");
-  const text = reason.trim();
+  const text = typeof reason === "string" ? reason.trim() : "";
   if (!text) return { error: "A reason is required." };
+  if (text.length > 2000) return { error: "Keep the reason under 2,000 characters." };
   const found = await reviewableArticle(user.id, membership, articleId);
   if ("error" in found) return { error: found.error };
   const { article } = found;

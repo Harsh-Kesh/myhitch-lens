@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
@@ -18,8 +19,11 @@ const ACCESS_STATUSES = new Set(["active", "past_due"]);
 /** A subscription whose paid period ended more than this long ago no longer grants access. */
 const PERIOD_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
-function grantsAccess(sub: { status: string; currentPeriodEnd: Date | null }): boolean {
+function grantsAccess(sub: { status: string; currentPeriodEnd: Date | null; stripeSubscriptionId?: string | null }): boolean {
   if (!ACCESS_STATUSES.has(sub.status)) return false;
+  // A plan switched on without payment (test mode) has no subscription behind it. One with no end date predates test
+  // plans expiring: it only counts while test mode is still on, so turning test mode off ends them all.
+  if (!sub.stripeSubscriptionId && !sub.currentPeriodEnd) return process.env.ALLOW_FREE_PLAN_SWITCH === "true";
   // Even if a webhook hasn't marked it canceled yet, an expired period grants nothing.
   return !sub.currentPeriodEnd || sub.currentPeriodEnd.getTime() >= Date.now() - PERIOD_GRACE_MS;
 }
@@ -28,7 +32,7 @@ function grantsAccess(sub: { status: string; currentPeriodEnd: Date | null }): b
 async function ownPlanCode(userId: string): Promise<PlanCode> {
   const sub = await prisma.subscription.findUnique({
     where: { userId },
-    select: { plan: true, status: true, currentPeriodEnd: true },
+    select: { plan: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true },
   });
   if (!sub || !grantsAccess(sub)) return "free";
   return isPlanCode(sub.plan) ? sub.plan : "free";
@@ -48,7 +52,7 @@ async function inheritedPlanCode(userId: string): Promise<PlanCode> {
         select: {
           members: {
             where: { isAdmin: true },
-            select: { user: { select: { subscription: { select: { plan: true, status: true, currentPeriodEnd: true } } } } },
+            select: { user: { select: { subscription: { select: { plan: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true } } } } },
           },
         },
       },
@@ -63,12 +67,13 @@ async function inheritedPlanCode(userId: string): Promise<PlanCode> {
 }
 
 /** Whichever is higher: the user's own plan or the Business plan inherited from their company. */
-export async function getPlanCode(userId: string): Promise<PlanCode> {
-  const own = await ownPlanCode(userId);
+// Both are read at once (one database round-trip, not two) and cached for the request: the layout and the page
+// both ask for the plan.
+export const getPlanCode = cache(async (userId: string): Promise<PlanCode> => {
+  const [own, inherited] = await Promise.all([ownPlanCode(userId), inheritedPlanCode(userId)]);
   if (own === "business") return own;
-  const inherited = await inheritedPlanCode(userId);
   return PLAN_CODES.indexOf(inherited) > PLAN_CODES.indexOf(own) ? inherited : own;
-}
+});
 
 export async function getPlan(userId: string): Promise<PlanDefinition> {
   return PLANS[await getPlanCode(userId)];
@@ -120,7 +125,7 @@ export async function priorityAuthorIds(userIds: string[]): Promise<Set<string>>
     .map((p) => p.code);
   const rows = await prisma.subscription.findMany({
     where: { userId: { in: userIds }, plan: { in: priorityPlans }, status: { in: ["active", "past_due"] } },
-    select: { userId: true, status: true, currentPeriodEnd: true },
+    select: { userId: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true },
   });
   return new Set(rows.filter(grantsAccess).map((r) => r.userId));
 }
@@ -148,7 +153,7 @@ export interface SeatCapacity {
 export async function getOrgSeatCapacity(orgId: string): Promise<SeatCapacity> {
   const owner = await prisma.orgMembership.findFirst({
     where: { orgId, isAdmin: true },
-    select: { user: { select: { subscription: { select: { plan: true, status: true, currentPeriodEnd: true, extraSeats: true } } } } },
+    select: { user: { select: { subscription: { select: { plan: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true, extraSeats: true } } } } },
   });
   const sub = owner?.user.subscription;
   if (!sub || sub.plan !== "business" || !grantsAccess(sub)) return { total: 0, included: 0, extra: 0, onBusiness: false };

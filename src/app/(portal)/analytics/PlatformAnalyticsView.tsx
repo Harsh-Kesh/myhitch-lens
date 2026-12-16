@@ -51,7 +51,7 @@ export function PlatformAnalyticsView({ data }: { data: PlatformAnalyticsData })
                       <span className="truncate pr-2">
                         {author.name} <span className="text-text-muted">· {author.articles} article(s)</span>
                       </span>
-                      <strong className="shrink-0">{author.views.toLocaleString()} views</strong>
+                      <strong className="shrink-0">{author.views.toLocaleString("en-AU")} views</strong>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-[3px] bg-bg-tertiary">
                       <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
@@ -128,7 +128,7 @@ export function PlatformAnalyticsView({ data }: { data: PlatformAnalyticsData })
                       {article.category}
                     </span>
                   </td>
-                  <td className={cn(TABLE_CELL, "text-right font-bold")}>{article.views.toLocaleString()}</td>
+                  <td className={cn(TABLE_CELL, "text-right font-bold")}>{article.views.toLocaleString("en-AU")}</td>
                   <td className={cn(TABLE_CELL, "text-right")}>
                     <HeartIcon className="mr-1 inline size-3 align-middle text-primary" />
                     {article.likes}

@@ -26,7 +26,7 @@ function AudienceInsightsPanel({ insights }: { insights: AudienceInsights }) {
   const minutes = Math.floor(insights.avgReadSeconds / 60);
   const seconds = insights.avgReadSeconds % 60;
   const stats = [
-    { label: `Views (${insights.windowDays} days)`, value: insights.views.toLocaleString() },
+    { label: `Views (${insights.windowDays} days)`, value: insights.views.toLocaleString("en-AU") },
     { label: "New followers", value: `+${insights.newFollowers}` },
     { label: "Engagement rate", value: `${insights.engagementRate}%` },
     { label: "Avg read time per view", value: insights.avgReadSeconds ? `${minutes}m ${seconds}s` : "n/a" },
@@ -221,7 +221,7 @@ export function AuthorAnalyticsView({
                     </span>
                   </td>
                   <td className={cn(TABLE_CELL, "text-right font-bold")}>
-                    {article.views.toLocaleString()}
+                    {article.views.toLocaleString("en-AU")}
                   </td>
                   <td className={cn(TABLE_CELL, "text-right")}>
                     <HeartIcon className="mr-1 inline size-3 align-middle text-primary" />

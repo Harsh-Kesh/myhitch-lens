@@ -1,6 +1,7 @@
 "use client";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { photo, PHOTOS } from "@/lib/photos";
 import { Container, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 
@@ -22,28 +23,28 @@ const STEPS = [
   },
   {
     number: "04",
-    title: "Academic Auditing",
-    text: "Submitted documents run through the citation checking engine. The parser validates references, checks for cross-referenced DOI accuracy, and runs double-blind plagiarism assessments.",
+    title: "Originality Checks",
+    text: "Each submission is checked for plagiarism and AI-generated text. In the Research Studio, references are looked up by DOI and checked against retraction records.",
   },
   {
     number: "05",
     title: "Editorial Review",
-    text: "Assigned peer reviewers evaluate the submission. Feedback loops, suggested improvements, and approval checkmarks are tracked on a tamper-evident audit ledger.",
+    text: "A Lens editor reads the submission with its originality results, then approves it, asks for changes with a note, or declines it. Lens Academic institutions can review their members' work first.",
   },
   {
     number: "06",
-    title: "Index Distribution",
-    text: "Approved articles are cryptographically signed and stored in the catalog. Digital rights keys, timestamped verification proof, and citation tags are written to immutable metadata records.",
+    title: "Publishing",
+    text: "Approved articles are published straight away or on a scheduled date, with their licence and a public page to verify the article.",
   },
   {
     number: "07",
     title: "Reader Engagement",
-    text: "Subscribed readers find publications through search. They follow verified authors, save articles to bookmarks lists, play audio narration guides, and post comments under strict double-blind guidelines.",
+    text: "Readers find articles through search and categories. They follow authors, bookmark and like articles, and join the discussion in the comments.",
   },
   {
     number: "08",
     title: "Monetization",
-    text: "Accumulated views and read time metrics are translated into subscriber payouts. Revenue splits are calculated, allowing creators to withdraw earnings directly to web3 wallets or bank accounts.",
+    text: "Authors follow views and earnings in their dashboard and are paid out under their plan.",
   },
   {
     number: "09",
@@ -64,7 +65,7 @@ export default function WorkflowPage() {
   return (
     <div ref={rootRef}>
       <LandingHero
-        image="/images/workflow_hero.jpg"
+        image={photo(PHOTOS.workflow, 1800)}
         imagePosition="left"
         badge="Platform Lifecycle"
         title={

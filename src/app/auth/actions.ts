@@ -14,11 +14,18 @@ export type AuthResult = { error: string } | undefined;
  * `intent` is an unauthenticated UI hint re-validated server-side. Success
  * redirects (thrown by signIn); only failures return here.
  */
-export async function completePortalSignIn(ticket: string, intent?: string, next?: string): Promise<AuthResult> {
+export async function completePortalSignIn(
+  ticket: string,
+  intent?: string,
+  next?: string,
+  verifier?: string,
+): Promise<AuthResult> {
   try {
     await signIn("portal-sso", {
       ticket,
       intent: intent ?? "",
+      // PKCE verifier: the portal bound the ticket to its hash; redeeming needs the original.
+      verifier: verifier ?? "",
       // Land on the page the user was heading to when it is a safe same-site path.
       redirectTo: safeNextPath(next) ?? "/auth/landing",
     });

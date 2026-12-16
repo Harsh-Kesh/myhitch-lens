@@ -1,5 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "@/generated/prisma/client";
 
 /**
  * Edge-safe base config shared by the middleware and the full Node config.
@@ -12,6 +12,7 @@ const PORTAL_PREFIXES = [
   "/explore",
   "/categories",
   "/submit",
+  "/submit-article",
   "/analytics",
   "/governance",
   "/integrations",
@@ -20,12 +21,18 @@ const PORTAL_PREFIXES = [
   "/editorial",
   "/trust-safety",
   "/magazine",
+  "/issues",
   "/panel",
   "/exchange",
   "/article",
   "/profile",
   "/company",
   "/billing",
+  "/lens-academic",
+  "/institution",
+  "/research",
+  "/student",
+  "/research-print",
 ];
 
 /**

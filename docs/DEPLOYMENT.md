@@ -11,15 +11,10 @@ hosts the app; Supabase hosts the database. They connect via one env variable.
 2. **Get the two connection strings** — Project Settings → Database → *Connection string*:
    - **Pooled** (Transaction, port `6543`) → used by the running app. Append `?pgbouncer=true`.
    - **Direct** (port `5432`) → used only for migrations.
-3. **Enable the direct URL for migrations** — in `prisma/schema.prisma`, the datasource must be:
-   ```prisma
-   datasource db {
-     provider  = "postgresql"
-     url       = env("DATABASE_URL")   // pooled, ?pgbouncer=true
-     directUrl = env("DIRECT_URL")     // direct, port 5432
-   }
-   ```
-   *(Add the `directUrl` line when switching to Supabase; Neon didn't need it.)*
+3. **Nothing to change in code** (Prisma 7): migrations use `DIRECT_URL` (falling back to `DATABASE_URL`) through
+   `prisma.config.ts`, and the app connects with `DATABASE_URL` through the `pg` driver (`src/lib/prismaClient.ts`).
+   Leave `sslmode` out of the URLs (or use `sslmode=require`): Lens encrypts the connection without checking
+   Supabase's certificate, as before. To have it check the certificate too, set `DATABASE_CA_CERT` (see `.env.example`).
 4. **Set env vars locally** in `.env` (`DATABASE_URL` = pooled, `DIRECT_URL` = direct).
 5. **Create the schema + seed** against Supabase:
    ```bash

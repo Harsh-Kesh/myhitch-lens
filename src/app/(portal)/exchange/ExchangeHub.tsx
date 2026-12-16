@@ -11,7 +11,8 @@ import { BriefcaseIcon, ClockIcon, CheckCircleIcon } from "@/components/ui/icons
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
 import type { AuthorOpportunity, ExchangeListableArticle } from "@/lib/exchange";
-import type { ExchangeOpportunityType } from "@prisma/client";
+import { LocalTime } from "@/components/ui/LocalTime";
+import type { ExchangeOpportunityType } from "@/generated/prisma/browser";
 
 import { cancelExchangeSubmission, revertToMainApp, submitToExchangeHub } from "./actions";
 
@@ -24,7 +25,10 @@ const TYPE_LABEL: Record<ExchangeOpportunityType, string> = {
   other: "Other",
 };
 
+const IN_PLAY = ["awaiting_approval", "open", "in_negotiation", "agreement_pending"];
+
 const STATUS_LABEL: Record<string, string> = {
+  awaiting_approval: "Awaiting MYHitch approval",
   open: "Open — awaiting a business",
   in_negotiation: "In negotiation",
   agreement_pending: "Agreement pending approval",
@@ -52,7 +56,7 @@ export function ExchangeHub({
   const [isPending, startTransition] = useTransition();
   const [showSubmit, setShowSubmit] = useState(false);
 
-  const openCount = opportunities.filter((o) => ["open", "in_negotiation", "agreement_pending"].includes(o.status)).length;
+  const openCount = opportunities.filter((o) => IN_PLAY.includes(o.status)).length;
   const publishedCount = opportunities.filter((o) => o.status === "published").length;
   const atLimit = listingLimit !== null && openCount >= listingLimit;
 
@@ -61,7 +65,7 @@ export function ExchangeHub({
   }
 
   function doCancel(id: string) {
-    if (!confirm("Withdraw this submission? The article returns to the normal editorial queue.")) return;
+    if (!confirm("Withdraw this submission? The article stays approved, and you can publish it from Submit Article.")) return;
     startTransition(async () => {
       const res = await cancelExchangeSubmission(id);
       if ("error" in res) alert(res.error);
@@ -100,8 +104,8 @@ export function ExchangeHub({
 
       {listable.length === 0 && opportunities.length === 0 && (
         <p className="mb-4 text-[12.5px] text-text-muted">
-          You don&apos;t have an unpublished draft or in-review article yet — write one first, then you can offer it
-          here before publishing.
+          You don&apos;t have an approved article waiting to be published yet. Submit one for review first: once it
+          passes, you can offer it here instead of publishing it straight away.
         </p>
       )}
 
@@ -137,7 +141,7 @@ export function ExchangeHub({
                     className={cn(
                       "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold",
                       (o.status === "open" || o.status === "in_negotiation") && "bg-primary-glow text-primary",
-                      o.status === "agreement_pending" && "bg-warning/10 text-warning",
+                      (o.status === "agreement_pending" || o.status === "awaiting_approval") && "bg-warning/10 text-warning",
                       o.status === "published" && "bg-success/10 text-success",
                       (o.status === "rejected" || o.status === "cancelled") && "bg-danger/10 text-danger",
                     )}
@@ -148,7 +152,7 @@ export function ExchangeHub({
 
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-text-muted">
                   {o.expectedValue != null && <span>Expected value: {formatAUD(o.expectedValue)}</span>}
-                  {o.closingAt && <span>Closes: {new Date(o.closingAt).toLocaleDateString()}</span>}
+                  {o.closingAt && <span>Closes: <LocalTime iso={new Date(o.closingAt).toISOString()} dateOnly /></span>}
                 </div>
 
                 {o.agreedBrandName && (
@@ -161,7 +165,7 @@ export function ExchangeHub({
                   </div>
                 )}
 
-                {["open", "in_negotiation", "agreement_pending"].includes(o.status) && (
+                {IN_PLAY.includes(o.status) && (
                   <div className="mt-3">
                     <Button size="sm" variant="secondary" disabled={isPending} onClick={() => doCancel(o.id)}>
                       Withdraw Submission

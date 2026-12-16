@@ -15,6 +15,8 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { ABN_COUNTRY } from "@/lib/platformConfig";
 import type { ConnectStatus } from "@/app/(portal)/author-dashboard/payoutActions";
 import { updateAvatar, updateProfile } from "./actions";
+import { AccountData } from "./AccountData";
+import { EmailPreferences } from "./EmailPreferences";
 
 const COUNTRIES = [
   "Australia",
@@ -38,6 +40,7 @@ export function ProfileSettings({
   connectStatus,
   payoutsLocked,
   planSection,
+  notificationEmails,
 }: {
   displayName: string;
   email: string;
@@ -52,6 +55,8 @@ export function ProfileSettings({
   payoutsLocked: boolean;
   /** Server-rendered plan information (not shown for staff accounts). */
   planSection: React.ReactNode;
+  /** Email me my Lens updates (User.notificationEmails). */
+  notificationEmails: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -235,12 +240,16 @@ export function ProfileSettings({
         </div>
       )}
 
+      <EmailPreferences email={email} initialOn={notificationEmails} />
+
       <div className={dashCard + " mt-6"}>
         <h3 className={dashHeading}>Password &amp; security</h3>
         <p className="text-[13px] text-text-muted">
           You sign in with your MYHitch account, so your password and sign-in security are managed there, not in Lens.
         </p>
       </div>
+
+      <AccountData />
     </>
   );
 }

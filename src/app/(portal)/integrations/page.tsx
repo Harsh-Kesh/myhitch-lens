@@ -1,129 +1,57 @@
-"use client";
-
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/Button";
-import {
-  BookIcon,
-  BriefcaseIcon,
-  CheckIcon,
-  FilmIcon,
-  HeartIcon,
-  SendIcon,
-  ShoppingCartIcon,
-} from "@/components/ui/icons";
+import { BookIcon, BriefcaseIcon, CheckIcon, CreditCardIcon, SendIcon, ShieldIcon } from "@/components/ui/icons";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { useLensValue } from "@/hooks/useLensValue";
-import {
-  getIntegrations,
-  pushNotification,
-  saveIntegrations,
-} from "@/lib/lensStore";
-import type { IntegrationKey } from "@/lib/types";
-import { defaultIntegrations } from "@/data/defaults";
 
-const moduleIcon = "size-8 text-primary";
+/** What Lens is actually connected to. Informational: these are set up by the Lens team, not switched per browser. */
 
-const MODULES: {
-  key: IntegrationKey;
-  name: string;
-  icon: ReactNode;
-  desc: string;
-}[] = [
+const icon = "size-8 text-primary";
+
+const CONNECTIONS: { name: string; icon: ReactNode; desc: string }[] = [
   {
-    key: "mart",
-    name: "MYHitch Mart Procurement",
-    icon: <ShoppingCartIcon className={moduleIcon} />,
-    desc: "Scan article texts and automatically display procurement product listings for logistics, hardware, or software components.",
+    name: "MYHitch account sign-in",
+    icon: <CheckIcon className={icon} />,
+    desc: "Sign in to Lens with your MYHitch account. Your Lens account is linked to it the first time you do.",
   },
   {
-    key: "services",
-    name: "Scheduler & Consulting",
-    icon: <BriefcaseIcon className={moduleIcon} />,
-    desc: "Append appointment widgets enabling readers to book consultations or contracting opportunities directly with vetted authors.",
+    name: "MYHitch business hub",
+    icon: <BriefcaseIcon className={icon} />,
+    desc: "Approved MYHitch businesses open Lens from the hub as a company account, with their team and company articles.",
   },
   {
-    key: "travel",
-    name: "JetNRest SAF Bookings",
-    icon: <SendIcon className={moduleIcon} />,
-    desc: "Embed carbon-offset flight schedules and Sustainable Aviation Fuel (SAF) procurement options inside travel publications.",
+    name: "NexBoard Article Exchange",
+    icon: <SendIcon className={icon} />,
+    desc: "Articles that pass Lens review can be offered to NexBoard publishers through the Article Exchange.",
   },
   {
-    key: "donations",
-    name: "Research Micro-grants",
-    icon: <HeartIcon className={moduleIcon} />,
-    desc: "Support academic and industry research by enabling micro-donation modules linked to web3 wallets.",
+    name: "Originality checks",
+    icon: <ShieldIcon className={icon} />,
+    desc: "Submissions are checked for plagiarism and AI-generated text, and editors see the results before publishing.",
   },
   {
-    key: "events",
-    name: "Pass Event Summons",
-    icon: <BookIcon className={moduleIcon} />,
-    desc: "Inject ticket checkout elements for connected industry conferences, webinars, and vetting panels.",
+    name: "Scholarly records",
+    icon: <BookIcon className={icon} />,
+    desc: "Lens Academic uses the ROR registry for institutions, and the Research Studio looks up references by DOI and ISBN.",
   },
   {
-    key: "videos",
-    name: "Nexus Explainer Streams",
-    icon: <FilmIcon className={moduleIcon} />,
-    desc: "Embed short explainer videos or technical webinar broadcasts to supplement text summaries.",
+    name: "Payments",
+    icon: <CreditCardIcon className={icon} />,
+    desc: "Plans and billing are handled by Stripe. Lens never sees or stores card details.",
   },
 ];
 
 export default function IntegrationsPage() {
-  const integrations = useLensValue(getIntegrations, defaultIntegrations);
-
-  function toggleModule(key: IntegrationKey) {
-    const current = getIntegrations();
-    const next = { ...current, [key]: !current[key] };
-    saveIntegrations(next);
-    pushNotification(
-      `Integration module '${key}' ${next[key] ? "enabled" : "disabled"}.`,
-    );
-  }
-
   return (
     <>
-      <ViewHeader
-        title="MYHitch Ecosystem Integrations"
-        subtitle="Local preview switches — toggling a module shows its widget on articles in your own browser, so you can preview how it looks before it's rolled out platform-wide."
-      />
-
-      {/* Integrations Deck Grid */}
+      <ViewHeader title="MYHitch Lens Integrations" subtitle="The services Lens works with. The Lens team sets these up; there's nothing to switch on here." />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
-        {MODULES.map((module) => {
-          const isEnabled = integrations[module.key];
-          return (
-            /* `.category-card`, left-aligned variant */
-            <div
-              key={module.key}
-              className="flex flex-col items-start gap-3 rounded-xl border border-line bg-bg-secondary p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-primary hover:shadow-card max-[480px]:p-5"
-            >
-              <div className="mb-3 flex w-full items-center justify-between gap-3">
-                <span className="inline-flex items-center justify-center">
-                  {module.icon}
-                </span>
-                <Button
-                  variant={isEnabled ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={() => toggleModule(module.key)}
-                  className="gap-1"
-                >
-                  {isEnabled ? (
-                    <>
-                      <CheckIcon className="size-3 align-middle" strokeWidth={3} />{" "}
-                      Connected
-                    </>
-                  ) : (
-                    "Connect"
-                  )}
-                </Button>
-              </div>
-              <span className="mb-1.5 text-base font-bold">{module.name}</span>
-              <p className="flex-1 text-xs leading-[1.5] text-text-muted">
-                {module.desc}
-              </p>
-            </div>
-          );
-        })}
+        {CONNECTIONS.map((c) => (
+          <div key={c.name} className="flex flex-col items-start gap-3 rounded-xl border border-line bg-bg-secondary p-6 text-left max-[480px]:p-5">
+            <span className="mb-1 inline-flex items-center justify-center">{c.icon}</span>
+            <span className="text-base font-bold">{c.name}</span>
+            <p className="flex-1 text-xs leading-[1.5] text-text-muted">{c.desc}</p>
+          </div>
+        ))}
       </div>
     </>
   );

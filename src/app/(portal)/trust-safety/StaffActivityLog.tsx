@@ -22,6 +22,7 @@ const ACTION_LABEL: Record<string, string> = {
   "nexboard.institution_update": "NexBoard institution change",
   "nexboard.invoice_create": "NexBoard invoice",
   "nexboard.exchange_review": "NexBoard Exchange review",
+  "nexboard.legal_decision": "MYHitch Legal decision (NexBoard)",
 };
 
 const when = (iso: string) => new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";

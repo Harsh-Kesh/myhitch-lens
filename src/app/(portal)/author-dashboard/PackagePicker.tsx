@@ -154,6 +154,9 @@ export function PackagePicker({
         })}
       </div>
 
+      <p className="mt-3 text-[11px] text-text-muted">
+        Choosing a paid package takes you to payment; by continuing you agree to the <Link href="/terms" className="underline">Terms of Service</Link>.
+      </p>
       {error && <p className="mt-3 text-[12.5px] text-danger">{error}</p>}
       <p className="mt-3 text-[11.5px] text-text-muted">
         {freeSwitch

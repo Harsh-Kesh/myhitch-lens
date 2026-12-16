@@ -1,9 +1,27 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { prisma } from "@/lib/prisma";
 import { INSTITUTION_PLANS, type InstitutionPlanName, type PlanLimits } from "@/lib/institutionRules";
-import { ACADEMIC_ITEM_PREFIX, chargeText, defaultRow, featureLines, limitsOf, type AcademicPlanRow, type PlanChange } from "@/lib/academicPlanRules";
-import { PLANS, PLAN_CODES, EXTRA_SEAT_MONTHLY_CENTS } from "@/lib/plans";
+import {
+  ACADEMIC_ITEM_PREFIX,
+  ACADEMIC_SWITCHABLE,
+  chargeText,
+  defaultRow,
+  featureLines,
+  limitsOf,
+  standardUpdate,
+  type AcademicPlanRow,
+  type PlanChange,
+  type Refusal,
+  type StandardChange,
+} from "@/lib/academicPlanRules";
+import { PLANS, PLAN_CODES, EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS } from "@/lib/plans";
+import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
+import { PLATFORM_FEES } from "@/lib/platformConfig";
+import { getBillingStripe } from "@/lib/stripe";
+import { subscriptionsViaPortal } from "@/lib/portalPayments";
 
 /**
  * Lens Academic plans from the database (NexBoard plan 13zz18). NexBoard's Commercial section changes them; every
@@ -16,6 +34,7 @@ const TTL_MS = 30_000;
 
 export async function academicPlanRows(): Promise<Record<InstitutionPlanName, AcademicPlanRow>> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.rows;
+  await applyDueChanges().catch((e) => console.error("[plans] scheduled changes could not be applied", e));
   const stored = await prisma.academicPlanSetting.findMany().catch(() => []);
   const rows = Object.fromEntries(INSTITUTION_PLANS.map((p) => [p, defaultRow(p)])) as Record<InstitutionPlanName, AcademicPlanRow>;
   for (const s of stored) {
@@ -47,61 +66,227 @@ export async function planLimits(): Promise<Record<InstitutionPlanName, PlanLimi
   return Object.fromEntries(INSTITUTION_PLANS.map((p) => [p, limitsOf(rows[p])])) as Record<InstitutionPlanName, PlanLimits>;
 }
 
-/** The catalogue version: how many changes NexBoard has applied. It only goes up. */
-const catalogueVersion = () => prisma.academicPlanChange.count();
+/** The older catalogue version: how many changes NexBoard has applied. It only goes up. */
+const appliedCount = () => prisma.academicPlanChange.count({ where: { appliedAt: { not: null } } });
 
-/** GET /api/nexboard/plans (contract plans_v1): the academic plans, changeable, and Lens's own plans, read only. */
-export async function plansCatalogue() {
-  const [rows, version] = await Promise.all([academicPlanRows(), catalogueVersion()]);
-  const academic = INSTITUTION_PLANS.map((p) => {
+
+// --- Stripe (Lens's own account): live prices by lookup key ----------------------------------------------------
+
+type StripePrice = { priceId: string; productId: string; amountCents: number | null; active: boolean };
+
+/** Lens's Stripe prices by lookup key, read live; null when Lens can't read them (no key, or plans billed through the Portal). */
+async function stripePrices(keys: string[]): Promise<Map<string, StripePrice> | null> {
+  const stripe = getBillingStripe();
+  if (!stripe || subscriptionsViaPortal()) return null;
+  try {
+    const list = await stripe.prices.list({ lookup_keys: keys, limit: 100 }, { timeout: 5000, maxNetworkRetries: 0 });
+    return new Map(
+      list.data.flatMap((p) =>
+        p.lookup_key ? [[p.lookup_key, { priceId: p.id, productId: typeof p.product === "string" ? p.product : p.product.id, amountCents: p.unit_amount, active: p.active }] as const] : [],
+      ),
+    );
+  } catch (e) {
+    console.error("[plans] Stripe prices could not be read", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+type PromoCode = {
+  code: string;
+  description: string | null;
+  appliesTo: string[];
+  percentOffBp: number | null;
+  amountOffCents: number | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  maxRedemptions: number | null;
+  active: boolean;
+};
+
+/** Lens's active Stripe promotion codes (checkout allows them). Every Lens plan item when the coupon is not limited to products. */
+async function stripePromoCodes(productItems: Map<string, string[]>, allPlanIds: string[]): Promise<PromoCode[] | null> {
+  const stripe = getBillingStripe();
+  if (!stripe || subscriptionsViaPortal()) return null;
+  try {
+    const list = await stripe.promotionCodes.list({ active: true, limit: 100 }, { timeout: 5000, maxNetworkRetries: 0 });
+    return list.data.map((raw) => {
+      // The coupon sits at `coupon` on older API versions and under `promotion.coupon` on newer ones.
+      const p = raw as unknown as {
+        code: string; active: boolean; created: number; expires_at: number | null; max_redemptions: number | null;
+        coupon?: Coupon | string | null; promotion?: { coupon?: Coupon | string | null } | null;
+      };
+      const coupon = [p.coupon, p.promotion?.coupon].find((c): c is Coupon => !!c && typeof c === "object") ?? null;
+      const products = coupon?.applies_to?.products ?? [];
+      return {
+        code: p.code,
+        description: coupon?.name ?? null,
+        appliesTo: products.length ? products.flatMap((id) => productItems.get(id) ?? []) : allPlanIds,
+        percentOffBp: coupon?.percent_off != null ? Math.round(coupon.percent_off * 100) : null,
+        amountOffCents: coupon?.amount_off ?? null,
+        validFrom: new Date(p.created * 1000).toISOString(),
+        validUntil: p.expires_at ? new Date(p.expires_at * 1000).toISOString() : null,
+        maxRedemptions: p.max_redemptions ?? coupon?.max_redemptions ?? null,
+        active: p.active,
+      };
+    });
+  } catch (e) {
+    console.error("[plans] Stripe promotion codes could not be read", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+type Coupon = { name?: string | null; percent_off?: number | null; amount_off?: number | null; max_redemptions?: number | null; applies_to?: { products?: string[] } | null };
+
+// --- GET /api/nexboard/plans -------------------------------------------------------------------------------------
+
+const BASE = { country: "AU", rateBp: null, unit: null, minCents: null, maxCents: null, tax: "gst_included", trialDays: 0, termsUrl: null, storeProductIds: [] as string[] };
+
+/** A Lens plan, add-on or commission in plans_v1, with the older fields NexBoard's first Lens reader uses. */
+function lensItem(id: string, kind: string, name: string, f: { basis: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; yearlyCents?: number | null; charge: string }) {
+  return {
+    ...BASE,
+    id,
+    kind,
+    name,
+    description: null,
+    currency: "AUD",
+    basis: f.basis,
+    interval: f.interval,
+    amountCents: f.amountCents,
+    rateBp: f.rateBp ?? null,
+    unit: f.unit ?? null,
+    features: f.features ?? [],
+    limits: f.limits ?? {},
+    effectiveFrom: null,
+    status: "active",
+    soldVia: f.basis === "free" ? [] : ["stripe"],
+    stripe: null as null | (StripePrice & { matches: boolean }),
+    lookupKey: f.lookupKey,
+    // older fields (NexBoard plan 13zz18 reader)
+    group: "lens",
+    charge: f.charge,
+    ...(f.yearlyCents !== undefined ? { yearlyCents: f.yearlyCents } : {}),
+    gstIncluded: null,
+    retired: false,
+    stripePriceId: null as string | null,
+    changeable: false,
+    notChangeableBecause: "Lens's plan prices are Stripe Prices chosen by lookup key in Lens's code; changing one needs development work.",
+  };
+}
+
+const aud = (c: number) => `A$${(c / 100).toFixed(2)}`;
+
+/** Lens's own plans, the Business extra seat and the Exchange Hub commission: prices from src/lib/plans.ts and platformConfig.ts. */
+function lensItems() {
+  const items: ReturnType<typeof lensItem>[] = [];
+  for (const code of PLAN_CODES) {
+    const p = PLANS[code];
+    const e = p.entitlements;
+    const limits = { monthlySubmissions: e.monthlySubmissions, exchangeListings: e.exchangeListings, maxPagesPerArticle: e.maxPagesPerArticle, includedSeats: e.includedSeats };
+    const common = { features: PLAN_HIGHLIGHTS[code], limits };
+    if (p.monthlyCents === null) {
+      items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "free", interval: null, amountCents: null, yearlyCents: null, charge: "Free" }));
+      continue;
+    }
+    const charge = `${aud(p.monthlyCents)} a month or ${aud(p.yearlyCents ?? 0)} a year`;
+    items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "period", interval: "month", amountCents: p.monthlyCents, yearlyCents: p.yearlyCents, lookupKey: `lens_${code}_month`, charge }));
+    items.push(lensItem(`lens:${code}_year`, "plan", `${p.name} (yearly)`, { ...common, basis: "period", interval: "year", amountCents: p.yearlyCents, lookupKey: `lens_${code}_year`, charge: `${aud(p.yearlyCents ?? 0)} a year` }));
+  }
+  items.push(lensItem("lens:extra_seat", "add_on", "Extra team seat (Lens Business)", { basis: "period", interval: "month", amountCents: EXTRA_SEAT_MONTHLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_month", charge: `${aud(EXTRA_SEAT_MONTHLY_CENTS)} a month` }));
+  items.push(lensItem("lens:extra_seat_year", "add_on", "Extra team seat (Lens Business, yearly)", { basis: "period", interval: "year", amountCents: EXTRA_SEAT_YEARLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_year", charge: `${aud(EXTRA_SEAT_YEARLY_CENTS)} a year` }));
+  const bp = Math.round(PLATFORM_FEES.sponsorship * 10_000);
+  items.push(lensItem("lens:sponsorship_commission", "commission", "Exchange Hub sponsorship commission", { basis: "percent", interval: null, amountCents: null, rateBp: bp, unit: "sponsorship", charge: `${bp / 100}% of each sponsorship` }));
+  return items;
+}
+
+/** The Lens Academic plans, from AcademicPlanSetting. */
+async function academicItems() {
+  const [rows, stamps] = await Promise.all([academicPlanRows(), prisma.academicPlanSetting.findMany({ select: { plan: true, updatedAt: true } }).catch(() => [])]);
+  const at = new Map(stamps.map((s) => [s.plan, s.updatedAt.toISOString()]));
+  return INSTITUTION_PLANS.map((p) => {
     const r = rows[p];
+    const limits = limitsOf(r);
     return {
+      ...BASE,
       id: `${ACADEMIC_ITEM_PREFIX}${p}`,
-      group: "lens_academic",
+      kind: "plan",
       name: r.label,
       description: r.summary,
-      charge: chargeText(r),
-      basis: r.basis,
-      amountCents: r.amountCents,
       currency: r.currency.toUpperCase(),
+      basis: r.basis,
       interval: r.basis === "period" ? (r.months === 1 ? "month" : "year") : null,
+      amountCents: r.amountCents,
+      features: featureLines(r),
+      limits: { members: limits.members, departments: limits.departments, submissionsPerMonth: limits.submissionsPerMonth, scansPerMonth: limits.scansPerMonth, months: limits.months, analyticsExport: limits.analyticsExport, profilePage: limits.profilePage, support: limits.support },
+      effectiveFrom: at.get(p) ?? null,
+      status: r.retired ? "legacy" : "active",
+      // invoiced through Lens's Stripe account (lib/institutionBilling.ts), with no Stripe Price
+      soldVia: r.basis === "free" ? [] : ["stripe"],
+      stripe: null,
+      // older fields (NexBoard plan 13zz18 reader)
+      group: "lens_academic",
+      charge: chargeText(r),
       months: r.months,
       gstIncluded: null,
-      trialDays: null,
-      features: featureLines(r),
       retired: r.retired,
       stripePriceId: null,
       changeable: true,
     };
   });
-  const lens = PLAN_CODES.map((code) => {
-    const p = PLANS[code];
-    return {
-      id: `lens:${code}`,
-      group: "lens",
-      name: p.name,
-      description: null,
-      charge: p.monthlyCents === null ? "Free" : `A$${(p.monthlyCents / 100).toFixed(2)} a month or A$${((p.yearlyCents ?? 0) / 100).toFixed(2)} a year`,
-      basis: p.monthlyCents === null ? "free" : "period",
-      amountCents: p.monthlyCents,
-      yearlyCents: p.yearlyCents,
-      currency: "AUD",
-      interval: p.monthlyCents === null ? null : "month",
-      gstIncluded: null,
-      trialDays: null,
-      features: [],
-      retired: false,
-      stripePriceId: null,
-      changeable: false,
-      notChangeableBecause: "Prices are held in Stripe; changing them through NexBoard is not built yet.",
-    };
-  });
+}
+
+/** catalogueVersion: a hash of every item as Lens holds it (Stripe's live readings and promo codes left out: Lens does not hold them). */
+export function versionOf(items: { stripe?: unknown }[]): string {
+  const held = items.map(({ stripe: _live, ...rest }) => rest); // eslint-disable-line @typescript-eslint/no-unused-vars
+  return createHash("sha256").update(JSON.stringify(held)).digest("hex").slice(0, 16);
+}
+
+async function heldCatalogue() {
+  const items = [...(await academicItems()), ...lensItems()];
+  return { items, catalogueVersion: versionOf(items) };
+}
+
+/**
+ * GET /api/nexboard/plans (contract plans_v1). The standard's fields, plus the older { version, items[].group/charge/
+ * changeable, fees } that NexBoard's first Lens reader (Commercial, plan 13zz18) reads, so both readers work.
+ */
+export async function plansCatalogue() {
+  const [{ items, catalogueVersion }, version, last] = await Promise.all([
+    heldCatalogue(),
+    appliedCount(),
+    prisma.academicPlanChange.findFirst({ where: { appliedAt: { not: null } }, orderBy: { appliedAt: "desc" }, select: { appliedAt: true } }),
+  ]);
+  const lens = items.filter((i): i is ReturnType<typeof lensItem> => i.group === "lens");
+  const keys = lens.flatMap((i) => (i.lookupKey ? [i.lookupKey] : []));
+  const prices = await stripePrices(keys);
+  const productItems = new Map<string, string[]>();
+  for (const i of lens) {
+    const live = i.lookupKey ? prices?.get(i.lookupKey) : undefined;
+    if (live) {
+      i.stripe = { ...live, matches: live.amountCents === i.amountCents };
+      i.stripePriceId = live.priceId;
+      productItems.set(live.productId, [...(productItems.get(live.productId) ?? []), i.id]);
+    }
+  }
+  const promoCodes = prices ? await stripePromoCodes(productItems, lens.filter((i) => i.kind === "plan" && i.basis === "period").map((i) => i.id)) : null;
+  const switchable = Object.fromEntries(items.map((i) => [i.id, i.group === "lens_academic" ? ACADEMIC_SWITCHABLE : []]));
   return {
-    version,
-    items: [...academic, ...lens],
-    fees: [{ id: "lens:extra_seat", name: "Extra team seat", amountCents: EXTRA_SEAT_MONTHLY_CENTS, interval: "month", currency: "AUD", changeable: false }],
+    data: {
+      platform: "lens",
+      platformName: "MYHitch Lens",
+      catalogueVersion,
+      changedAt: last?.appliedAt?.toISOString() ?? null,
+      items: items.map((i) => ({ ...i, lookupKey: undefined })), // Lens's own lookup key stays here (undefined is left out of the JSON)
+      promoCodes: promoCodes ?? [],
+      switchable,
+      // older fields
+      version,
+      fees: [{ id: "lens:extra_seat", name: "Extra team seat", amountCents: EXTRA_SEAT_MONTHLY_CENTS, interval: "month", currency: "AUD", changeable: false }],
+    },
+    meta: { total: items.length, stripeChecked: prices !== null && promoCodes !== null },
   };
 }
+
+// --- POST /api/nexboard/plans/changes, NexBoard's older body -----------------------------------------------------
 
 export type ApplyOutcome = { ok: true; version: number; repeated: boolean };
 
@@ -114,5 +299,119 @@ export async function applyPlanChange(c: PlanChange, body: unknown): Promise<App
     return false;
   });
   cached = null;
-  return { ok: true, version: await catalogueVersion(), repeated };
+  return { ok: true, version: await appliedCount(), repeated };
 }
+
+// --- POST /api/nexboard/plans/changes, the standard's plan_change_v1 ---------------------------------------------
+
+export type ChangeData = {
+  changeId: string;
+  itemId: string;
+  action: string;
+  effectiveFrom: string | null;
+  existingCustomers: string;
+  status: "applied" | "scheduled" | "applying" | "refused";
+  appliedAt: string | null;
+  catalogueVersion: string;
+  refusal: Refusal | null;
+  affectedCustomers: number;
+  manualSteps: string[];
+};
+
+/** The parts of a change that make it the same change: sent again with any of these different, it is a 400. */
+const sameness = (c: StandardChange) => JSON.stringify([c.itemId, c.action, c.changes, c.effectiveFrom, c.existingCustomers]);
+
+/**
+ * Applies one standard change to Lens Academic, or refuses it. A refusal is not stored (sending it again gives the same
+ * answer and changes nothing); an applied or scheduled change is, by changeId. Returns "conflict" when the changeId
+ * was used for a different change (400).
+ */
+export async function applyStandardChange(c: StandardChange): Promise<ChangeData | "conflict"> {
+  const existing = await prisma.academicPlanChange.findUnique({ where: { changeId: c.changeId } });
+  if (existing) {
+    const sent = existing.body as Record<string, unknown>;
+    if (typeof sent.kind === "string" || !existing.result) return "conflict";
+    const before = sent as unknown as StandardChange;
+    if (sameness({ ...before, effectiveFrom: before.effectiveFrom ?? null }) !== sameness(c)) return "conflict";
+    return changeData(existing);
+  }
+
+  const base = { changeId: c.changeId, itemId: c.itemId, action: c.action, effectiveFrom: c.effectiveFrom, existingCustomers: c.existingCustomers, appliedAt: null, affectedCustomers: 0, manualSteps: [] as string[] };
+  const refuse = async (refusal: Refusal): Promise<ChangeData> => ({ ...base, status: "refused", refusal, catalogueVersion: (await heldCatalogue()).catalogueVersion });
+
+  const plan = c.itemId.startsWith(ACADEMIC_ITEM_PREFIX) ? c.itemId.slice(ACADEMIC_ITEM_PREFIX.length) : null;
+  if (!plan || !(INSTITUTION_PLANS as readonly string[]).includes(plan)) {
+    const known = lensItems().some((i) => i.id === c.itemId);
+    if (known || c.action === "add")
+      return refuse({ code: "needs_development", reason: known ? "Lens's own plan prices, the extra seat and the commission are set in Lens's code and Stripe: changing them needs development work." : "A new plan or fee for Lens needs development work." });
+    return refuse({ code: "unknown_item", reason: `Lens has no item ${c.itemId}.` });
+  }
+  const p = plan as InstitutionPlanName;
+  const rows = await academicPlanRows();
+  const r = standardUpdate(rows[p], c);
+  if (!r.ok) return refuse(r.refusal);
+
+  const later = c.effectiveFrom !== null && Date.parse(c.effectiveFrom) > Date.now();
+  const affected = c.existingCustomers === "move_at_renewal" ? await prisma.institution.count({ where: { plan: p } }) : 0;
+  const manualSteps = affected ? [`Tell the ${affected} institution(s) on the ${rows[p].label} plan about the change, at least 30 days before their next renewal.`] : [];
+  const row = await prisma.$transaction(async (tx) => {
+    if (!later) await tx.academicPlanSetting.upsert({ where: { plan: p }, create: { ...defaultRow(p), ...r.update, plan: p }, update: r.update });
+    return tx.academicPlanChange.create({
+      data: {
+        changeId: c.changeId,
+        plan: p,
+        kind: c.action,
+        body: c as unknown as object,
+        appliedAt: later ? null : new Date(),
+        effectiveFrom: c.effectiveFrom ? new Date(c.effectiveFrom) : null,
+        pendingUpdate: later ? (r.update as object) : undefined,
+        result: { affectedCustomers: affected, manualSteps },
+      },
+    });
+  });
+  cached = null;
+  return changeData(row);
+}
+
+type ChangeRow = { changeId: string; plan: string; kind: string; body: unknown; appliedAt: Date | null; effectiveFrom: Date | null; result: unknown };
+
+/** What happened to one change (plan_change_v1 data), from its row. Older-body changes are answered in the same shape. */
+async function changeData(row: ChangeRow): Promise<ChangeData> {
+  const sent = (row.body ?? {}) as Record<string, unknown>;
+  const result = (row.result ?? {}) as { affectedCustomers?: number; manualSteps?: string[] };
+  return {
+    changeId: row.changeId,
+    itemId: `${ACADEMIC_ITEM_PREFIX}${row.plan}`,
+    action: typeof sent.action === "string" ? sent.action : row.kind === "retire" ? "retire" : "update",
+    effectiveFrom: row.effectiveFrom?.toISOString() ?? null,
+    existingCustomers: typeof sent.existingCustomers === "string" ? sent.existingCustomers : "keep",
+    status: row.appliedAt ? "applied" : "scheduled",
+    appliedAt: row.appliedAt?.toISOString() ?? null,
+    catalogueVersion: (await heldCatalogue()).catalogueVersion,
+    refusal: null,
+    affectedCustomers: result.affectedCustomers ?? 0,
+    manualSteps: result.manualSteps ?? [],
+  };
+}
+
+/** GET /api/nexboard/plans/changes/{changeId}: null when Lens does not know it (refusals are not kept). */
+export async function planChangeById(changeId: string): Promise<ChangeData | null> {
+  await applyDueChanges();
+  const row = await prisma.academicPlanChange.findUnique({ where: { changeId } });
+  return row ? changeData(row) : null;
+}
+
+/** Applies every scheduled change whose effectiveFrom has come, oldest first. Each is claimed once, so two servers can't apply one twice. */
+async function applyDueChanges() {
+  const due = await prisma.academicPlanChange.findMany({ where: { appliedAt: null, effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "asc" } });
+  for (const d of due) {
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.academicPlanChange.updateMany({ where: { changeId: d.changeId, appliedAt: null }, data: { appliedAt: new Date() } });
+      if (claimed.count !== 1) return;
+      const update = (d.pendingUpdate ?? {}) as Partial<AcademicPlanRow>;
+      await tx.academicPlanSetting.upsert({ where: { plan: d.plan }, create: { ...defaultRow(d.plan), ...update, plan: d.plan }, update });
+    });
+    cached = null;
+  }
+}
+

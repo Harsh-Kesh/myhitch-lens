@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
-import { markSubscriptionEnded, syncSubscription } from "@/lib/billing";
+import { markSubscriptionEnded, recordSubscriptionPayment, syncSubscription } from "@/lib/billing";
 import { syncInstitutionInvoice } from "@/lib/institutionBilling";
 import { getBillingStripe } from "@/lib/stripe";
 
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
         if (ref) {
           const id = typeof ref === "string" ? ref : ref.id;
           await syncSubscription(await stripe.subscriptions.retrieve(id));
+          if (event.type === "invoice.paid") await recordSubscriptionPayment(invoice, id);
         }
         break;
       }

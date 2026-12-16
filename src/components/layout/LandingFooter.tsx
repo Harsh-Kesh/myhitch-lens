@@ -40,13 +40,13 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
 ];
 
 /**
- * Legal pages live on MYHitch's main site. Each link shows only once its address is set (NEXT_PUBLIC_TERMS_URL,
- * NEXT_PUBLIC_PRIVACY_URL), so the footer never offers a page that doesn't exist.
+ * Lens's own legal pages: each shows the version MYHitch NexBoard sent, and until then links to MYHitch's main site
+ * (NEXT_PUBLIC_TERMS_URL, NEXT_PUBLIC_PRIVACY_URL). See components/legal/LegalDocPage.tsx.
  */
 const LEGAL_LINKS = [
-  { label: "Terms of Service", href: process.env.NEXT_PUBLIC_TERMS_URL },
-  { label: "Privacy Policy", href: process.env.NEXT_PUBLIC_PRIVACY_URL },
-].filter((l): l is { label: string; href: string } => !!l.href && /^(https:\/\/|\/)/.test(l.href));
+  { label: "Terms of Service", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
+];
 
 export function LandingFooter() {
   return (
@@ -79,9 +79,9 @@ export function LandingFooter() {
           <span>&copy; {new Date().getFullYear()} MYHitch</span>
           <nav aria-label="Legal">
             {LEGAL_LINKS.map((l) => (
-              <a key={l.label} href={l.href}>
+              <Link key={l.label} href={l.href}>
                 {l.label}
-              </a>
+              </Link>
             ))}
             <Link href="/contact">Contact</Link>
           </nav>

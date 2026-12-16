@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
+import { queueNexboardNotices } from "@/lib/nexboardNotices";
+
 import { emailConfigured, sendEmail } from "./resend";
 import {
   renderAcademicRejectionEmail,
@@ -253,6 +255,9 @@ const worker = globalThis as unknown as { lensEmailWorker?: { timer: ReturnType<
 
 export async function emailTick(): Promise<void> {
   await collectUpdates();
+  // NexBoard notices (legal documents, plan changes): queued here, sent with the rest just below
+  const origin = lensOrigin();
+  if (origin) await queueNexboardNotices(origin).catch((e) => console.error("[email] notices could not be queued", { error: e instanceof Error ? e.message : "unknown" }));
   await sendQueued();
 }
 

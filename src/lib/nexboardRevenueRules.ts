@@ -4,11 +4,15 @@
  * the tests run these directly. nexboardRevenue.ts loads the rows.
  *
  * Every amount is AUD cents and positive; `kind` says which way the money went. On every row
- * grossCents = feeCents + taxCents + thirdPartyCents. Lens records no payment company charges, so processingCents is 0,
- * and tax only where Stripe reported it on a subscription invoice (0 elsewhere). Ids are Lens's own ids with a prefix,
+ * grossCents = feeCents + taxCents + thirdPartyCents. processingCents is Stripe's fee where the billing webhook read it
+ * (paid plan and academic invoices; null when Stripe's figure could not be read, 0 on a refund: Stripe keeps its fee and
+ * charges none for refunding), and tax only where Stripe reported it on a subscription invoice (0 elsewhere). Ids are Lens's own ids with a prefix,
  * never a Stripe id, a name or an email.
  */
-import { EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS, PLANS, type PlanCode } from "@/lib/plans";
+import { defaultCents, planItem, type PriceRef, type Prices } from "@/lib/lensPriceRules";
+import { EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS, type PlanCode } from "@/lib/plans";
+
+export { planItem };
 
 export type Tx = {
   id: string;
@@ -23,7 +27,7 @@ export type Tx = {
   feeCents: number;
   taxCents: number;
   thirdPartyCents: number;
-  processingCents: number;
+  processingCents: number | null;
   processingPaidBy: "myhitch" | "third_party";
   itemId: string | null;
   amountCents: number | null;
@@ -38,13 +42,14 @@ const iso = (d: Date) => d.toISOString();
 const cents = (dollars: number | string) => Math.round(Number(dollars) * 100);
 const base = { kind: "sale" as const, originalId: null, country: COUNTRY, soldVia: "stripe" as const, processingCents: 0, processingPaidBy: "myhitch" as const };
 
-/** The plans_v1 item of a Lens plan on an interval. */
-export const planItem = (plan: PlanCode, interval: "month" | "year" | null) => (plan === "free" ? "lens:free" : interval === "year" ? `lens:${plan}_year` : `lens:${plan}`);
-
-/** What a plan charges each period, with the Business extra seats. */
-export function planCents(plan: PlanCode, interval: "month" | "year" | null, extraSeats = 0): number {
-  const p = PLANS[plan];
-  const price = (interval === "year" ? p.yearlyCents : p.monthlyCents) ?? 0;
+/**
+ * What a plan charges each period, with the Business extra seats. The plan's own price comes from [prices] for a
+ * customer billed under [ref] (lensPriceRules.ts); without prices, the price in plans.ts.
+ */
+export function planCents(plan: PlanCode, interval: "month" | "year" | null, extraSeats = 0, prices?: Prices, ref: PriceRef | null = null): number {
+  if (plan === "free") return 0;
+  const i = interval ?? "month";
+  const price = prices ? prices.amountFor(plan, i, ref) : defaultCents(plan, i);
   return price + (plan === "business" ? Math.max(0, extraSeats) * (interval === "year" ? EXTRA_SEAT_YEARLY_CENTS : EXTRA_SEAT_MONTHLY_CENTS) : 0);
 }
 
@@ -65,7 +70,7 @@ export function ledgerRows(rows: LedgerIn[]): Tx[] {
   });
 }
 
-export type InvoiceIn = { id: string; amountCents: number; currency: string; paidAt: Date | null; updatedAt: Date; institutionId: string; plan: string };
+export type InvoiceIn = { id: string; amountCents: number; currency: string; paidAt: Date | null; updatedAt: Date; institutionId: string; plan: string; processingCents?: number | null };
 
 /** Paid Lens Academic invoices: the whole amount is MYHitch's (the plan's price). */
 export function invoiceRows(rows: InvoiceIn[]): Tx[] {
@@ -73,14 +78,14 @@ export function invoiceRows(rows: InvoiceIn[]): Tx[] {
     r.paidAt && r.amountCents > 0
       ? [{
           ...base, id: `invoice:${r.id}`, occurredAt: iso(r.paidAt), recordedAt: iso(r.updatedAt), currency: r.currency.toUpperCase(),
-          grossCents: r.amountCents, feeCents: r.amountCents, taxCents: 0, thirdPartyCents: 0,
+          grossCents: r.amountCents, feeCents: r.amountCents, taxCents: 0, thirdPartyCents: 0, processingCents: r.processingCents ?? null,
           itemId: `academic:${r.plan}`, amountCents: r.amountCents, rateBp: null, subscriptionId: null, objectType: "institution", objectId: r.institutionId,
         }]
       : [],
   );
 }
 
-export type PaymentIn = { id: string; subscriptionId: string; plan: PlanCode; interval: "month" | "year" | null; grossCents: number; taxCents: number; currency: string; paidAt: Date; recordedAt: Date };
+export type PaymentIn = { id: string; subscriptionId: string; plan: PlanCode; interval: "month" | "year" | null; grossCents: number; taxCents: number; currency: string; paidAt: Date; recordedAt: Date; processingCents?: number | null };
 
 /** Paid Lens plan invoices (SubscriptionPayment, from the billing webhook): MYHitch keeps the price, Stripe's tax kept apart. */
 export function paymentRows(rows: PaymentIn[]): Tx[] {
@@ -89,8 +94,29 @@ export function paymentRows(rows: PaymentIn[]): Tx[] {
     const tax = Math.min(r.grossCents, Math.max(0, r.taxCents));
     return [{
       ...base, id: `subscription-payment:${r.id}`, occurredAt: iso(r.paidAt), recordedAt: iso(r.recordedAt), currency: r.currency.toUpperCase(),
-      grossCents: r.grossCents, feeCents: r.grossCents - tax, taxCents: tax, thirdPartyCents: 0,
+      grossCents: r.grossCents, feeCents: r.grossCents - tax, taxCents: tax, thirdPartyCents: 0, processingCents: r.processingCents ?? null,
       itemId: planItem(r.plan, r.interval), amountCents: r.grossCents, rateBp: null, subscriptionId: r.subscriptionId, objectType: "subscription", objectId: r.subscriptionId,
+    }];
+  });
+}
+
+export type RefundIn = { id: string; originalId: string; amountCents: number; currency: string; refundedAt: Date; recordedAt: Date };
+
+/**
+ * Refunds (PaymentRefund): a refund row per refund, with the id of the sale it gives money back on. A part refund is
+ * the part; tax and the third party's share are refunded in proportion, the rest is MYHitch's fee given back.
+ */
+export function refundRows(refunds: RefundIn[], sales: Tx[]): Tx[] {
+  const byId = new Map(sales.map((s) => [s.id, s]));
+  return refunds.flatMap((r) => {
+    const sale = byId.get(r.originalId);
+    if (!sale || r.amountCents <= 0) return [];
+    const gross = Math.min(r.amountCents, sale.grossCents);
+    const share = (c: number) => Math.round((c * gross) / sale.grossCents);
+    const [tax, third] = [share(sale.taxCents), share(sale.thirdPartyCents)];
+    return [{
+      ...sale, id: `refund:${r.id}`, kind: "refund" as const, originalId: sale.id, occurredAt: iso(r.refundedAt), recordedAt: iso(r.recordedAt), currency: r.currency.toUpperCase(),
+      grossCents: gross, feeCents: gross - tax - third, taxCents: tax, thirdPartyCents: third, processingCents: 0,
     }];
   });
 }
@@ -111,13 +137,16 @@ export type SubscriptionRow = {
 };
 
 export type EventIn = { id: string; subscriptionId: string; event: string; plan: PlanCode; previousPlan: PlanCode | null; interval: "month" | "year" | null; extraSeats: number; occurredAt: Date; recordedAt: Date };
-export type SubIn = { id: string; userId: string; plan: PlanCode; interval: "month" | "year" | null; status: string; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean; extraSeats: number; updatedAt: Date };
+export type SubIn = { id: string; userId: string; plan: PlanCode; interval: "month" | "year" | null; status: string; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean; extraSeats: number; updatedAt: Date; stripeSubscriptionId?: string | null; stripePriceId?: string | null; portalPlanKey?: string | null };
+
+/** Which price a subscription is billed under; null for a plan switched on without payment. */
+export const refOf = (s: SubIn): PriceRef | null => (s.stripeSubscriptionId ? { portalPlanKey: s.portalPlanKey ?? null, stripePriceId: s.stripePriceId ?? null } : null);
 
 /**
  * The current state of every Lens plan subscription that was ever paid (Subscription, one row per account). An ended
  * one has gone back to Free on its row, so its plan is read from its history. One that never got past checkout is left out.
  */
-export function subscriptionRows(subs: SubIn[], events: EventIn[]): SubscriptionRow[] {
+export function subscriptionRows(subs: SubIn[], events: EventIn[], prices?: Prices): SubscriptionRow[] {
   const byId = new Map<string, EventIn[]>();
   for (const e of [...events].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())) byId.set(e.subscriptionId, [...(byId.get(e.subscriptionId) ?? []), e]);
   const out: SubscriptionRow[] = [];
@@ -132,7 +161,7 @@ export function subscriptionRows(subs: SubIn[], events: EventIn[]): Subscription
     const started = [...history].reverse().find((e) => e.event === "started");
     const end = [...history].reverse().find((e) => e.event === "ended");
     out.push({
-      id: s.id, accountId: s.userId, itemId: planItem(plan, interval), status, amountCents: planCents(plan, interval, ended ? (lastPaid?.extraSeats ?? 0) : s.extraSeats), currency: "AUD", interval,
+      id: s.id, accountId: s.userId, itemId: planItem(plan, interval), status, amountCents: planCents(plan, interval, ended ? (lastPaid?.extraSeats ?? 0) : s.extraSeats, prices, refOf(s)), currency: "AUD", interval,
       startedAt: iso(started?.occurredAt ?? s.updatedAt), currentPeriodEnd: s.currentPeriodEnd ? iso(s.currentPeriodEnd) : null,
       endedAt: status === "ended" ? iso(end?.occurredAt ?? s.updatedAt) : null, country: COUNTRY, soldVia: "stripe",
     });
@@ -141,14 +170,16 @@ export function subscriptionRows(subs: SubIn[], events: EventIn[]): Subscription
 }
 
 /** The history the database trigger wrote (SubscriptionEvent), in subscription_events_v1. */
-export function eventRows(events: EventIn[]) {
+export function eventRows(events: EventIn[], prices?: Prices, subs: SubIn[] = []) {
+  // ponytail: an event is priced with the price its subscription is billed under now (events do not record the price)
+  const refs = new Map(subs.map((s) => [s.id, refOf(s)]));
   return events.map((e) => ({
     id: e.id,
     subscriptionId: e.subscriptionId,
     event: e.event,
     itemId: planItem(e.plan, e.interval),
     previousItemId: e.previousPlan ? planItem(e.previousPlan, e.interval) : null,
-    amountCents: planCents(e.plan, e.interval, e.extraSeats),
+    amountCents: planCents(e.plan, e.interval, e.extraSeats, prices, refs.get(e.subscriptionId) ?? null),
     currency: "AUD",
     occurredAt: iso(e.occurredAt),
     recordedAt: iso(e.recordedAt),

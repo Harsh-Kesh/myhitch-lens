@@ -14,6 +14,7 @@ import {
   type PortalResult,
   type PortalSubscription,
 } from "@/lib/portalPayments";
+import { lensPrices } from "@/lib/lensPrices";
 import { prisma } from "@/lib/prisma";
 import { appBaseUrl } from "@/lib/stripe";
 import { syncVerification } from "@/lib/verification";
@@ -29,7 +30,8 @@ import { syncVerification } from "@/lib/verification";
 
 export type PaidPlan = Exclude<PlanCode, "free">;
 
-const PLAN_KEY_RE = /^(creator|professional|business)_(month|year)$/;
+// `<plan>_<interval>`, or with `_<8 hex>` for a price NexBoard changed (lensPriceRules.ts)
+const PLAN_KEY_RE = /^(creator|professional|business)_(month|year)(?:_[0-9a-f]{8})?$/;
 
 export function portalPlanKey(plan: PaidPlan, interval: BillingInterval): string {
   return `${plan}_${interval}`;
@@ -65,6 +67,7 @@ export interface SubscriptionRowData {
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   extraSeats: number;
+  portalPlanKey: string;
 }
 
 /**
@@ -85,6 +88,7 @@ export function rowFromSnapshot(planKey: string, snapshot: PortalSubscription): 
     currentPeriodEnd: end ? new Date(end * 1000) : null,
     cancelAtPeriodEnd: !!snapshot.cancel_at_period_end || snapshot.cancel_at != null,
     extraSeats: parsed.plan === "business" ? (snapshot.quantities.seat ?? 0) : 0,
+    portalPlanKey: planKey,
   };
 }
 
@@ -130,10 +134,10 @@ export async function endSubscription(userId: string, subscriptionId: string): P
 export async function ownPlanKey(userId: string): Promise<{ planKey: string; plan: PaidPlan; interval: BillingInterval; status: string } | null> {
   const row = await prisma.subscription.findUnique({
     where: { userId },
-    select: { plan: true, interval: true, status: true, stripeSubscriptionId: true },
+    select: { plan: true, interval: true, status: true, stripeSubscriptionId: true, portalPlanKey: true },
   });
   if (!row || !row.stripeSubscriptionId || !row.interval || !isPlanCode(row.plan) || row.plan === "free") return null;
-  return { planKey: portalPlanKey(row.plan, row.interval), plan: row.plan, interval: row.interval, status: row.status };
+  return { planKey: row.portalPlanKey ?? portalPlanKey(row.plan, row.interval), plan: row.plan, interval: row.interval, status: row.status };
 }
 
 // ── the Portal's refusals, in words a customer can read ─────────────────────────────────────────
@@ -167,7 +171,7 @@ export async function createCheckoutUrlViaPortal(userId: string, plan: PaidPlan,
   const auth0UserId = await auth0IdFor(userId);
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, displayName: true } });
   const base = appBaseUrl();
-  const planKey = portalPlanKey(plan, interval);
+  const planKey = (await lensPrices()).offer(plan, interval).portalPlanKey;
   const data = unwrap(
     await createPortalCheckout({
       auth0_user_id: auth0UserId,
@@ -211,7 +215,7 @@ export async function createBillingUrlViaPortal(userId: string): Promise<string>
 /** Set how many extra company users are billed (Business plan), then read the result back into our row. */
 export async function setExtraSeatsViaPortal(userId: string, plan: PaidPlan, interval: BillingInterval, count: number): Promise<void> {
   const auth0UserId = await auth0IdFor(userId);
-  const planKey = portalPlanKey(plan, interval);
+  const planKey = (await ownPlanKey(userId))?.planKey ?? portalPlanKey(plan, interval);
   const data = unwrap(
     await updatePortalSubscription({ auth0_user_id: auth0UserId, plan_key: planKey, action: "set_quantity", item: "seat", quantity: count }),
     "Couldn't change the extra users. Please try again.",
@@ -263,7 +267,7 @@ export async function createInAppSubscriptionViaPortal(
 ): Promise<PaymentSheetKeys & { clientSecret: string; subscriptionId: string }> {
   const auth0UserId = await auth0IdFor(userId);
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, displayName: true } });
-  const planKey = portalPlanKey(plan, interval);
+  const planKey = (await lensPrices()).offer(plan, interval).portalPlanKey;
   const data = unwrap(
     await createPortalPaymentSheet({
       auth0_user_id: auth0UserId,
@@ -287,15 +291,13 @@ export async function createInAppSubscriptionViaPortal(
   };
 }
 
-const ALL_PLAN_KEYS: string[] = (["creator", "professional", "business"] as const).flatMap((plan) => (["month", "year"] as const).map((interval) => portalPlanKey(plan, interval)));
-
 /**
  * After the PaymentSheet: read the subscription back into our row (the callback does the same, later). The app only
  * sends the subscription's id, so every plan of ours is asked; the Portal answers only for THIS user's own customer.
  */
 export async function confirmInAppSubscriptionViaPortal(userId: string, subscriptionId: string): Promise<void> {
   const auth0UserId = await auth0IdFor(userId);
-  const answers = await Promise.all(ALL_PLAN_KEYS.map(async (planKey) => ({ planKey, result: await getPortalSubscription({ auth0_user_id: auth0UserId, plan_key: planKey }) })));
+  const answers = await Promise.all((await lensPrices()).planKeys.map(async (planKey) => ({ planKey, result: await getPortalSubscription({ auth0_user_id: auth0UserId, plan_key: planKey }) })));
   for (const { planKey, result } of answers) {
     if (result.ok && result.data.subscription?.id === subscriptionId) {
       await applySnapshot(userId, planKey, result.data.subscription);
@@ -315,8 +317,8 @@ export async function changeInAppPlanViaPortal(userId: string, plan: PaidPlan, i
   if (!own || (own.status !== "active" && own.status !== "past_due")) {
     throw new InAppBillingError(409, "You don't have a paid plan to change. Choose a plan first.");
   }
-  const toKey = portalPlanKey(plan, interval);
-  if (own.planKey === toKey) throw new InAppBillingError(400, "You're already on this plan.");
+  const toKey = (await lensPrices()).offer(plan, interval).portalPlanKey;
+  if (own.plan === plan && own.interval === interval) throw new InAppBillingError(400, "You're already on this plan.");
 
   const result = await changePortalPlan({ auth0_user_id: await auth0IdFor(userId), from_plan_key: own.planKey, to_plan_key: toKey });
   if (!result.ok) {

@@ -2,6 +2,8 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 
+import { moveAtRenewal } from "@/lib/billing";
+import { advancePriceChanges } from "@/lib/lensPrices";
 import { prisma } from "@/lib/prisma";
 import { mintProvenance } from "@/lib/provenance";
 
@@ -87,7 +89,7 @@ export async function releaseDueArticles(now = new Date()): Promise<number> {
 const TICK_MS = 60_000;
 const worker = globalThis as unknown as { lensJobsWorker?: ReturnType<typeof setInterval> };
 
-/** Started once per server (instrumentation.ts): releases scheduled articles every minute. */
+/** Started once per server (instrumentation.ts): releases scheduled articles, and applies NexBoard price changes, every minute. */
 export function startJobsWorker(): void {
   if (worker.lensJobsWorker) return;
   let busy = false;
@@ -98,6 +100,13 @@ export function startJobsWorker(): void {
       await releaseDueArticles();
     } catch (e) {
       console.error("[schedule] release run failed", { error: e instanceof Error ? e.name : "unknown" });
+    }
+    // NexBoard price changes: offer a changed Lens price once it can be, and move customers told about it at renewal
+    try {
+      await advancePriceChanges();
+      await moveAtRenewal();
+    } catch (e) {
+      console.error("[schedule] price run failed", { error: e instanceof Error ? e.name : "unknown" });
     } finally {
       busy = false;
     }

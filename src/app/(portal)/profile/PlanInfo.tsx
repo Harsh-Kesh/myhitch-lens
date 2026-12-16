@@ -6,6 +6,7 @@ import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { freePlanSwitchEnabled, hasActivePaidPlan } from "@/lib/billing";
 import { getPlan, getSubmissionAllowance } from "@/lib/entitlements";
 import { PLAN_BENEFITS } from "@/lib/planBenefits";
+import { offeredPrices } from "@/lib/lensPrices";
 import { prisma } from "@/lib/prisma";
 import { studentMembership } from "@/lib/research/studentDashboard";
 
@@ -109,6 +110,7 @@ export async function PlanInfo({ userId }: { userId: string }) {
             current={plan.code}
             hasOwnPaidPlan={ownsPaid}
             freeSwitch={freePlanSwitchEnabled()}
+            prices={await offeredPrices()}
           />
         </div>
       )}

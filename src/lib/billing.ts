@@ -8,13 +8,16 @@ import { ownedOrganizationId } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import {
   activateFromPortalSession,
+  applySnapshot,
   auth0IdFor,
   createBillingUrlViaPortal,
   createCheckoutUrlViaPortal,
   ownPlanKey,
   setExtraSeatsViaPortal,
 } from "@/lib/portalBilling";
-import { portalIsTestEnvironment, subscriptionsViaPortal, updatePortalSubscription } from "@/lib/portalPayments";
+import { changePortalPlan, portalIsTestEnvironment, subscriptionsViaPortal, updatePortalSubscription } from "@/lib/portalPayments";
+import { defaultPlanKey, itemPlan, priceKey } from "@/lib/lensPriceRules";
+import { lensPrices } from "@/lib/lensPrices";
 import { appBaseUrl, getBillingStripe } from "@/lib/stripe";
 import { MAX_EXTRA_SEATS, PLANS, isPlanCode, type BillingInterval, type PlanCode } from "@/lib/plans";
 import { syncVerification } from "@/lib/verification";
@@ -68,6 +71,9 @@ export function requireStripe(): Stripe {
 }
 
 export async function findPriceId(stripe: Stripe, plan: PaidPlan, interval: BillingInterval): Promise<string> {
+  // a price NexBoard changed: the Stripe Price Lens created for it (lensPrices.ts)
+  const offered = (await lensPrices()).offer(plan, interval).stripePriceId;
+  if (offered) return offered;
   const prices = await stripe.prices.list({ lookup_keys: [priceLookupKey(plan, interval)], active: true, limit: 1 });
   const price = prices.data[0];
   if (!price) throw new BillingError("This plan isn't available to purchase yet.");
@@ -278,8 +284,8 @@ function mapStatus(status: Stripe.Subscription.Status): "active" | "past_due" | 
  */
 export async function syncSubscription(subscription: Stripe.Subscription): Promise<string | null> {
   // A Business subscription can carry two items: the plan and the extra-users add-on.
-  const item = subscription.items.data.find((i) => parseLookupKey(i.price.lookup_key));
-  const parsed = parseLookupKey(item?.price.lookup_key);
+  const item = subscription.items.data.find((i) => parseLookupKey(priceKey(i.price)));
+  const parsed = parseLookupKey(item ? priceKey(item.price) : null);
   if (!item || !parsed) return null; // not one of our plans
   const seatItem = subscription.items.data.find((i) => SEAT_RE.test(i.price.lookup_key ?? ""));
 
@@ -336,12 +342,40 @@ export async function markSubscriptionEnded(subscription: Stripe.Subscription): 
   await syncVerification(row.userId);
 }
 
+/** A Stripe id kept as a hash (never the id itself): enough to find a payment again when it is refunded. */
+const ref = (kind: string, id: string) => createHash("sha256").update(`lens-${kind}:${id}`).digest("hex").slice(0, 32);
+
+/**
+ * What Stripe charged to take an invoice's payment (its balance transaction's fee) and a hash of the PaymentIntent that
+ * paid it. fee is null when Stripe's figure could not be read: recorded as unknown, never as zero.
+ */
+export async function invoiceCharge(stripe: Stripe, invoiceId: string): Promise<{ processingCents: number | null; paymentRef: string | null }> {
+  try {
+    const payments = await stripe.invoicePayments.list({ invoice: invoiceId, limit: 10, expand: ["data.payment.payment_intent.latest_charge.balance_transaction"] });
+    let fee: number | null = null;
+    let paymentRef: string | null = null;
+    for (const p of payments.data) {
+      const pi = p.payment?.payment_intent;
+      if (!pi || typeof pi !== "object") continue;
+      paymentRef ??= ref("pi", pi.id);
+      const charge = pi.latest_charge;
+      const bt = charge && typeof charge === "object" ? charge.balance_transaction : null;
+      if (bt && typeof bt === "object") fee = (fee ?? 0) + bt.fee;
+    }
+    return { processingCents: fee, paymentRef };
+  } catch (e) {
+    console.error("[billing] Stripe's fee could not be read", { error: e instanceof Error ? e.message : String(e) });
+    return { processingCents: null, paymentRef: null };
+  }
+}
+
 /**
  * Keeps one paid plan invoice for NexBoard's revenue ledger (SubscriptionPayment, GET /api/nexboard/transactions): the
- * amount paid and Stripe's tax on it. Keyed by a hash of the invoice id, so a redelivered event changes nothing, and
- * no Stripe id is stored. Call after syncSubscription, so the Subscription row has this Stripe subscription.
+ * amount paid, Stripe's tax on it and Stripe's fee for taking it. Keyed by a hash of the invoice id, so a redelivered
+ * event changes nothing (except fill in a fee that could not be read the first time), and no Stripe id is stored. Call
+ * after syncSubscription, so the Subscription row has this Stripe subscription.
  */
-export async function recordSubscriptionPayment(invoice: Stripe.Invoice, stripeSubscriptionId: string): Promise<void> {
+export async function recordSubscriptionPayment(invoice: Stripe.Invoice, stripeSubscriptionId: string, stripe: Stripe): Promise<void> {
   const paid = invoice.amount_paid ?? 0;
   if (paid <= 0) return;
   const sub = await prisma.subscription.findFirst({ where: { stripeSubscriptionId }, select: { id: true, plan: true, interval: true } });
@@ -350,12 +384,118 @@ export async function recordSubscriptionPayment(invoice: Stripe.Invoice, stripeS
   const loose = invoice as unknown as { tax?: number | null; total_taxes?: { amount: number }[] | null };
   const tax = loose.tax ?? (loose.total_taxes ?? []).reduce((n, t) => n + (t.amount ?? 0), 0);
   const paidAt = invoice.status_transitions?.paid_at ? new Date(invoice.status_transitions.paid_at * 1000) : new Date();
-  const id = createHash("sha256").update(`lens-invoice:${invoice.id}`).digest("hex").slice(0, 32);
+  const id = ref("invoice", invoice.id!);
+  const kept = await prisma.subscriptionPayment.findUnique({ where: { id }, select: { processingCents: true } });
+  if (kept && kept.processingCents !== null) return;
+  const charge = await invoiceCharge(stripe, invoice.id!);
+  if (kept) {
+    if (charge.processingCents !== null) await prisma.subscriptionPayment.update({ where: { id }, data: { ...charge, recordedAt: new Date() } });
+    return;
+  }
   await prisma.subscriptionPayment.upsert({
     where: { id },
     update: {},
-    create: { id, subscriptionId: sub.id, plan: sub.plan, interval: sub.interval, grossCents: paid, taxCents: Math.max(0, tax), currency: (invoice.currency ?? "aud").toUpperCase(), paidAt },
+    create: { id, subscriptionId: sub.id, plan: sub.plan, interval: sub.interval, grossCents: paid, taxCents: Math.max(0, tax), currency: (invoice.currency ?? "aud").toUpperCase(), paidAt, ...charge },
   });
+}
+
+/** Stripe's fee and the payment's hash on a paid Lens Academic invoice (InstitutionInvoice), once. */
+export async function recordInstitutionInvoiceCharge(stripe: Stripe, invoice: Stripe.Invoice): Promise<void> {
+  const localId = invoice.metadata?.lensInstitutionInvoiceId;
+  if (!localId || !invoice.id || invoice.status !== "paid") return;
+  const row = await prisma.institutionInvoice.findUnique({ where: { id: localId }, select: { processingCents: true } });
+  if (!row || row.processingCents !== null) return;
+  const charge = await invoiceCharge(stripe, invoice.id);
+  if (charge.processingCents !== null || charge.paymentRef) await prisma.institutionInvoice.update({ where: { id: localId }, data: charge });
+}
+
+/**
+ * Keeps each refund of a paid plan invoice or Lens Academic invoice (PaymentRefund), from charge.refunded or
+ * charge.refund.updated: only refunds that went through, once each (keyed by a hash of the refund id). False when the
+ * charge paid nothing Lens recorded (another payment on the account).
+ */
+export async function recordChargeRefunds(stripe: Stripe, charge: Stripe.Charge): Promise<boolean> {
+  const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+  if (!pi) return false;
+  const paymentRef = ref("pi", pi);
+  const [payment, invoice] = await Promise.all([
+    prisma.subscriptionPayment.findFirst({ where: { paymentRef }, select: { id: true } }),
+    prisma.institutionInvoice.findFirst({ where: { paymentRef }, select: { id: true } }),
+  ]);
+  // ponytail: a refund that arrives before its invoice.paid was recorded is not kept; Stripe's later charge.refund.updated, or a replay, records it
+  const originalId = payment ? `subscription-payment:${payment.id}` : invoice ? `invoice:${invoice.id}` : null;
+  if (!originalId) return false;
+  const refunds = await stripe.refunds.list({ charge: charge.id, limit: 100 });
+  for (const r of refunds.data) {
+    if (r.status !== "succeeded" || !(r.amount > 0)) continue;
+    const id = ref("refund", r.id);
+    await prisma.paymentRefund.upsert({
+      where: { id },
+      update: {},
+      create: { id, originalId, amountCents: r.amount, currency: (r.currency ?? "aud").toUpperCase(), refundedAt: new Date(r.created * 1000) },
+    });
+  }
+  return true;
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * Moves the customers told about a "move_at_renewal" price change (PlanChangeNotice) onto the new price just before
+ * their renewal, so the renewal is charged at it. On Lens's own Stripe the subscription's price is swapped with no
+ * proration; through the Portal, change-plan swaps it (the Portal always invoices the difference, which for the last
+ * day of a period is a few cents). A renewal that went by unmoved (the server was down) moves at the next one. Run by
+ * the jobs worker every minute.
+ */
+export async function moveAtRenewal(now = new Date()): Promise<number> {
+  const due = await prisma.planChangeNotice.findMany({
+    where: { movedAt: null, customerId: { startsWith: "subscription:" }, moveAt: { lte: new Date(now.getTime() + 24 * HOUR) } },
+    orderBy: { moveAt: "asc" },
+    take: 50,
+  });
+  let moved = 0;
+  for (const n of due) {
+    const key = { changeId_customerId: { changeId: n.changeId, customerId: n.customerId } };
+    const done = () => prisma.planChangeNotice.update({ where: key, data: { movedAt: new Date() } });
+    const [price, sub] = await Promise.all([
+      prisma.lensPlanPrice.findUnique({ where: { changeId: n.changeId } }),
+      prisma.subscription.findUnique({ where: { id: n.customerId.slice("subscription:".length) } }),
+    ]);
+    const target = price?.appliedAt ? itemPlan(price.itemId) : null;
+    const paying = sub && sub.stripeSubscriptionId && (sub.status === "active" || sub.status === "past_due");
+    // gone, on another plan now, or already on the new price: nothing to move
+    if (!target || !price || !sub || !paying || sub.plan !== target.plan || sub.interval !== target.interval) { await done(); continue; }
+    if (price.portalPlanKey ? sub.portalPlanKey === price.portalPlanKey : sub.stripePriceId === price.stripePriceId) { await done(); continue; }
+    if (sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > n.moveAt.getTime() + HOUR) {
+      await prisma.planChangeNotice.update({ where: key, data: { moveAt: sub.currentPeriodEnd } });
+      continue;
+    }
+    if (sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() - now.getTime() > 24 * HOUR) continue; // not this renewal yet
+    try {
+      if (price.portalPlanKey) {
+        if (!subscriptionsViaPortal()) continue;
+        const from = sub.portalPlanKey ?? defaultPlanKey(target.plan, target.interval);
+        const r = await changePortalPlan({ auth0_user_id: await auth0IdFor(sub.userId), from_plan_key: from, to_plan_key: price.portalPlanKey });
+        if (!r.ok) throw new Error(`the Portal refused (${r.code})`);
+        // the bank wants the customer: the Portal holds the change until they confirm; Lens hears of it by callback
+        if (r.data.requires_action) console.warn("[billing] a price move waits for the customer's bank", { changeId: n.changeId });
+        else await applySnapshot(sub.userId, price.portalPlanKey, r.data.subscription);
+      } else {
+        if (!price.stripePriceId) continue;
+        const stripe = requireStripe();
+        const live = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId!);
+        const item = live.items.data.find((i) => parseLookupKey(priceKey(i.price)));
+        if (!item) throw new Error("the plan's item was not found on the subscription");
+        const updated = await stripe.subscriptions.update(live.id, { items: [{ id: item.id, price: price.stripePriceId }], proration_behavior: "none" }, { idempotencyKey: `lens-move-${n.changeId}-${sub.id}` });
+        await syncSubscription(updated);
+      }
+      await done();
+      moved++;
+    } catch (e) {
+      console.error("[billing] a customer could not be moved to a new price yet", { changeId: n.changeId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return moved;
 }
 
 /**

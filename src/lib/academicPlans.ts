@@ -22,6 +22,9 @@ import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
 import { PLATFORM_FEES } from "@/lib/platformConfig";
 import { getBillingStripe } from "@/lib/stripe";
 import { subscriptionsViaPortal } from "@/lib/portalPayments";
+import { itemPlan, lookupKey, type Prices } from "@/lib/lensPriceRules";
+import { lensChangeById, lensPrices, storeLensPriceChange } from "@/lib/lensPrices";
+import { emailConfigured } from "@/lib/email/resend";
 
 /**
  * Lens Academic plans from the database (NexBoard plan 13zz18). NexBoard's Commercial section changes them; every
@@ -74,17 +77,18 @@ const appliedCount = () => prisma.academicPlanChange.count({ where: { appliedAt:
 
 type StripePrice = { priceId: string; productId: string; amountCents: number | null; active: boolean };
 
-/** Lens's Stripe prices by lookup key, read live; null when Lens can't read them (no key, or plans billed through the Portal). */
-async function stripePrices(keys: string[]): Promise<Map<string, StripePrice> | null> {
+/**
+ * Lens's Stripe prices, read live, by lookup key and by the ids of prices Lens created for a NexBoard change; null when
+ * Lens can't read them (no key, or plans billed through the Portal).
+ */
+async function stripePrices(keys: string[], ids: string[]): Promise<Map<string, StripePrice> | null> {
   const stripe = getBillingStripe();
   if (!stripe || subscriptionsViaPortal()) return null;
+  const opts = { timeout: 5000, maxNetworkRetries: 0 };
   try {
-    const list = await stripe.prices.list({ lookup_keys: keys, limit: 100 }, { timeout: 5000, maxNetworkRetries: 0 });
-    return new Map(
-      list.data.flatMap((p) =>
-        p.lookup_key ? [[p.lookup_key, { priceId: p.id, productId: typeof p.product === "string" ? p.product : p.product.id, amountCents: p.unit_amount, active: p.active }] as const] : [],
-      ),
-    );
+    const [list, created] = await Promise.all([stripe.prices.list({ lookup_keys: keys, limit: 100 }, opts), Promise.all(ids.map((id) => stripe.prices.retrieve(id, {}, opts)))]);
+    const view = (p: { id: string; product: string | { id: string }; unit_amount: number | null; active: boolean }) => ({ priceId: p.id, productId: typeof p.product === "string" ? p.product : p.product.id, amountCents: p.unit_amount, active: p.active });
+    return new Map([...list.data.flatMap((p) => (p.lookup_key ? [[p.lookup_key, view(p)] as const] : [])), ...created.map((p) => [p.id, view(p)] as const)]);
   } catch (e) {
     console.error("[plans] Stripe prices could not be read", e instanceof Error ? e.message : e);
     return null;
@@ -141,7 +145,8 @@ type Coupon = { name?: string | null; percent_off?: number | null; amount_off?: 
 const BASE = { country: "AU", rateBp: null, unit: null, minCents: null, maxCents: null, tax: "gst_included", trialDays: 0, termsUrl: null, storeProductIds: [] as string[] };
 
 /** A Lens plan, add-on or commission in plans_v1, with the older fields NexBoard's first Lens reader uses. */
-function lensItem(id: string, kind: string, name: string, f: { basis: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; yearlyCents?: number | null; charge: string }) {
+function lensItem(id: string, kind: string, name: string, f: { basis: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; priceId?: string | null; effectiveFrom?: string | null; yearlyCents?: number | null; charge: string }) {
+  const changeable = itemPlan(id) !== null;
   return {
     ...BASE,
     id,
@@ -156,11 +161,12 @@ function lensItem(id: string, kind: string, name: string, f: { basis: string; in
     unit: f.unit ?? null,
     features: f.features ?? [],
     limits: f.limits ?? {},
-    effectiveFrom: null,
+    effectiveFrom: f.effectiveFrom ?? null,
     status: "active",
     soldVia: f.basis === "free" ? [] : ["stripe"],
     stripe: null as null | (StripePrice & { matches: boolean }),
-    lookupKey: f.lookupKey,
+    // how the live Stripe price is found: the price Lens created for a NexBoard change, else the lookup key
+    lookupKey: f.priceId ?? f.lookupKey,
     // older fields (NexBoard plan 13zz18 reader)
     group: "lens",
     charge: f.charge,
@@ -168,28 +174,33 @@ function lensItem(id: string, kind: string, name: string, f: { basis: string; in
     gstIncluded: null,
     retired: false,
     stripePriceId: null as string | null,
-    changeable: false,
-    notChangeableBecause: "Lens's plan prices are Stripe Prices chosen by lookup key in Lens's code; changing one needs development work.",
+    changeable,
+    ...(changeable ? {} : { notChangeableBecause: "Lens's extra seat and commission are set in Lens's code; changing one needs development work." }),
   };
 }
 
 const aud = (c: number) => `A$${(c / 100).toFixed(2)}`;
 
-/** Lens's own plans, the Business extra seat and the Exchange Hub commission: prices from src/lib/plans.ts and platformConfig.ts. */
-function lensItems() {
+/**
+ * Lens's own plans (prices from the database: lensPrices.ts), the Business extra seat and the Exchange Hub commission
+ * (src/lib/plans.ts and platformConfig.ts).
+ */
+function lensItems(prices: Prices) {
   const items: ReturnType<typeof lensItem>[] = [];
   for (const code of PLAN_CODES) {
     const p = PLANS[code];
     const e = p.entitlements;
     const limits = { monthlySubmissions: e.monthlySubmissions, exchangeListings: e.exchangeListings, maxPagesPerArticle: e.maxPagesPerArticle, includedSeats: e.includedSeats };
     const common = { features: PLAN_HIGHLIGHTS[code], limits };
-    if (p.monthlyCents === null) {
+    if (code === "free") {
       items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "free", interval: null, amountCents: null, yearlyCents: null, charge: "Free" }));
       continue;
     }
-    const charge = `${aud(p.monthlyCents)} a month or ${aud(p.yearlyCents ?? 0)} a year`;
-    items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "period", interval: "month", amountCents: p.monthlyCents, yearlyCents: p.yearlyCents, lookupKey: `lens_${code}_month`, charge }));
-    items.push(lensItem(`lens:${code}_year`, "plan", `${p.name} (yearly)`, { ...common, basis: "period", interval: "year", amountCents: p.yearlyCents, lookupKey: `lens_${code}_year`, charge: `${aud(p.yearlyCents ?? 0)} a year` }));
+    const [month, year] = [prices.offer(code, "month"), prices.offer(code, "year")];
+    const since = (item: string) => prices.since.get(item)?.toISOString() ?? null;
+    const charge = `${aud(month.amountCents)} a month or ${aud(year.amountCents)} a year`;
+    items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "period", interval: "month", amountCents: month.amountCents, yearlyCents: year.amountCents, lookupKey: lookupKey(code, "month"), priceId: month.stripePriceId, effectiveFrom: since(`lens:${code}`), charge }));
+    items.push(lensItem(`lens:${code}_year`, "plan", `${p.name} (yearly)`, { ...common, basis: "period", interval: "year", amountCents: year.amountCents, lookupKey: lookupKey(code, "year"), priceId: year.stripePriceId, effectiveFrom: since(`lens:${code}_year`), charge: `${aud(year.amountCents)} a year` }));
   }
   items.push(lensItem("lens:extra_seat", "add_on", "Extra team seat (Lens Business)", { basis: "period", interval: "month", amountCents: EXTRA_SEAT_MONTHLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_month", charge: `${aud(EXTRA_SEAT_MONTHLY_CENTS)} a month` }));
   items.push(lensItem("lens:extra_seat_year", "add_on", "Extra team seat (Lens Business, yearly)", { basis: "period", interval: "year", amountCents: EXTRA_SEAT_YEARLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_year", charge: `${aud(EXTRA_SEAT_YEARLY_CENTS)} a year` }));
@@ -241,7 +252,7 @@ export function versionOf(items: { stripe?: unknown }[]): string {
 }
 
 async function heldCatalogue() {
-  const items = [...(await academicItems()), ...lensItems()];
+  const items = [...(await academicItems()), ...lensItems(await lensPrices())];
   return { items, catalogueVersion: versionOf(items) };
 }
 
@@ -256,8 +267,10 @@ export async function plansCatalogue() {
     prisma.academicPlanChange.findFirst({ where: { appliedAt: { not: null } }, orderBy: { appliedAt: "desc" }, select: { appliedAt: true } }),
   ]);
   const lens = items.filter((i): i is ReturnType<typeof lensItem> => i.group === "lens");
-  const keys = lens.flatMap((i) => (i.lookupKey ? [i.lookupKey] : []));
-  const prices = await stripePrices(keys);
+  const refs = lens.flatMap((i) => (i.lookupKey ? [i.lookupKey] : []));
+  const prices = await stripePrices(refs.filter((r) => !r.startsWith("price_")), refs.filter((r) => r.startsWith("price_")));
+  const lensApplied = (await lensPrices()).since;
+  const lastLens = [...lensApplied.values()].sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
   const productItems = new Map<string, string[]>();
   for (const i of lens) {
     const live = i.lookupKey ? prices?.get(i.lookupKey) : undefined;
@@ -268,13 +281,14 @@ export async function plansCatalogue() {
     }
   }
   const promoCodes = prices ? await stripePromoCodes(productItems, lens.filter((i) => i.kind === "plan" && i.basis === "period").map((i) => i.id)) : null;
-  const switchable = Object.fromEntries(items.map((i) => [i.id, i.group === "lens_academic" ? ACADEMIC_SWITCHABLE : []]));
+  const switchable = Object.fromEntries(items.map((i) => [i.id, i.group === "lens_academic" ? ACADEMIC_SWITCHABLE : itemPlan(i.id) ? ["amountCents"] : []]));
+  const changedAt = [last?.appliedAt ?? null, lastLens].filter((d): d is Date => d !== null).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
   return {
     data: {
       platform: "lens",
       platformName: "MYHitch Lens",
       catalogueVersion,
-      changedAt: last?.appliedAt?.toISOString() ?? null,
+      changedAt: changedAt?.toISOString() ?? null,
       items: items.map((i) => ({ ...i, lookupKey: undefined })), // Lens's own lookup key stays here (undefined is left out of the JSON)
       promoCodes: promoCodes ?? [],
       switchable,
@@ -339,11 +353,19 @@ export async function applyStandardChange(c: StandardChange): Promise<ChangeData
   const base = { changeId: c.changeId, itemId: c.itemId, action: c.action, effectiveFrom: c.effectiveFrom, existingCustomers: c.existingCustomers, appliedAt: null, affectedCustomers: 0, manualSteps: [] as string[] };
   const refuse = async (refusal: Refusal): Promise<ChangeData> => ({ ...base, status: "refused", refusal, catalogueVersion: (await heldCatalogue()).catalogueVersion });
 
+  // Lens's own plans (Creator, Professional, Business): their prices, in LensPlanPrice (lensPrices.ts)
+  if (itemPlan(c.itemId) || (await prisma.lensPlanPrice.count({ where: { changeId: c.changeId } }))) {
+    const lens = await storeLensPriceChange(c);
+    if (lens === "conflict") return lens;
+    if ("refused" in lens) return refuse(lens.refused);
+    return { ...lens, catalogueVersion: (await heldCatalogue()).catalogueVersion };
+  }
+
   const plan = c.itemId.startsWith(ACADEMIC_ITEM_PREFIX) ? c.itemId.slice(ACADEMIC_ITEM_PREFIX.length) : null;
   if (!plan || !(INSTITUTION_PLANS as readonly string[]).includes(plan)) {
-    const known = lensItems().some((i) => i.id === c.itemId);
+    const known = lensItems(await lensPrices()).some((i) => i.id === c.itemId);
     if (known || c.action === "add")
-      return refuse({ code: "needs_development", reason: known ? "Lens's own plan prices, the extra seat and the commission are set in Lens's code and Stripe: changing them needs development work." : "A new plan or fee for Lens needs development work." });
+      return refuse({ code: "needs_development", reason: known ? "Lens's extra seat and commission are set in Lens's code: changing them needs development work." : "A new plan or fee for Lens needs development work." });
     return refuse({ code: "unknown_item", reason: `Lens has no item ${c.itemId}.` });
   }
   const p = plan as InstitutionPlanName;
@@ -353,7 +375,8 @@ export async function applyStandardChange(c: StandardChange): Promise<ChangeData
 
   const later = c.effectiveFrom !== null && Date.parse(c.effectiveFrom) > Date.now();
   const affected = c.existingCustomers === "move_at_renewal" ? await prisma.institution.count({ where: { plan: p } }) : 0;
-  const manualSteps = affected ? [`Tell the ${affected} institution(s) on the ${rows[p].label} plan about the change, at least 30 days before their next renewal.`] : [];
+  // Lens emails the institutions' owners and admins itself (nexboardNotices.ts); only without email is it a person's job.
+  const manualSteps = affected && !emailConfigured() ? [`Tell the ${affected} institution(s) on the ${rows[p].label} plan about the change, at least 30 days before their next renewal: email is not set up on this Lens server.`] : [];
   const row = await prisma.$transaction(async (tx) => {
     if (!later) await tx.academicPlanSetting.upsert({ where: { plan: p }, create: { ...defaultRow(p), ...r.update, plan: p }, update: r.update });
     return tx.academicPlanChange.create({
@@ -365,7 +388,8 @@ export async function applyStandardChange(c: StandardChange): Promise<ChangeData
         appliedAt: later ? null : new Date(),
         effectiveFrom: c.effectiveFrom ? new Date(c.effectiveFrom) : null,
         pendingUpdate: later ? (r.update as object) : undefined,
-        result: { affectedCustomers: affected, manualSteps },
+        // ponytail: the price when NexBoard sent it; a second change before a scheduled one is due keeps the older price
+        result: { affectedCustomers: affected, manualSteps, previousAmountCents: rows[p].amountCents },
       },
     });
   });
@@ -398,7 +422,9 @@ async function changeData(row: ChangeRow): Promise<ChangeData> {
 export async function planChangeById(changeId: string): Promise<ChangeData | null> {
   await applyDueChanges();
   const row = await prisma.academicPlanChange.findUnique({ where: { changeId } });
-  return row ? changeData(row) : null;
+  if (row) return changeData(row);
+  const lens = await lensChangeById(changeId);
+  return lens ? { ...lens, catalogueVersion: (await heldCatalogue()).catalogueVersion } : null;
 }
 
 /** Applies every scheduled change whose effectiveFrom has come, oldest first. Each is claimed once, so two servers can't apply one twice. */

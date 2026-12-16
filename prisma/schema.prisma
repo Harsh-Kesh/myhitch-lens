@@ -371,6 +371,8 @@ model Subscription {
   stripeCustomerId     String?
   stripeSubscriptionId String?
   stripePriceId        String?
+  /// Portal billing: the plan_key the subscription is billed under (a price NexBoard changed has its own key).
+  portalPlanKey        String?
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
   /// Company users beyond the plan's included seats (Business plan only).
@@ -1393,10 +1395,15 @@ model InstitutionInvoice {
   periodEnd       DateTime?
   dueAt           DateTime?
   paidAt          DateTime?
+  /// What Stripe charged for the payment, in cents; null when it could not be read.
+  processingCents Int?
+  /// A hash of the PaymentIntent that paid it (never the id itself), to find it again when it is refunded.
+  paymentRef      String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
   @@index([institutionId, createdAt])
+  @@index([paymentRef])
 }
 
 /// Industry's "contact the researcher" request on an academic article, delivered to the author in Lens.
@@ -1848,9 +1855,76 @@ model SubscriptionPayment {
   taxCents       Int              @default(0)
   currency       String           @default("AUD")
   paidAt         DateTime
+  /// What Stripe charged for the payment, in cents; null when it could not be read.
+  processingCents Int?
+  /// A hash of the PaymentIntent that paid it (never the id itself), to find it again when it is refunded.
+  paymentRef     String?
   recordedAt     DateTime         @default(now())
 
   @@index([recordedAt])
+  @@index([paymentRef])
+}
+
+/// A refund of a paid plan invoice or Lens Academic invoice, from the billing webhook (charge.refunded). The id is a
+/// hash of Stripe's refund id. originalId is the transactions_v1 id of the sale it refunds.
+model PaymentRefund {
+  id          String   @id
+  originalId  String
+  amountCents Int
+  currency    String
+  refundedAt  DateTime
+  recordedAt  DateTime @default(now())
+
+  @@index([originalId])
+}
+
+/// One account emailed about one version of a legal document (noticeDays), so a retry never emails twice.
+model LegalNotice {
+  documentId String
+  version    Int
+  userId     String
+  queuedAt   DateTime @default(now())
+
+  @@id([documentId, version, userId])
+}
+
+/// One customer told about one plan change sent with existingCustomers "move_at_renewal". customerId is
+/// "subscription:<id>" or "institution:<id>". It moves at moveAt: its first renewal at least 30 days after noticeAt.
+model PlanChangeNotice {
+  changeId            String
+  customerId          String
+  noticeAt            DateTime  @default(now())
+  moveAt              DateTime
+  /// The price the customer keeps until moveAt.
+  previousAmountCents Int?
+  movedAt             DateTime?
+
+  @@id([changeId, customerId])
+  @@index([movedAt, moveAt])
+  @@index([customerId])
+}
+
+/// A price NexBoard set for one Lens plan (lens:<plan> monthly, lens:<plan>_year yearly). The newest applied row of an
+/// item is the price offered to new customers; older rows stay for the customers who keep them. No row: plans.ts.
+model LensPlanPrice {
+  changeId          String    @id
+  itemId            String
+  amountCents       Int
+  /// Portal billing: the plan_key this price is billed under (registered in the Portal's billing_plans).
+  portalPlanKey     String?
+  /// Lens's own Stripe account: the Stripe Price Lens created for it.
+  stripePriceId     String?
+  /// keep | move_at_renewal
+  existingCustomers String
+  effectiveFrom     DateTime?
+  /// Null until the price is offered (a later effectiveFrom, or the Portal does not know the plan_key yet).
+  appliedAt         DateTime?
+  body              Json
+  /// The answer sent: affectedCustomers, manualSteps, previousAmountCents.
+  result            Json?
+  createdAt         DateTime  @default(now())
+
+  @@index([itemId, appliedAt])
 }
 
 /// A student asks a lecturer of their institution to supervise them (optionally on one paper). Once the lecturer

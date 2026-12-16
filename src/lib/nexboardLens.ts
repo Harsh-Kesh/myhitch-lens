@@ -159,6 +159,37 @@ export async function magazineArticles(q: Db, from: string, to: string, also: st
   };
 }
 
+// Lens keeps countries as names from a fixed list (profile form, Lens Academic request); anything else is unknown
+const iso2 = (col: string) =>
+  Prisma.raw(`case ${col} when 'Australia' then 'AU' when 'New Zealand' then 'NZ' when 'United Kingdom' then 'GB' when 'United States' then 'US' when 'Canada' then 'CA' when 'Singapore' then 'SG' end`);
+
+export const COUNT_MEASURES = ["end_users", "business_accounts"] as const;
+
+/**
+ * counts_v1: accounts opened per Sydney day. end_users = every person's account (User) except Lens staff (editor,
+ * admin); business_accounts = companies (Organization) and Lens Academic institutions (Institution). Deleted accounts
+ * still count on the day they were opened. Counts only, never an id.
+ */
+export async function lensCounts(q: Db, range: { from: string; to: string }) {
+  // a day either side in UTC, then cut to the Sydney days asked for
+  const since = Prisma.sql`(${range.from}::date - 1)::timestamp`;
+  const until = Prisma.sql`(${range.to}::date + 2)::timestamp`;
+  const rows = await q.$queryRaw<Raw[]>(Prisma.sql`
+    with s as (
+      select ${local('u."createdAt"')} as d, 'end_users'::text as measure, ${iso2("p.country")} as country
+      from "User" u left join "Profile" p on p."userId" = u.id
+      where u.role not in ('editor', 'admin') and u."createdAt" >= ${since} and u."createdAt" < ${until}
+      union all
+      select ${local('"createdAt"')}, 'business_accounts', null::text from "Organization" where "createdAt" >= ${since} and "createdAt" < ${until}
+      union all
+      select ${local('"createdAt"')}, 'business_accounts', ${iso2("country")} from "Institution" where "createdAt" >= ${since} and "createdAt" < ${until}
+    )
+    select to_char(d, 'YYYY-MM-DD') as day, measure, country, count(*)::int as n
+    from s where d between ${range.from}::date and ${range.to}::date
+    group by d, measure, country order by d, measure, country`);
+  return rows.map((r) => ({ day: r.day as string, country: (r.country ?? null) as string | null, measure: r.measure as string, n: num(r.n) }));
+}
+
 export async function magazineBodies(q: Db, ids: string[]) {
   const rows = await q.$queryRaw<Raw[]>(Prisma.sql`select a.id, a.content from "Article" a where a.id = any(${ids}::text[]) and ${MAGAZINE_ALLOWED} order by a.id`);
   return rows.map((r) => ({ id: r.id as string, content: (r.content ?? null) as string | null }));

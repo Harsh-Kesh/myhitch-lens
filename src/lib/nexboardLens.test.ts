@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { Prisma } from "@/generated/prisma/client";
 import { GET as countsGet } from "@/app/api/nexboard/counts/route";
 import { parseCountsRange } from "./nexboardApi";
-import { COUNT_MEASURES, MAGAZINE_CAP, lensCounts, lensDashboard, magazineArticles, magazineBodies, type Db } from "./nexboardLens";
+import { COUNT_MEASURES, MAGAZINE_CAP, TEST_OR_STAFF_EMAIL, lensCounts, lensDashboard, magazineArticles, magazineBodies, type Db } from "./nexboardLens";
 
 /** A stand-in client: answers each query by a word in its text, and records the queries. */
 function fake(answers: Record<string, unknown[]>) {
@@ -129,6 +129,30 @@ describe("counts", () => {
     assert.ok(sql.includes("not in ('editor', 'admin')") && sql.includes('"Organization"') && sql.includes('"Institution"'));
     assert.ok(sql.includes("'Australia/Sydney'") && sql.includes("order by d, measure, country"));
     assert.deepEqual(COUNT_MEASURES, ["end_users", "business_accounts"]);
+  });
+
+  it("test-domain and MYHitch staff emails are left out; ordinary and deleted accounts still count", async () => {
+    const isTestOrStaff = (email: string) => new RegExp(TEST_OR_STAFF_EMAIL).test(email.toLowerCase());
+    for (const e of ["ann@example.com", "a@EXAMPLE.org", "b@test.com", "c@mailinator.com", "d@yopmail.com", "e@shop.test", "f@x.example", "g@y.invalid", "h@app.localhost", "ann+test1@gmail.com", "Sam@MYHitch.com.au"])
+      assert.ok(isTestOrStaff(e), e);
+    for (const e of ["ann@gmail.com", "test@uni.edu.au", "ann@example.com.au", "ann@notexample.com", "ann@test.co", "a+news@x.com", "ann@myhitch.com"])
+      assert.ok(!isTestOrStaff(e), e);
+    // the query applies the same pattern, to every person row; a deleted account's scrubbed email (deleted.invalid) is not checked
+    const { db, seen } = fake({});
+    await lensCounts(db, { from: "2026-12-01", to: "2026-12-16" });
+    assert.ok(seen[0].values.includes(TEST_OR_STAFF_EMAIL));
+    assert.ok(seen[0].text.includes('u."deletedAt" is not null or lower(u.email) !~'));
+    assert.ok(isTestOrStaff("deleted-u1@deleted.invalid"));
+  });
+
+  it("country falls back from the profile country to an ABN, then a +61 phone; never a default", async () => {
+    const { db, seen } = fake({});
+    await lensCounts(db, { from: "2026-12-01", to: "2026-12-16" });
+    const sql = seen[0].text;
+    const order = ["coalesce(p.country, '') <> ''", "coalesce(trim(p.abn), '') <> '' then 'AU'", `like '+61%') then 'AU'`].map((s) => sql.indexOf(s));
+    assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], "profile country, then ABN, then phone");
+    assert.ok(sql.includes(`case when coalesce(trim(abn), '') <> '' then 'AU' end from "Organization"`));
+    assert.ok(!/\belse\b/.test(sql), "no default country");
   });
 
   it("range: both dates or neither (the 30 days ending today in Sydney), at most 400 days apart", () => {

@@ -337,8 +337,11 @@ today in Sydney. A bad date, only one of the two, or a longer range is a `400`. 
 
 | `measure` | Counts | `country` |
 |---|---|---|
-| `end_users` | Every person's Lens account (`User`), except Lens staff (role `editor` or `admin`). Lens has no reader mode: every new account is an author, so readers and writers are one kind of personal account. A company's login and its members are people too and count here. | The profile's country (`Profile.country`, a name from the profile form) as ISO code: `AU`, `NZ`, `GB`, `US`, `CA`, `SG`; null when blank or `Other`. It is the person's current choice, not where they signed up. |
-| `business_accounts` | Companies (`Organization`, made when a MYHitch Business Portal business joins Lens) and Lens Academic institutions (`Institution`, made when NexBoard approves an access request, whatever their status since). | Institution: its country (`AU`). Company: null (Lens keeps no country for it). |
+| `end_users` | Every person's Lens account (`User`), except Lens staff (role `editor` or `admin`) and test and staff emails (below). Lens has no reader mode: every new account is an author, so readers and writers are one kind of personal account. A company's login and its members are people too and count here. | The profile's country (`Profile.country`, a name from the profile form) as ISO code: `AU`, `NZ`, `GB`, `US`, `CA`, `SG`; null when `Other`. It is the person's current choice, not where they signed up. With no profile country: `AU` when the profile has an ABN, or when the person's Lens Academic request gave a phone starting `+61`. Otherwise null: never from an IP address, never a default. |
+| `business_accounts` | Companies (`Organization`, made when a MYHitch Business Portal business joins Lens) and Lens Academic institutions (`Institution`, made when NexBoard approves an access request, whatever their status since). | Institution: its country (`AU`). Company: `AU` when it has an ABN, else null. |
 
-Deleted accounts still count on the day they were opened (Lens keeps the scrubbed row). Lens marks no test accounts, so
-none can be left out. `verified_users` and `app_downloads` are the hub's measures; Lens does not report them.
+Deleted accounts still count on the day they were opened (Lens keeps the scrubbed row; its scrubbed email is not
+checked). Test and staff accounts are left out by their lower-cased email (`TEST_OR_STAFF_EMAIL` in
+`src/lib/nexboardLens.ts`): a domain of `example.com`, `example.net`, `example.org`, `test.com`, `mailinator.com`,
+`yopmail.com` or `myhitch.com.au` (MYHitch staff); a domain ending in `.test`, `.example`, `.invalid` or `.localhost`;
+or `+test` in the part before `@`. Lens has no test flag on accounts. `verified_users` and `app_downloads` are the hub's measures; Lens does not report them.

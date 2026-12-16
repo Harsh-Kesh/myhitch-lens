@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Prisma } from "@/generated/prisma/client";
-import { MAGAZINE_CAP, lensDashboard, magazineArticles, magazineBodies, type Db } from "./nexboardLens";
+import { GET as countsGet } from "@/app/api/nexboard/counts/route";
+import { parseCountsRange } from "./nexboardApi";
+import { COUNT_MEASURES, MAGAZINE_CAP, lensCounts, lensDashboard, magazineArticles, magazineBodies, type Db } from "./nexboardLens";
 
 /** A stand-in client: answers each query by a word in its text, and records the queries. */
 function fake(answers: Record<string, unknown[]>) {
@@ -113,6 +115,47 @@ describe("magazine", () => {
     for (const s of [...list.seen, ...bodies.seen]) {
       assert.ok(s.text.includes('a."academicOnly" = false'));
       assert.ok(s.text.includes('"NexboardReview"') && s.text.includes("'rejected'"));
+    }
+  });
+});
+
+// NexBoard plan 13zz41: counts_v1 (standard "Accounts and sign-ups")
+describe("counts", () => {
+  it("rows are {day, country, measure, n} as plain JSON; staff are left out, companies and institutions are business accounts", async () => {
+    const { db, seen } = fake({ "'end_users'": [{ day: "2026-12-01", measure: "business_accounts", country: "AU", n: BigInt(2) }, { day: "2026-12-01", measure: "end_users", country: null, n: 3 }] });
+    const out = await lensCounts(db, { from: "2026-12-01", to: "2026-12-16" });
+    assert.deepEqual(out, [{ day: "2026-12-01", country: "AU", measure: "business_accounts", n: 2 }, { day: "2026-12-01", country: null, measure: "end_users", n: 3 }]);
+    const sql = seen[0].text;
+    assert.ok(sql.includes("not in ('editor', 'admin')") && sql.includes('"Organization"') && sql.includes('"Institution"'));
+    assert.ok(sql.includes("'Australia/Sydney'") && sql.includes("order by d, measure, country"));
+    assert.deepEqual(COUNT_MEASURES, ["end_users", "business_accounts"]);
+  });
+
+  it("range: both dates or neither (the 30 days ending today in Sydney), at most 400 days apart", () => {
+    const q = (s: string) => parseCountsRange(new URLSearchParams(s), new Date("2026-12-15T14:00:00Z")); // 16 Dec in Sydney
+    assert.deepEqual(q(""), { ok: true, value: { from: "2026-11-17", to: "2026-12-16" } });
+    assert.ok(q("from=2025-11-01&to=2026-12-06").ok); // 400 apart
+    for (const bad of ["from=2025-11-01&to=2026-12-07", "from=2026-12-01", "from=2026-12-02&to=2026-12-01", "from=2026-02-30&to=2026-03-01"]) assert.equal(q(bad).ok, false);
+  });
+
+  it("the route answers 401 without the key and 400 on a bad range, before reading anything", async () => {
+    const saved = process.env.NEXBOARD_API_KEY;
+    const info = console.info;
+    console.info = () => {};
+    try {
+      process.env.NEXBOARD_API_KEY = "s3cret";
+      const call = (qs: string, key?: string) => countsGet(new Request(`http://lens.test/api/nexboard/counts?${qs}`, { headers: key ? { "x-api-key": key } : {} }));
+      const denied = await call("from=2026-12-01&to=2026-12-16");
+      assert.equal(denied.status, 401);
+      assert.deepEqual(await denied.json(), { error: "Unauthorized" });
+      const bad = await call("from=2024-01-01&to=2026-12-16", "s3cret");
+      assert.equal(bad.status, 400);
+      assert.equal(typeof (await bad.json()).error, "string");
+      assert.equal(bad.headers.get("cache-control"), "no-store");
+    } finally {
+      console.info = info;
+      if (saved === undefined) delete process.env.NEXBOARD_API_KEY;
+      else process.env.NEXBOARD_API_KEY = saved;
     }
   });
 });

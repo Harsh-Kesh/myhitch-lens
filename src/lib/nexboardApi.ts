@@ -40,6 +40,23 @@ export function parseRange(p: URLSearchParams): Parsed<DayRange> {
   return error ? { ok: false, error } : { ok: true, value: { from, to } };
 }
 
+/** Today's calendar day in Sydney, "YYYY-MM-DD" (en-CA writes dates that way). */
+export const sydneyToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(now);
+
+export const COUNTS_MAX_APART = 400;
+
+/** counts_v1: `from` and `to` both, at most 400 days apart; or neither, meaning the 30 days ending today in Sydney. */
+export function parseCountsRange(p: URLSearchParams, now = new Date()): Parsed<DayRange> {
+  if (p.get("from") === null && p.get("to") === null) {
+    const to = sydneyToday(now);
+    return { ok: true, value: { from: new Date(dayMs(to)! - 29 * 86_400_000).toISOString().slice(0, 10), to } };
+  }
+  const range = parseRange(p);
+  if (!range.ok) return range;
+  if ((dayMs(range.value.to)! - dayMs(range.value.from)!) / 86_400_000 > COUNTS_MAX_APART) return { ok: false, error: `The range is more than ${COUNTS_MAX_APART} days apart.` };
+  return range;
+}
+
 /** `from`, `to`, `prevFrom`, `prevTo` (all required): the period shown and the one before it. */
 export function parsePeriod(p: URLSearchParams): Parsed<DayRange & { prevFrom: string; prevTo: string }> {
   const range = parseRange(p);

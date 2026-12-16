@@ -163,12 +163,31 @@ export async function magazineArticles(q: Db, from: string, to: string, also: st
 const iso2 = (col: string) =>
   Prisma.raw(`case ${col} when 'Australia' then 'AU' when 'New Zealand' then 'NZ' when 'United Kingdom' then 'GB' when 'United States' then 'US' when 'Canada' then 'CA' when 'Singapore' then 'SG' end`);
 
+// An ABN on file means an Australian business
+const hasAbn = (col: string) => Prisma.raw(`coalesce(trim(${col}), '') <> ''`);
+
+/**
+ * Test accounts and MYHitch staff, by lower-cased email: a domain of example.com/.net/.org, test.com, mailinator.com,
+ * yopmail.com or myhitch.com.au (staff); a domain ending in .test, .example, .invalid or .localhost; or "+test" in the
+ * local part. A regular expression Postgres (`~`) and JavaScript read the same way.
+ */
+export const TEST_OR_STAFF_EMAIL =
+  "^[^@]*\\+test[^@]*@|@(example\\.(com|net|org)|test\\.com|mailinator\\.com|yopmail\\.com|myhitch\\.com\\.au)$|\\.(test|example|invalid|localhost)$";
+
+/**
+ * A User row that counts as a real person (alias `u`): not Lens staff (role editor or admin), not a test or staff email.
+ * A deleted account's email was scrubbed to deleted.invalid (lib/accountData.ts), so it is not checked: it still counts.
+ */
+const realAccount = Prisma.sql`u.role not in ('editor', 'admin') and (u."deletedAt" is not null or lower(u.email) !~ ${TEST_OR_STAFF_EMAIL})`;
+
 export const COUNT_MEASURES = ["end_users", "business_accounts"] as const;
 
 /**
- * counts_v1: accounts opened per Sydney day. end_users = every person's account (User) except Lens staff (editor,
- * admin); business_accounts = companies (Organization) and Lens Academic institutions (Institution). Deleted accounts
+ * counts_v1: accounts opened per Sydney day. end_users = every real person's account (User, see realAccount);
+ * business_accounts = companies (Organization) and Lens Academic institutions (Institution). Deleted accounts
  * still count on the day they were opened. Counts only, never an id.
+ * Country only from what Lens holds about the account, never an IP or a default: a person's profile country; with none,
+ * AU for an ABN on the profile or a +61 phone on their Lens Academic request. A company: AU for an ABN. Else null.
  */
 export async function lensCounts(q: Db, range: { from: string; to: string }) {
   // a day either side in UTC, then cut to the Sydney days asked for
@@ -176,11 +195,15 @@ export async function lensCounts(q: Db, range: { from: string; to: string }) {
   const until = Prisma.sql`(${range.to}::date + 2)::timestamp`;
   const rows = await q.$queryRaw<Raw[]>(Prisma.sql`
     with s as (
-      select ${local('u."createdAt"')} as d, 'end_users'::text as measure, ${iso2("p.country")} as country
+      select ${local('u."createdAt"')} as d, 'end_users'::text as measure,
+             case when coalesce(p.country, '') <> '' then ${iso2("p.country")}
+                  when ${hasAbn("p.abn")} then 'AU'
+                  when exists (select 1 from "AcademicAccessRequest" r where r."requestedById" = u.id and ltrim(r."contactPhone") like '+61%') then 'AU'
+             end as country
       from "User" u left join "Profile" p on p."userId" = u.id
-      where u.role not in ('editor', 'admin') and u."createdAt" >= ${since} and u."createdAt" < ${until}
+      where ${realAccount} and u."createdAt" >= ${since} and u."createdAt" < ${until}
       union all
-      select ${local('"createdAt"')}, 'business_accounts', null::text from "Organization" where "createdAt" >= ${since} and "createdAt" < ${until}
+      select ${local('"createdAt"')}, 'business_accounts', case when ${hasAbn("abn")} then 'AU' end from "Organization" where "createdAt" >= ${since} and "createdAt" < ${until}
       union all
       select ${local('"createdAt"')}, 'business_accounts', ${iso2("country")} from "Institution" where "createdAt" >= ${since} and "createdAt" < ${until}
     )

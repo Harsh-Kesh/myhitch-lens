@@ -18,7 +18,7 @@ import {
   type StandardChange,
 } from "@/lib/academicPlanRules";
 import { PLANS, PLAN_CODES, EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS } from "@/lib/plans";
-import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
+import { PRICING_TEXT } from "@/lib/pricingFeatures";
 import { PLATFORM_FEES } from "@/lib/platformConfig";
 import { getBillingStripe } from "@/lib/stripe";
 import { subscriptionsViaPortal } from "@/lib/portalPayments";
@@ -145,14 +145,14 @@ type Coupon = { name?: string | null; percent_off?: number | null; amount_off?: 
 const BASE = { country: "AU", rateBp: null, unit: null, minCents: null, maxCents: null, tax: "gst_included", trialDays: 0, termsUrl: null, storeProductIds: [] as string[] };
 
 /** A Lens plan, add-on or commission in plans_v1, with the older fields NexBoard's first Lens reader uses. */
-function lensItem(id: string, kind: string, name: string, f: { basis: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; priceId?: string | null; effectiveFrom?: string | null; yearlyCents?: number | null; charge: string }) {
+function lensItem(id: string, kind: string, name: string, f: { basis: string; description?: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; priceId?: string | null; effectiveFrom?: string | null; yearlyCents?: number | null; charge: string }) {
   const changeable = itemPlan(id) !== null;
   return {
     ...BASE,
     id,
     kind,
     name,
-    description: null,
+    description: f.description ?? null,
     currency: "AUD",
     basis: f.basis,
     interval: f.interval,
@@ -191,7 +191,8 @@ function lensItems(prices: Prices) {
     const p = PLANS[code];
     const e = p.entitlements;
     const limits = { monthlySubmissions: e.monthlySubmissions, exchangeListings: e.exchangeListings, maxPagesPerArticle: e.maxPagesPerArticle, includedSeats: e.includedSeats };
-    const common = { features: PLAN_HIGHLIGHTS[code], limits };
+    // the same description and features the public pricing page shows (yearly items too)
+    const common = { description: PRICING_TEXT[code].desc, features: PRICING_TEXT[code].features, limits };
     if (code === "free") {
       items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "free", interval: null, amountCents: null, yearlyCents: null, charge: "Free" }));
       continue;

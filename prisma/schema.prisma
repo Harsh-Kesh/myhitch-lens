@@ -1927,6 +1927,44 @@ model LensPlanPrice {
   @@index([itemId, appliedAt])
 }
 
+/// One business's own terms NexBoard sent (POST /api/nexboard/business-accounts/{accountId}/terms, account_terms_v1;
+/// lib/businessTerms.ts): its fee on sponsorships and a percentage off or on top of its plan. Each row holds the full
+/// terms from effectiveFrom (a part NexBoard left out is carried over from the terms before it); the newest row that
+/// has started is the one in effect, until its effectiveUntil. Refused requests are kept too, so a repeat gets the
+/// same answer. Kept for good.
+model BusinessTerms {
+  termsId              String    @id
+  /// The business: a company's owner User id (the id subscriptions_v1 uses), or an Institution id.
+  accountId            String
+  /// organization | institution
+  accountType          String
+  /// MYHitch's percentage fee in basis points; null: the catalogue's fee.
+  feeRateBp            Int?
+  /// A per-unit fee in cents (Lens has none, so always null today).
+  feeAmountCents       Int?
+  /// -10000..10000 on the plan's list price; null or 0: the list price.
+  subscriptionAdjustBp Int?
+  effectiveFrom        DateTime
+  effectiveUntil       DateTime?
+  reason               String?
+  /// applied | scheduled | refused
+  status               String
+  appliedAt            DateTime?
+  noticeSentAt         DateTime?
+  /// Where the subscription part was last applied: a Stripe subscription id, or "portal".
+  syncedTo             String?
+  /// When the end (effectiveUntil) was applied to billing.
+  endedAt              DateTime?
+  /// The request as sent, so the same termsId with different details is told apart.
+  body                 Json
+  /// The refusal and manualSteps answered.
+  result               Json?
+  createdAt            DateTime  @default(now())
+
+  @@index([accountId, effectiveFrom])
+  @@index([status])
+}
+
 /// A student asks a lecturer of their institution to supervise them (optionally on one paper). Once the lecturer
 /// accepts, the two can chat live (SupervisionMessage) until either ends it.
 model SupervisionRequest {

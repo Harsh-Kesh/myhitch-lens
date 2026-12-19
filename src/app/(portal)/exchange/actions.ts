@@ -7,6 +7,7 @@ import { getEntitlements, upgradeMessage } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { mintProvenance } from "@/lib/provenance";
 import { feeFor, round2 } from "@/lib/marketplace";
+import { feeRateForArticle } from "@/lib/businessTerms";
 import {
   EXCHANGE_EDITOR_STATUSES,
   EXCHANGE_ELIGIBLE_STATUSES,
@@ -275,7 +276,9 @@ export async function approveExchangeOpportunity(opportunityId: string): Promise
   }
 
   const value = Number(opportunity.agreedValue);
-  const fee = feeFor("sponsorship", value);
+  // the company's own fee when NexBoard set terms for it (businessTerms.ts), else the catalogue's
+  const own = await feeRateForArticle(opportunity.articleId);
+  const fee = feeFor("sponsorship", value, own?.rateBp ?? null);
   const net = round2(value - fee);
 
   // Guard the status transition inside the transaction itself (not just the
@@ -309,7 +312,7 @@ export async function approveExchangeOpportunity(opportunityId: string): Promise
         gross: value,
         feeApplied: fee,
         net,
-        meta: { kind: "exchange_opportunity", opportunityId, brand: opportunity.agreedBrandName },
+        meta: { kind: "exchange_opportunity", opportunityId, brand: opportunity.agreedBrandName, ...(own ? { rateBp: own.rateBp, termsId: own.termsId } : {}) },
       },
     });
     await tx.notification.create({

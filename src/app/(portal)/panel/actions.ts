@@ -8,6 +8,7 @@ import { getEntitlements, upgradeMessage } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { MARKETPLACE_DEFAULTS } from "@/lib/platformConfig";
 import { feeFor, round2 } from "@/lib/marketplace";
+import { feeRateForArticle } from "@/lib/businessTerms";
 
 export type ActionResult = { error: string } | { ok: true };
 
@@ -216,7 +217,7 @@ class SettlementAbort extends Error {}
  */
 async function settleSale(a: SettleArgs): Promise<ActionResult> {
   const price = Math.max(a.listingFloorPrice, a.amount);
-  const fee = feeFor("reportSale", price); // matches the "report_sale" ledger type recorded below
+  const fee = feeFor("reportSale", price, (await feeRateForArticle(a.articleId))?.rateBp ?? null); // matches the "report_sale" ledger type recorded below; a company's own rate first
   const net = round2(price - fee);
   const brandName = a.brandName ?? a.bidderName;
 

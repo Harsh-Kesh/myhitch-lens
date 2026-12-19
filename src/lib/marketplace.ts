@@ -2,15 +2,19 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { NOT_REJECTED } from "@/lib/nexboardFilter";
-import { MARKETPLACE_DEFAULTS, PLATFORM_FEES, type PlatformFeeType } from "@/lib/platformConfig";
+import { feeAmount } from "@/lib/businessTermsRules";
+import { MARKETPLACE_DEFAULTS, type PlatformFeeType } from "@/lib/platformConfig";
 
 // ---------------------------------------------------------------------------
 // Money helpers
 // ---------------------------------------------------------------------------
 
-/** Platform fee (AUD) for a gross amount of a given revenue type. */
-export function feeFor(type: PlatformFeeType, gross: number): number {
-  return round2(gross * PLATFORM_FEES[type]);
+/**
+ * Platform fee (AUD) for a gross amount of a given revenue type: the business's own rate in basis points (its terms,
+ * businessTerms.ts feeRateForArticle) when it has one, else the catalogue's PLATFORM_FEES.
+ */
+export function feeFor(type: PlatformFeeType, gross: number, rateBp: number | null = null): number {
+  return feeAmount(type, gross, rateBp);
 }
 
 export function round2(n: number): number {

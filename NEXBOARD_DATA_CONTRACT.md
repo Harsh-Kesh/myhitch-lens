@@ -4,7 +4,7 @@ What MYHitch Lens gives to MYHitch NexBoard. NexBoard reads Lens only through th
 
 ## Common rules
 
-- Base path `/api/nexboard/`. The data endpoints (`ping`, `dashboard`, `magazine/*`, `plans`, `audit`, `counts`, the `GET academic/*` lists) are `GET` and read-only. The `POST` endpoints change Lens: `plans/changes`, `categories`, the article review endpoints, `academic/requests/{id}/decision`, `academic/institutions/{id}` and its `invoices`, and the Exchange Hub review.
+- Base path `/api/nexboard/`. The data endpoints (`ping`, `dashboard`, `magazine/*`, `plans`, `audit`, `counts`, `business-accounts`, the `GET academic/*` lists) are `GET` and read-only. The `POST` endpoints change Lens: `plans/changes`, `business-accounts/{accountId}/terms`, `categories`, the article review endpoints, `academic/requests/{id}/decision`, `academic/institutions/{id}` and its `invoices`, and the Exchange Hub review.
 - Header `x-api-key` must equal the environment variable `NEXBOARD_API_KEY` (compared in constant time). Missing or wrong key: `401 {"error":"Unauthorized"}`. Variable not set on Lens: `501 {"error":"..."}`. The key is checked before anything else, including parameter checks.
 - Wrong keys are limited: after 20 wrong keys from one address in 15 minutes, every call from that address gets `429 {"error":"..."}` with a `Retry-After` header (seconds) until the 15 minutes are up, and Lens logs it once. A right key clears the count.
 - Success body: `{ "contract": "<name>_v1", "asOf": "<ISO time>", "data": ..., "meta"?: {...}, "range"?: {...} }`. `range` is present when the call takes dates and echoes them.
@@ -345,3 +345,78 @@ checked). Test and staff accounts are left out by their lower-cased email (`TEST
 `src/lib/nexboardLens.ts`): a domain of `example.com`, `example.net`, `example.org`, `test.com`, `mailinator.com`,
 `yopmail.com` or `myhitch.com.au` (MYHitch staff); a domain ending in `.test`, `.example`, `.invalid` or `.localhost`;
 or `+test` in the part before `@`. Lens has no test flag on accounts. `verified_users` and `app_downloads` are the hub's measures; Lens does not report them.
+
+## Business accounts and their own terms (standard "Business accounts and their own terms", NexBoard plan 13zz66)
+
+A business on Lens is a **company** (`Organization`, made when a MYHitch Business Portal business joins Lens) or a
+**Lens Academic institution** (`Institution`). Test and staff accounts are left out by their owner's email (the
+`counts_v1` rule above) and owners who are Lens staff. Code: `src/lib/businessTerms.ts` (loading and billing) and
+`src/lib/businessTermsRules.ts` (the rules, tested in `businessTermsRules.test.ts`).
+
+`accountId`: a company is named by its **owner's Lens user id**, because the owner's account holds and pays the
+company's Lens plan, and that is the id `subscriptions_v1.accountId` uses. A company with no owner yet is named by its
+`Organization` id (it pays nothing). An institution is named by its `Institution` id (it is invoiced by Lens; the
+same id is `objectId` on its `transactions_v1` invoice rows).
+
+### `GET business-accounts` (contract `business_accounts_v1`)
+
+`?limit&offset` as in the common rules, ordered by `accountId`; `meta.total` is the full count and
+`meta.termsSupported` is `{ "fee": true, "subscription": true }`.
+
+| Field | On Lens |
+|---|---|
+| `accountId` | As above. |
+| `portalUserId` | The owner's MYHitch sign-in id (`PlatformIdentity.myhitchId`, the Auth0 `sub` Lens bills through the Portal with), or null when the owner never signed in through MYHitch. |
+| `emailHash` | SHA-256 hex of the owner's email, lower-cased and trimmed (for an institution, its first owner's). Null for a deleted owner. |
+| `name` | The company's or institution's name. `legalName` is always null: Lens keeps one name. |
+| `abn` | A company's ABN as 11 digits, or null. Institutions: null. |
+| `country` | Company: `AU` with an ABN, else null. Institution: its country as an ISO code (`AU`, `NZ`, `GB`, `US`, `CA`, `SG`), else null. |
+| `status` | Company: `active`; `pending` with no owner; `suspended` when the owner is suspended; `closed` when the owner deleted their account. Institution: `pending` (waiting for its owner), `active`, `suspended`, `closed` (revoked). |
+| `subscriptions[]` | Company: the owner's Lens plan when not ended, as in `subscriptions_v1` (`listAmountCents` its price with Business extra seats; `amountCents` after the company's terms; `renewsAt` its `currentPeriodEnd`). Institution on a paid academic plan: one entry with `subscriptionId: null` (it is invoiced, not a `subscriptions_v1` subscription), `itemId` `academic:<plan>`, `listAmountCents` the plan's price (or the price it keeps until a moved price applies), `renewsAt` its `planEndsAt`. |
+| `fees[]` | Company: `lens:sponsorship_commission` (percent, the catalogue's 20% as `listRateBp: 2000`; `rateBp` its own rate when its terms set one). Institution: none (Lens takes no fee on its sales). |
+| `terms` | The terms in effect now, or null. |
+
+### `POST business-accounts/{accountId}/terms` (contract `account_terms_v1`)
+
+Body and answer as in the standard. Stored in `BusinessTerms` (migration `20261228000000_business_terms`), refusals
+too, so the same `termsId` always gets the same answer; the same `termsId` with different details is a `400`, as is a
+body without a `termsId`. Every other wrong value is a `200` refusal:
+
+- `unknown_account`: no such business (or a test or staff account).
+- `invalid_value`: a fee that is not `{ rateBp: 0..10000 }`, `{ amountCents }` or `{ reset: true }`; a
+  `subscriptionAdjustBp` that is not a whole number from -10000 to 10000; a time that is not ISO; an `effectiveUntil`
+  not after `effectiveFrom` and now; neither a fee nor a `subscriptionAdjustBp`.
+- `not_supported`: a per-unit fee (`amountCents`: Lens's only fee is a percentage); any fee for an institution; terms
+  the Business Portal refused (when plans are billed through it).
+
+Each stored row holds the business's full terms from its `effectiveFrom`: a part left out is carried over from the
+terms in effect then. The newest row that has started is in effect until its `effectiveUntil`, after which the
+business is back on the catalogue. `status` is `scheduled` until the terms start and billing has them, then `applied`
+(`appliedAt`). The jobs worker (`scheduledPublishing.ts`, every minute) applies terms that start or end later.
+
+How Lens applies them:
+
+- **Fee.** When an editor approves an Exchange Hub sponsorship, the fee is the company's own `rateBp` if its terms are
+  in effect, else 20%. The article's company is its `orgId`, or for older company articles its author's company.
+  `RevenueLedger.feeApplied` keeps the fee taken, so `transactions_v1.rateBp` shows it, and the ledger's `meta` names
+  the `termsId`. Past sales are unchanged.
+- **Company plan, Lens's own Stripe.** A discount is a Stripe coupon (`percent_off`, `duration: forever`, id
+  `lens-terms-<hash>`) on the owner's subscription, keeping any other discount; an increase is a Stripe Price on the
+  plan's product at list x (1 + adjustBp/10000), rounded to the cent, swapped in with `proration_behavior: none`. Either
+  way the next renewal is the first one charged. At `effectiveUntil`, or terms that set 0, the coupon is removed or the
+  list Price swapped back. A plan bought while terms are in effect gets them within a minute. Business extra seats
+  keep their list price under an increase (a discount coupon covers them).
+- **Company plan, through the Portal** (`SUBSCRIPTIONS_VIA_PORTAL=true`): Lens calls the Portal's
+  `POST /api/billing/subscriptions/adjust` with `{ termsId, auth0UserId, planKey: null, adjustBp, effectiveFrom,
+  effectiveUntil }` once the owner has a live plan; the Portal applies its own schedule. Retried every minute until the
+  Portal answers.
+- **Institution.** An invoice NexBoard raises at the plan's price (`POST academic/institutions/{id}/invoices` without
+  `amountCents`) is the price after the institution's terms in effect then.
+- **`notice: true`**: the company's owner, or the institution's owners and admins, are emailed the new terms through
+  the email outbox, and `noticeSentAt` is recorded. Without email set up the notice is logged, recorded, and
+  `manualSteps` asks a person to tell the business.
+
+### `GET business-accounts/{accountId}/terms/{termsId}` (contract `account_terms_v1`)
+
+The same `data` as the `POST` answered, with its current `status`. `404` when Lens does not know the terms for this
+account.

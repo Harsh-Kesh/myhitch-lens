@@ -216,6 +216,18 @@ export function getPortalSubscription(
   return call("/api/payments/billing/subscriptions/status", input, opts);
 }
 
+/**
+ * A business's own subscription terms (NexBoard plan 13zz66): a percentage off (-) or on top of (+) the list price of
+ * every active Lens subscription of that customer (planKey null), from its first renewal at or after effectiveFrom,
+ * until effectiveUntil. Idempotent on termsId. Path and body as the NexBoard build brief for the Portal states.
+ */
+export function adjustPortalSubscription(
+  input: { termsId: string; auth0UserId: string; planKey: string | null; adjustBp: number; effectiveFrom: string | null; effectiveUntil: string | null },
+  opts?: PortalCallOptions,
+): Promise<PortalResult<{ status: "applied" | "scheduled" | "refused"; reason: string | null }>> {
+  return call("/api/billing/subscriptions/adjust", input, opts);
+}
+
 export function updatePortalSubscription(
   input: { auth0_user_id: string; plan_key: string; action: "cancel" | "resume" | "set_quantity"; item?: string; quantity?: number },
   opts?: PortalCallOptions,

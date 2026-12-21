@@ -4,6 +4,7 @@ import type { OrgRole } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { normalizeAbn } from "@/lib/abn";
+import { accessForRole, roleForAccess, type CompanyAccess } from "@/lib/companyArticles";
 import { getOrgSeatCapacity, type SeatCapacity } from "@/lib/entitlements";
 import { loadPortalBusiness, loadPortalProfile } from "@/lib/portalDb";
 import { MAX_EXTRA_SEATS, PLANS } from "@/lib/plans";
@@ -88,21 +89,29 @@ export async function pendingInvites(orgId: string) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Invite someone to the company as an author or editor (the caller has checked
- * they are the owner). No password is set: the invite is activated when that
- * person signs in through the MYHitch Business portal with this same verified
- * email.
+ * Invite someone to the company (the caller has checked they are the owner),
+ * with the pages they may use: `access` from the website's Company Dashboard,
+ * or a role from the MYHitch app (authors write, editors review). The person
+ * then sets their own Lens team password from an emailed link
+ * (lib/teamLogin.ts sendSetupLink), or signs in through the MYHitch Business
+ * portal with this same verified email.
  */
 export async function inviteToCompany(
   owner: { userId: string; orgId: string },
-  input: { email: string; displayName: string; orgRole: string },
+  input: { email: string; displayName: string; orgRole?: string; access?: CompanyAccess },
 ): Promise<TeamResult<{ id: string }>> {
   const email = input.email.trim().toLowerCase();
-  const displayName = input.displayName.trim();
+  const displayName = input.displayName.trim().slice(0, 80);
   if (!email || !displayName) return { error: "Fill in the email and display name.", status: 400 };
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", status: 400 };
-  if (input.orgRole !== "author" && input.orgRole !== "editor") return { error: "Choose a role.", status: 400 };
-  const orgRole: OrgRole = input.orgRole;
+  let access: CompanyAccess;
+  if (input.access) access = input.access;
+  else if (input.orgRole === "author" || input.orgRole === "editor") access = accessForRole(input.orgRole);
+  else return { error: "Choose a role.", status: 400 };
+  if (!access.canWrite && !access.canReview && !access.canMagazine && !access.canAnalytics) {
+    return { error: "Give them at least one page to use.", status: 400 };
+  }
+  const orgRole: OrgRole = roleForAccess(access);
 
   // Seats come from the company's Lens Business plan (5 included, plus any extra
   // users the owner pays for). Invites count against seats just like members.
@@ -142,12 +151,12 @@ export async function inviteToCompany(
     // A previously accepted invite for this email (member was removed): re-invite.
     await prisma.orgInvite.update({
       where: { id: duplicate.id },
-      data: { displayName, orgRole, acceptedAt: null, invitedById: owner.userId, createdAt: new Date() },
+      data: { displayName, orgRole, ...access, acceptedAt: null, invitedById: owner.userId, createdAt: new Date() },
     });
     return { ok: true, id: duplicate.id };
   }
   const invite = await prisma.orgInvite.create({
-    data: { orgId: owner.orgId, email, displayName, orgRole, invitedById: owner.userId },
+    data: { orgId: owner.orgId, email, displayName, orgRole, ...access, invitedById: owner.userId },
     select: { id: true },
   });
   return { ok: true, id: invite.id };
@@ -163,14 +172,33 @@ export async function revokeCompanyInvite(orgId: string, inviteId: string): Prom
 }
 
 /**
- * Take a member out of their company. Their account is kept and becomes a
- * plain author again: a "corporate" account with no company has nowhere to go
- * (the company page needs a membership, and the author pages exclude it).
+ * Take a member out of their company. Their account is kept. Someone who signs
+ * in through MYHitch becomes a plain author again: a "corporate" account with
+ * no company has nowhere to go (the company page needs a membership, and the
+ * author pages exclude it). A Lens team login (lib/teamLogin.ts) only existed
+ * for the company: it stays "corporate" with nothing to open, and its password
+ * and links stop working, so a session that is still open gains nothing.
  */
 export async function removeCompanyMember(membershipId: string, userId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await tx.orgMembership.delete({ where: { id: membershipId } });
     const left = await tx.orgMembership.count({ where: { userId } });
-    if (left === 0) await tx.user.updateMany({ where: { id: userId, role: "corporate" }, data: { role: "author" } });
+    if (left > 0) return;
+    const identity = await tx.platformIdentity.findUnique({ where: { userId }, select: { id: true } });
+    if (identity) {
+      await tx.user.updateMany({ where: { id: userId, role: "corporate" }, data: { role: "author" } });
+    } else {
+      await tx.user.updateMany({ where: { id: userId, role: "corporate" }, data: { passwordHash: null } });
+      await tx.teamLoginToken.deleteMany({ where: { userId } });
+    }
   });
+}
+
+/** Owner: change which pages a team member may use (not the owner's own). */
+export async function setMemberAccess(orgId: string, userId: string, access: CompanyAccess): Promise<TeamResult> {
+  const target = await prisma.orgMembership.findUnique({ where: { orgId_userId: { orgId, userId } }, select: { id: true, isAdmin: true } });
+  if (!target) return { error: "That member isn't part of your company.", status: 404 };
+  if (target.isAdmin) return { error: "The owner can always use everything.", status: 400 };
+  await prisma.orgMembership.update({ where: { id: target.id }, data: { ...access, orgRole: roleForAccess(access) } });
+  return { ok: true };
 }

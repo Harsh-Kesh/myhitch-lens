@@ -18,6 +18,8 @@ import type { UserRole } from "@/lib/types";
  * view renders inside this sidebar + workspace split. Access requires a real
  * session (middleware enforces it too; this is defense-in-depth).
  */
+const NO_BUSINESS_NAV = { studio: false, company: false, analytics: false };
+
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
@@ -36,13 +38,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     // a failed check only hides the link; it never takes the portal down
     academicAccessFor(session.user.id).catch(() => ({ enabled: false, institution: null, role: null, console: false, pendingInvites: 0 })),
     hasResearchPapers(session.user.id).catch(() => false),
-    // Lens Business: the magazine page studio (company members and anyone on the Business plan) and the company
-    // dashboard (company members: an author or reader can own a company too)
-    isStaff
-      ? Promise.resolve({ studio: false, company: false })
-      : role === "corporate"
-        ? Promise.resolve({ studio: true, company: true })
-        : businessNavFor(session.user.id).catch(() => ({ studio: false, company: false })),
+    // Lens Business: the company dashboard (any member: an author or reader can own a company too), and the magazine
+    // page studio and team analytics (the owner, and the team members the owner gave them)
+    isStaff ? Promise.resolve(NO_BUSINESS_NAV) : businessNavFor(session.user.id).catch(() => NO_BUSINESS_NAV),
   ]);
   const showExchange = isStaff || role === "corporate" || !!entitlements?.sponsoredArticles;
 
@@ -54,6 +52,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         showExchange={showExchange}
         showMagazineStudio={businessNav.studio}
         showCompany={businessNav.company}
+        showTeamAnalytics={businessNav.analytics}
         showAcademic={academic.enabled}
         showStudio={studioOpenFor({ role, academicEnabled: academic.enabled, hasPapers })}
         showInstitution={academic.console || academic.pendingInvites > 0}

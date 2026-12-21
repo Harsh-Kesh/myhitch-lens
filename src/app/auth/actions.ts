@@ -5,6 +5,7 @@ import { AuthError } from "next-auth";
 
 import { auth, signIn, signOut } from "@/auth";
 import { safeNextPath } from "@/lib/portalLinks";
+import { usesTeamLogin } from "@/lib/teamLogin";
 
 export type AuthResult = { error: string } | undefined;
 
@@ -46,7 +47,11 @@ export async function completePortalSignIn(
  * configured.
  */
 export async function logoutUser(): Promise<void> {
+  // A company team login (lib/teamLogin.ts) has no MYHitch session to end: back to its own sign-in page.
+  const session = await auth();
+  const team = session?.user ? await usesTeamLogin(session.user.id).catch(() => false) : false;
   await signOut({ redirect: false });
+  if (team) redirect("/team-login");
   const portal = process.env.NEXT_PUBLIC_PORTAL_URL;
   redirect(portal ? new URL("/api/sso/lens/logout", portal).toString() : "/");
 }

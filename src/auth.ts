@@ -8,6 +8,7 @@ import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { consumeTicket, portalSessionsValidAfter } from "@/lib/portalDb";
 import { signInPortalUser } from "@/lib/portalSignIn";
+import { verifyTeamLogin } from "@/lib/teamLogin";
 
 /**
  * What the session needs to know about its account on every request, read from the database (cached for a
@@ -150,6 +151,20 @@ const nextAuth = NextAuth({
         // A suspended staff account can't sign in; a suspended member signs in read-only (see the jwt callback).
         const state = await accountState(user.id, true);
         if (!state || (state.suspended && (state.role === "editor" || state.role === "admin"))) return null;
+        return { id: user.id, name: user.name, email: user.email, role: state.role };
+      },
+    }),
+    // A company team member's own Lens login (lib/teamLogin.ts): the email and password they chose from the owner's
+    // invitation. Owners and everyone else sign in through MYHitch. Wrong passwords pause the email for a while.
+    Credentials({
+      id: "team-login",
+      name: "Team login",
+      credentials: { email: {}, password: {} },
+      authorize: async (credentials) => {
+        const user = await verifyTeamLogin(credentials?.email, credentials?.password);
+        if (!user) return null;
+        const state = await accountState(user.id, true);
+        if (!state || state.suspended) return null;
         return { id: user.id, name: user.name, email: user.email, role: state.role };
       },
     }),

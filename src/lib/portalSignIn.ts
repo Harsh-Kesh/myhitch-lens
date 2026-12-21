@@ -48,7 +48,7 @@ function usernameBase(email: string, displayName: string | null): string {
   return (base || "user").slice(0, 24);
 }
 
-async function uniqueUsername(email: string, displayName: string | null): Promise<string> {
+export async function uniqueUsername(email: string, displayName: string | null): Promise<string> {
   const base = usernameBase(email, displayName);
   for (let attempt = 0; attempt < MAX_USERNAME_ATTEMPTS; attempt++) {
     const suffix = attempt === 0 ? "" : `_${Math.floor(1000 + Math.random() * 9000)}`;
@@ -241,7 +241,16 @@ async function activatePendingInvite(user: PortalSignedInUser): Promise<PortalSi
   try {
     await prisma.$transaction([
       prisma.orgMembership.create({
-        data: { orgId: invite.orgId, userId: user.id, orgRole: invite.orgRole, isAdmin: false },
+        data: {
+          orgId: invite.orgId,
+          userId: user.id,
+          orgRole: invite.orgRole,
+          isAdmin: false,
+          canWrite: invite.canWrite,
+          canReview: invite.canReview,
+          canMagazine: invite.canMagazine,
+          canAnalytics: invite.canAnalytics,
+        },
       }),
       prisma.user.update({ where: { id: user.id }, data: { role: "corporate" } }),
       prisma.orgInvite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } }),

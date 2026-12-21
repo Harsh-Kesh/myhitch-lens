@@ -63,6 +63,8 @@ interface NavLink {
   needsMagazineStudio?: boolean;
   /** Only shown to company members (an author or reader can own a company too). */
   needsCompany?: boolean;
+  /** For a company team member ("corporate"), only when the owner gave them the team analytics. */
+  corporateNeedsAnalytics?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
   /** Only for Lens Academic accounts and people already on a paper (lib/research/studioAccess.ts). */
@@ -220,6 +222,7 @@ const NAV_LINKS: NavLink[] = [
     icon: <BarChartIcon className={navIcon} />,
     group: "Insights",
     roles: ["author", "editor", "admin", "corporate"],
+    corporateNeedsAnalytics: true,
     students: "hide",
   },
   {
@@ -397,6 +400,7 @@ export function PortalShell({
   showExchange = true,
   showMagazineStudio = false,
   showCompany = false,
+  showTeamAnalytics = false,
   showAcademic = false,
   showStudio = false,
   showInstitution = false,
@@ -415,6 +419,8 @@ export function PortalShell({
   showMagazineStudio?: boolean;
   /** True for company members: the Company Dashboard (team, seats and the company's review queue). */
   showCompany?: boolean;
+  /** True for a company's owner and the team members the owner gave the team analytics. */
+  showTeamAnalytics?: boolean;
   /** True when Lens Academic is on for the account (an approved university request). */
   showAcademic?: boolean;
   /** True when the account gets the Research Studio (lib/research/studioAccess.ts). */
@@ -532,6 +538,7 @@ export function PortalShell({
           (!link.needsExchange || showExchange) &&
           (!link.needsMagazineStudio || showMagazineStudio) &&
           (!link.needsCompany || showCompany) &&
+          (!link.corporateNeedsAnalytics || role !== "corporate" || showTeamAnalytics) &&
           (!link.needsAcademic || showAcademic) &&
           (!link.needsStudio || showStudio) &&
           (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),

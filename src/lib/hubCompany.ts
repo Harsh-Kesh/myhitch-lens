@@ -25,6 +25,7 @@ import {
   resolveLegalEntity,
   revokeCompanyInvite,
 } from "@/lib/companyTeam";
+import { sendSetupLink } from "@/lib/teamLogin";
 import { MAX_EXTRA_SEATS } from "@/lib/plans";
 import { mintProvenance } from "@/lib/provenance";
 import { bearer, hubDenied, verifyHubToken } from "@/lib/hubAuth";
@@ -321,6 +322,9 @@ export async function inviteMember(
     { email: String(input.email ?? ""), displayName: String(input.displayName ?? ""), orgRole: String(input.orgRole ?? "") },
   );
   if ("error" in result) throw new HubError(result.status, result.error);
+  // Same as the website: they get an email link to set their own Lens team password (they can also sign in with
+  // MYHitch). A failed email doesn't undo the invitation; the owner can send a new link from the Company Dashboard.
+  await sendSetupLink(ctx.membership.orgId, result.id, ctx.user.displayName ?? null).catch(() => null);
   refresh();
   return result.id;
 }

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { isSsoConnection } from "@/lib/institutionRules";
 import { beginPortalState, rememberDoor } from "@/lib/portalSsoState";
 import { signInFlow } from "@/lib/signInFlow";
+import { TEAM_COOKIE } from "@/lib/teamLoginCookie";
 
 /** Roles the browser may hint at. A UI convenience only; the server re-validates on first sign-in. */
 const HINTABLE_ROLES = new Set(["author", "corporate"]);
@@ -46,6 +47,14 @@ export default function AuthLoginPage() {
         } catch {
           /* ignore a malformed callbackUrl */
         }
+      }
+
+      // This browser signs in with a company team login (lib/teamLogin.ts): back to that page, not MYHitch. The
+      // team login page links here with ?sso=1 for anyone who wants MYHitch instead.
+      if (!params.has("sso") && document.cookie.split("; ").includes(`${TEAM_COOKIE}=1`)) {
+        const safe = next.startsWith("/") && !next.startsWith("//") && next !== "/auth/login" ? next : "";
+        window.location.replace(safe ? `/team-login?next=${encodeURIComponent(safe)}` : "/team-login");
+        return;
       }
 
       const extras: Record<string, string> = {};

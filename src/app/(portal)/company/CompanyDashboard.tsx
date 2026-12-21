@@ -18,8 +18,12 @@ import {
   inviteSubAccount,
   rejectCompanyArticle,
   removeSubAccount,
+  resendInviteLink,
   revokeInvite,
+  sendMemberPasswordReset,
   submitCompanyArticle,
+  updateMemberAccess,
+  type LinkResult,
   type CompanyArticle,
   type CompanyInvite,
   type CompanyMember,
@@ -46,6 +50,17 @@ export interface MagazineSummary {
   onBusiness: boolean;
   canEdit: boolean;
 }
+
+/** The pages an owner turns on for each team member (lib/companyArticles.ts CompanyAccess). */
+type Access = { canWrite: boolean; canReview: boolean; canMagazine: boolean; canAnalytics: boolean };
+const ACCESS_OPTIONS: { key: keyof Access; label: string; hint: string }[] = [
+  { key: "canWrite", label: "Write articles", hint: "Write and submit company articles" },
+  { key: "canReview", label: "Review & publish", hint: "Approve or reject the team's articles" },
+  { key: "canMagazine", label: "Magazine page", hint: "Edit the company's page in the Business magazine" },
+  { key: "canAnalytics", label: "Analytics", hint: "Reads and engagement of the company's articles" },
+];
+const accessOf = (a: Access): Access => ({ canWrite: a.canWrite, canReview: a.canReview, canMagazine: a.canMagazine, canAnalytics: a.canAnalytics });
+const accessSummary = (a: Access) => ACCESS_OPTIONS.filter((o) => a[o.key]).map((o) => o.label).join(" · ") || "No pages yet";
 
 const MAGAZINE_STATUS: Record<MagazineSummary["status"], string> = {
   new: "Not started",
@@ -77,12 +92,30 @@ export function CompanyDashboard({
           overview.isOwner && authorAccount
             ? "Manage your team and seats, and review your team's articles. Your own author articles stay in your Author Dashboard."
             : overview.isOwner
-            ? "Manage your team, write articles and review your team's submissions. Your own articles are reviewed by your editor."
-            : overview.myRole === "editor"
-              ? "Review and publish your team's submissions."
-              : "Write and submit articles for your team's editor to review."
+              ? "Manage your team, write articles and review your team's submissions. Your own articles are reviewed by your editor."
+              : "Your company's workspace on MYHitch Lens: the pages your company's owner has given you."
         }
       />
+      {!overview.isOwner && !overview.can.write && !overview.can.review && !overview.can.magazine && !overview.can.analytics && (
+        <div className={cn(dashCard, "mb-6")}>
+          <h3 className={dashHeading}>Nothing to open yet</h3>
+          <p className="text-[13px] text-text-muted">
+            Your company&apos;s owner hasn&apos;t given you any pages yet. Ask them to turn on what you need in their Company
+            Dashboard.
+          </p>
+        </div>
+      )}
+      {!overview.isOwner && overview.can.analytics && (
+        <div className={cn(dashCard, "mb-6 flex flex-wrap items-center justify-between gap-4")}>
+          <div className="min-w-0">
+            <h3 className={cn(dashHeading, "mb-1")}>Team analytics</h3>
+            <p className="text-[13px] text-text-muted">Reads and engagement across your company&apos;s published articles.</p>
+          </div>
+          <Link href="/analytics" className={buttonClasses("secondary", "sm", "shrink-0")}>
+            Open analytics
+          </Link>
+        </div>
+      )}
       {magazine && <MagazinePanel magazine={magazine} />}
       {overview.isOwner && <OwnerPanel overview={overview} />}
       {overview.can.write && <AuthorPanel articles={articles} authorAccount={authorAccount} />}
@@ -222,54 +255,219 @@ function OwnerPanel({ overview }: { overview: CompanyOverview }) {
             disabled={!overview.plan.onBusiness || seatsUsed >= overview.seats}
             onClick={() => setShowAdd(true)}
           >
-            Invite team member
+            Add team member
           </Button>
         </div>
 
         <div className="flex flex-col gap-2">
-          {overview.members.map((m) => (
-            <div key={m.id} className="flex items-center justify-between rounded-lg border border-line bg-bg-primary p-3">
-              <div>
-                <p className="text-[13.5px] font-semibold text-text-main">{m.displayName}</p>
-                <p className="text-[11.5px] text-text-muted">
-                  @{m.username} · joined {formatDate(m.createdAt)}
-                </p>
+          {overview.members.map((m) =>
+            m.isAdmin ? (
+              <div key={m.id} className="flex items-center justify-between rounded-lg border border-line bg-bg-primary p-3">
+                <div>
+                  <p className="text-[13.5px] font-semibold text-text-main">{m.displayName}</p>
+                  <p className="text-[11.5px] text-text-muted">
+                    @{m.username} · joined {formatDate(m.createdAt)}
+                  </p>
+                </div>
+                <span className="rounded bg-bg-tertiary px-2 py-0.5 text-[10.5px] font-bold text-text-muted uppercase">Owner</span>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="rounded bg-bg-tertiary px-2 py-0.5 text-[10.5px] font-bold text-text-muted uppercase">
-                  {m.isAdmin ? "Owner" : m.orgRole}
-                </span>
-                {!m.isAdmin && (
-                  <Button size="sm" variant="secondary" disabled={isPending} onClick={() => doRemove(m)}>
-                    Remove
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
+            ) : (
+              <MemberRow key={m.id} member={m} busy={isPending} onRemove={() => doRemove(m)} />
+            ),
+          )}
           {overview.invites.map((i) => (
-            <div key={i.id} className="flex items-center justify-between rounded-lg border border-dashed border-line bg-bg-primary p-3">
-              <div>
-                <p className="text-[13.5px] font-semibold text-text-main">{i.displayName}</p>
-                <p className="text-[11.5px] text-text-muted">
-                  {i.email} · invited {formatDate(i.createdAt)} · joins when they sign in with this email
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="rounded bg-bg-tertiary px-2 py-0.5 text-[10.5px] font-bold text-text-muted uppercase">
-                  Pending · {i.orgRole}
-                </span>
-                <Button size="sm" variant="secondary" disabled={isPending} onClick={() => doRevoke(i)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+            <InviteRow key={i.id} invite={i} busy={isPending} onCancel={() => doRevoke(i)} />
           ))}
         </div>
+        <p className="mt-3 text-[11.5px] text-text-muted">
+          Team members sign in at <span className="font-semibold text-text-main">/team-login</span> with their email and the
+          password they chose. They only see the pages you turn on for them.
+        </p>
       </div>
 
       {showAdd && <InviteModal onClose={() => setShowAdd(false)} />}
     </>
+  );
+}
+
+function AccessPicker({ value, onChange, disabled }: { value: Access; onChange: (next: Access) => void; disabled?: boolean }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 max-[480px]:grid-cols-1">
+      {ACCESS_OPTIONS.map((o) => (
+        <label
+          key={o.key}
+          className={cn(
+            "flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-[12.5px] transition-colors",
+            value[o.key] ? "border-primary/60 bg-primary-glow/40" : "border-line bg-bg-primary",
+            disabled && "cursor-default opacity-60",
+          )}
+        >
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-primary"
+            checked={value[o.key]}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...value, [o.key]: e.target.checked })}
+          />
+          <span>
+            <span className="block font-semibold text-text-main">{o.label}</span>
+            <span className="block text-[11.5px] text-text-muted">{o.hint}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** The set-password link after inviting or resending: emailed (when email is on here) and ready to copy. */
+function LinkBox({ link, emailed, to }: { link: string; emailed: boolean; to: string }) {
+  const [copied, setCopied] = useState(false);
+  const full = link.startsWith("/") ? `${window.location.origin}${link}` : link;
+  return (
+    <div className="rounded-lg border border-success/40 bg-success/10 p-3 text-[12.5px]">
+      <p className="mb-2 font-medium text-text-main">
+        {emailed ? `We emailed ${to} a link to set their password.` : `Send ${to} this link to set their password.`} It works once,
+        for a limited time.
+      </p>
+      <div className="flex gap-2">
+        <input readOnly value={full} className={cn(formControl, "min-w-0 flex-1 text-[11.5px]")} onFocus={(e) => e.target.select()} />
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            void navigator.clipboard?.writeText(full).then(() => setCopied(true));
+          }}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function MemberRow({ member, busy, onRemove }: { member: CompanyMember; busy: boolean; onRemove: () => void }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [access, setAccess] = useState<Access>(accessOf(member));
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [reset, setReset] = useState<LinkResult | null>(null);
+
+  function save() {
+    setError(null);
+    startTransition(async () => {
+      const res = await updateMemberAccess(member.id, access);
+      if ("error" in res) setError(res.error);
+      else {
+        setEditing(false);
+        router.refresh();
+      }
+    });
+  }
+
+  function sendReset() {
+    setError(null);
+    startTransition(async () => {
+      const res = await sendMemberPasswordReset(member.id);
+      if ("error" in res) setError(res.error);
+      else setReset(res);
+    });
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-bg-primary p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-semibold text-text-main">{member.displayName}</p>
+          <p className="text-[11.5px] text-text-muted">
+            @{member.username} · joined {formatDate(member.createdAt)} · {member.teamLogin ? "team login" : "signs in with MYHitch"}
+          </p>
+          {!editing && <p className="mt-1 text-[11.5px] font-medium text-text-main">{accessSummary(member)}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!editing && (
+            <Button size="sm" variant="secondary" disabled={busy || isPending} onClick={() => setEditing(true)}>
+              Pages
+            </Button>
+          )}
+          {member.teamLogin && (
+            <Button size="sm" variant="secondary" disabled={busy || isPending} onClick={sendReset}>
+              Reset password
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" disabled={busy || isPending} onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
+      </div>
+      {editing && (
+        <div className="mt-3 flex flex-col gap-3">
+          <AccessPicker value={access} onChange={setAccess} disabled={isPending} />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={isPending} onClick={save}>
+              {isPending ? "Saving..." : "Save pages"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setAccess(accessOf(member));
+                setEditing(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {reset && "ok" in reset && (
+        <div className="mt-3">
+          <LinkBox link={reset.link} emailed={reset.emailed} to={member.displayName} />
+        </div>
+      )}
+      {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function InviteRow({ invite, busy, onCancel }: { invite: CompanyInvite; busy: boolean; onCancel: () => void }) {
+  const [isPending, startTransition] = useTransition();
+  const [sent, setSent] = useState<LinkResult | null>(null);
+
+  function resend() {
+    startTransition(async () => setSent(await resendInviteLink(invite.id)));
+  }
+
+  return (
+    <div className="rounded-lg border border-dashed border-line bg-bg-primary p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-semibold text-text-main">{invite.displayName}</p>
+          <p className="text-[11.5px] text-text-muted">
+            {invite.email} · invited {formatDate(invite.createdAt)} · hasn&apos;t set a password yet
+          </p>
+          <p className="mt-1 text-[11.5px] font-medium text-text-main">{accessSummary(invite)}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded bg-bg-tertiary px-2 py-0.5 text-[10.5px] font-bold text-text-muted uppercase">Pending</span>
+          <Button size="sm" variant="secondary" disabled={busy || isPending} onClick={resend}>
+            {isPending ? "Sending..." : "New link"}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={busy || isPending} onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+      {sent && (
+        <div className="mt-3">
+          {"error" in sent ? (
+            <p className="text-[12px] text-danger">{sent.error}</p>
+          ) : (
+            <LinkBox link={sent.link} emailed={sent.emailed} to={invite.email} />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -278,52 +476,64 @@ function InviteModal({ onClose }: { onClose: () => void }) {
   const [isPending, startTransition] = useTransition();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [orgRole, setOrgRole] = useState<"author" | "editor">("author");
+  const [access, setAccess] = useState<Access>({ canWrite: true, canReview: false, canMagazine: false, canAnalytics: false });
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ link: string; emailed: boolean } | null>(null);
 
   function submit() {
     setError(null);
     startTransition(async () => {
-      const res = await inviteSubAccount({ email, displayName, orgRole });
+      const res = await inviteSubAccount({ email, displayName, access });
       if ("error" in res) setError(res.error);
       else {
-        onClose();
+        setDone({ link: res.link, emailed: res.emailed });
         router.refresh();
       }
     });
   }
 
   return (
-    <Modal onClose={onClose} className="w-[min(420px,92vw)]">
-      <h3 className="mb-1 font-heading text-lg font-bold text-text-main">Invite a team member</h3>
+    <Modal onClose={onClose} className="w-[min(520px,94vw)]">
+      <h3 className="mb-1 font-heading text-lg font-bold text-text-main">Add a team member</h3>
       <p className="mb-4 text-[12.5px] text-text-muted">
-        They sign in with MYHitch using this email address and join your company automatically.
+        They get their own login for your company: a link to choose a password, then they sign in at /team-login. They only see
+        the pages you choose.
       </p>
 
-      <div className="mb-3">
-        <label className={formLabel}>Display name</label>
-        <input className={formControl} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-      </div>
-      <div className="mb-3">
-        <label className={formLabel}>Email</label>
-        <input type="email" className={formControl} value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
-      <div className="mb-5">
-        <label className={formLabel}>Role</label>
-        <select className={formControl} value={orgRole} onChange={(e) => setOrgRole(e.target.value as "author" | "editor")}>
-          <option value="author">Author — writes articles</option>
-          <option value="editor">Editor — reviews and approves</option>
-        </select>
-      </div>
+      {done ? (
+        <>
+          <LinkBox link={done.link} emailed={done.emailed} to={email.trim()} />
+          <div className="mt-4 flex justify-end">
+            <Button onClick={onClose}>Done</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mb-3">
+            <label className={formLabel}>Name</label>
+            <input className={formControl} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          </div>
+          <div className="mb-3">
+            <label className={formLabel}>Email</label>
+            <input type="email" className={formControl} value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="mb-5">
+            <label className={formLabel}>Pages they can use</label>
+            <AccessPicker value={access} onChange={setAccess} disabled={isPending} />
+          </div>
 
-      {error && <p className="mb-4 text-[12.5px] text-danger">{error}</p>}
+          {error && <p className="mb-4 text-[12.5px] text-danger">{error}</p>}
 
-      <div className="flex gap-3">
-        <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
-        <Button className="flex-1" disabled={isPending} onClick={submit}>
-          {isPending ? "Inviting..." : "Send invite"}
-        </Button>
-      </div>
+          <div className="flex gap-3">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button className="flex-1" disabled={isPending} onClick={submit}>
+              {isPending ? "Adding..." : "Add and send link"}
+            </Button>
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

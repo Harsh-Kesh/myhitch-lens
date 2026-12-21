@@ -10,8 +10,10 @@ import {
   companyArticleWhere,
   companyCan,
   ownArticleError,
+  parseAccess,
   submissionAllowanceError,
   type CompanyAbility,
+  type CompanyAccess,
 } from "@/lib/companyArticles";
 import {
   inviteToCompany,
@@ -19,7 +21,9 @@ import {
   removeCompanyMember,
   resolveLegalEntity,
   revokeCompanyInvite,
+  setMemberAccess,
 } from "@/lib/companyTeam";
+import { sendResetLinkTo, sendSetupLink } from "@/lib/teamLogin";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { mintProvenance } from "@/lib/provenance";
 import type { OrgRole } from "@/generated/prisma/client";
@@ -65,13 +69,15 @@ async function requireAbility(ability: CompanyAbility) {
   return ctx;
 }
 
-export interface CompanyMember {
+export interface CompanyMember extends CompanyAccess {
   id: string;
   username: string;
   displayName: string;
   orgRole: OrgRole;
   isAdmin: boolean;
   createdAt: string;
+  /** Signs in with a Lens team password (not MYHitch): the owner can send them a reset link. */
+  teamLogin: boolean;
 }
 
 export interface CompanyOverview {
@@ -86,14 +92,14 @@ export interface CompanyOverview {
   plan: { onBusiness: boolean; includedSeats: number; extraSeats: number; interval: "month" | "year" | null };
   myRole: OrgRole;
   isOwner: boolean;
-  /** What the viewer may do here: write articles, review the team's. */
-  can: { write: boolean; review: boolean };
+  /** What the viewer may use here (the owner gives each member their pages). */
+  can: { write: boolean; review: boolean; magazine: boolean; analytics: boolean };
   members: CompanyMember[];
   /** Owner-only: invitations not yet accepted. Empty for everyone else. */
   invites: CompanyInvite[];
 }
 
-export interface CompanyInvite {
+export interface CompanyInvite extends CompanyAccess {
   id: string;
   email: string;
   displayName: string;
@@ -111,7 +117,7 @@ export async function getCompanyOverview(): Promise<CompanyOverview> {
   const members = await prisma.orgMembership.findMany({
     where: { orgId: membership.orgId },
     orderBy: { id: "asc" },
-    include: { user: { select: { username: true, displayName: true, createdAt: true } } },
+    include: { user: { select: { username: true, displayName: true, createdAt: true, passwordHash: true, platformIdentity: { select: { id: true } } } } },
   });
   const capacity = await getOrgSeatCapacity(membership.orgId);
   const ownerSub = membership.isAdmin
@@ -129,7 +135,12 @@ export async function getCompanyOverview(): Promise<CompanyOverview> {
     plan: { onBusiness: capacity.onBusiness, includedSeats: capacity.included, extraSeats: capacity.extra, interval },
     myRole: membership.orgRole,
     isOwner: membership.isAdmin,
-    can: { write: companyCan(membership, "write"), review: companyCan(membership, "review") },
+    can: {
+      write: companyCan(membership, "write"),
+      review: companyCan(membership, "review"),
+      magazine: companyCan(membership, "magazine"),
+      analytics: companyCan(membership, "analytics"),
+    },
     members: members.map((m) => ({
       id: m.userId,
       username: m.user.username,
@@ -137,6 +148,11 @@ export async function getCompanyOverview(): Promise<CompanyOverview> {
       orgRole: m.orgRole,
       isAdmin: m.isAdmin,
       createdAt: m.user.createdAt.toISOString(),
+      canWrite: m.canWrite,
+      canReview: m.canReview,
+      canMagazine: m.canMagazine,
+      canAnalytics: m.canAnalytics,
+      teamLogin: !m.isAdmin && !!m.user.passwordHash && !m.user.platformIdentity,
     })),
     invites: invites.map((i) => ({
       id: i.id,
@@ -144,23 +160,53 @@ export async function getCompanyOverview(): Promise<CompanyOverview> {
       displayName: i.displayName,
       orgRole: i.orgRole,
       createdAt: i.createdAt.toISOString(),
+      canWrite: i.canWrite,
+      canReview: i.canReview,
+      canMagazine: i.canMagazine,
+      canAnalytics: i.canAnalytics,
     })),
   };
 }
 
+/** A one-time set-password link: the owner can copy it, and whether Lens emailed it too. */
+export type LinkResult = { error: string } | { ok: true; link: string; emailed: boolean };
+
 /**
- * Owner-only: invite someone to the company as an author or editor. No
- * password is set: the invite is activated when that person signs in through
- * the MYHitch Business portal with this same verified email. The rules live in
+ * Owner-only: add someone to the team with the pages they may use. Lens emails
+ * them a one-time link to set their own password (lib/teamLogin.ts); the link
+ * also comes back for the owner to copy. The rules live in
  * src/lib/companyTeam.ts, shared with the MYHitch app.
  */
-export async function inviteSubAccount(input: {
-  email: string;
-  displayName: string;
-  orgRole: "author" | "editor";
-}): Promise<ActionResult> {
+export async function inviteSubAccount(input: { email: string; displayName: string; access: unknown }): Promise<LinkResult> {
   const { membership, user } = await requireOwner();
-  const result = await inviteToCompany({ userId: user.id, orgId: membership.orgId }, input);
+  const result = await inviteToCompany(
+    { userId: user.id, orgId: membership.orgId },
+    { email: String(input?.email ?? ""), displayName: String(input?.displayName ?? ""), access: parseAccess(input?.access) },
+  );
+  if ("error" in result) return { error: result.error };
+  const sent = await sendSetupLink(membership.orgId, result.id, user.name ?? null);
+  revalidatePath("/company");
+  return "error" in sent ? sent : { ok: true, link: sent.link, emailed: sent.emailed };
+}
+
+/** Owner-only: a new set-password link for a pending invitation (the old one stops working), emailed and to copy. */
+export async function resendInviteLink(inviteId: string): Promise<LinkResult> {
+  const { membership, user } = await requireOwner();
+  const sent = await sendSetupLink(membership.orgId, String(inviteId), user.name ?? null);
+  return "error" in sent ? sent : { ok: true, link: sent.link, emailed: sent.emailed };
+}
+
+/** Owner-only: email a team member a link to choose a new password. */
+export async function sendMemberPasswordReset(userId: string): Promise<LinkResult> {
+  const { membership } = await requireOwner();
+  const sent = await sendResetLinkTo(membership.orgId, String(userId));
+  return "error" in sent ? sent : { ok: true, link: sent.link, emailed: sent.emailed };
+}
+
+/** Owner-only: which pages a team member may use. */
+export async function updateMemberAccess(userId: string, access: unknown): Promise<ActionResult> {
+  const { membership } = await requireOwner();
+  const result = await setMemberAccess(membership.orgId, String(userId), parseAccess(access));
   if ("error" in result) return { error: result.error };
   revalidatePath("/company");
   return { ok: true };

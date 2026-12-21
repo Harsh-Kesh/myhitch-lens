@@ -207,3 +207,53 @@ test("a free block keeps a position on the page, kept within sensible bounds", (
   assert.ok(free.style.free && free.style.free.h === 240);
   assert.deepEqual(parseDesign({ blocks: [free] }, own).blocks[0].style.free, free.style.free);
 });
+
+// ---- Several pages in one issue ----
+
+import { copyPage, MAX_PAGES, pagesProblems, parsePages, storedPages } from "./businessPageDesign";
+
+test("a page saved before several pages were allowed reads as one page", () => {
+  const old = starterDesign("Acme");
+  const pages = parsePages(old, own);
+  assert.equal(pages.length, 1);
+  assert.deepEqual(pages[0], parseDesign(old, own));
+});
+
+test("pages come stored as { pages } or sent as a list, and there are at most MAX_PAGES", () => {
+  const one = starterDesign("Acme");
+  const six = Array.from({ length: 6 }, () => one);
+  assert.equal(parsePages(six, own).length, MAX_PAGES);
+  assert.equal(parsePages({ pages: six }, own).length, MAX_PAGES);
+  assert.equal(parsePages(storedPages(parsePages([one, one], own)), own).length, 2);
+  assert.equal(storedPages(parsePages(six, own)).pages.length, MAX_PAGES);
+});
+
+test("an empty list still gives one page, and junk pages become blank ones", () => {
+  assert.equal(parsePages([], own).length, 1);
+  assert.equal(parsePages({ pages: [] }, own).length, 1);
+  const pages = parsePages([42, null], own);
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages[1].blocks, []);
+});
+
+test("each page must be ready to send, and problems say which page", () => {
+  const good = { version: 1, theme: DEFAULT_THEME, blocks: [{ ...newBlock("heading"), text: "Acme" }] } as ReturnType<typeof parseDesign>;
+  const empty = parseDesign({}, own);
+  assert.deepEqual(submitProblems(good), []);
+  assert.deepEqual(pagesProblems([good]), submitProblems(good));
+  assert.deepEqual(pagesProblems([empty]), submitProblems(empty));
+  assert.deepEqual(pagesProblems([good, good]), []);
+  const problems = pagesProblems([good, empty]);
+  assert.ok(problems.length > 0);
+  assert.ok(problems.every((p) => p.startsWith("Page 2: ")));
+});
+
+test("a copied page has new block ids and doesn't share anything with the original", () => {
+  const page = parseDesign(starterDesign("Acme"), own);
+  const copy = copyPage(page);
+  assert.equal(copy.blocks.length, page.blocks.length);
+  const ids = new Set(page.blocks.map((b) => b.id));
+  assert.ok(copy.blocks.every((b) => !ids.has(b.id)));
+  copy.theme.background = "#000000";
+  assert.notEqual(page.theme.background, "#000000");
+});

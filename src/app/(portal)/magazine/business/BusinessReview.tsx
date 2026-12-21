@@ -47,7 +47,7 @@ export function BusinessReview({ issue, months }: { issue: ReviewIssue; months: 
     <>
       <ViewHeader
         title="Business Magazine"
-        subtitle="Lens Business companies design their own page for each monthly issue. Approve the pages, then release the issue."
+        subtitle="Lens Business companies design up to 4 pages of their own for each monthly issue. Approve the pages, then release the issue."
         actions={
           <select className={cn(formControlSm, "w-auto")} value={issue.month} onChange={(e) => router.push(`/magazine/business?month=${e.target.value}`)}>
             {months.map((m) => (
@@ -106,7 +106,10 @@ function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [shown, setShown] = useState(0);
   const canDecide = !released && page.status !== "draft";
+  const count = page.pages.length;
+  const at = Math.min(shown, count - 1);
 
   function decide(decision: "approve" | "changes") {
     setError(null);
@@ -127,12 +130,32 @@ function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
         <p className="truncate font-heading text-[15px] font-bold text-text-main">{page.orgName}</p>
         <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold", STATUS[page.status].tone)}>{STATUS[page.status].label}</span>
       </div>
+      {count > 1 && (
+        <div className="flex items-center gap-1" role="tablist" aria-label={`${page.orgName}'s pages`}>
+          <span className="mr-1 text-[11px] font-bold tracking-wider text-text-muted uppercase">{count} pages</span>
+          {page.pages.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              role="tab"
+              aria-selected={i === at}
+              onClick={() => setShown(i)}
+              className={cn(
+                "min-w-8 cursor-pointer rounded-md border px-2 py-0.5 text-[12px] font-semibold",
+                i === at ? "border-primary bg-primary text-text-inverse" : "border-line bg-bg-primary text-text-main hover:border-primary",
+              )}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="overflow-hidden rounded ring-1 ring-black/10">
-        <BusinessPageCanvas design={page.design} orgName={page.orgName} />
+        <BusinessPageCanvas key={at} design={page.pages[at]} orgName={page.orgName} />
       </div>
       {!page.onBusiness && !released && (
         <p className="rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-[12px] font-medium text-danger">
-          This company&apos;s Lens Business plan has ended. Its page can&apos;t be approved, and it stays out of the issue.
+          This company&apos;s Lens Business plan has ended. Its pages can&apos;t be approved, and they stay out of the issue.
         </p>
       )}
       {page.reviewNote && <p className="text-[12px] text-text-muted">Note sent: {page.reviewNote}</p>}

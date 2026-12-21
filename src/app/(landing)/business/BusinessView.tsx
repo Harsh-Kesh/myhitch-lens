@@ -63,7 +63,7 @@ const DASHBOARD_FEATURES = [
 
 /** Professional vs Business, row by row; `null` means the plan doesn't include it. */
 const DIFFERENCES: { label: string; professional: string | null; business: string }[] = [
-  { label: "Your own page in the Business magazine", professional: null, business: "Every month, designed by you" },
+  { label: "Your own pages in the Business magazine", professional: null, business: "Up to 4 a month, designed by you" },
   { label: "Articles", professional: "Unlimited", business: "Unlimited" },
   { label: "Magazine pages per article", professional: "Up to 3", business: "Up to 4" },
   { label: "User accounts", professional: "1 (just you)", business: `${INCLUDED_SEATS} included, then ${SEAT_PRICE} per extra user a month` },
@@ -127,7 +127,7 @@ export function BusinessView({ prices, onBusiness = false }: { prices: OfferedPr
             One publishing home <HeroAccent>for your whole team</HeroAccent>
           </>
         }
-        subtitle="Lens Business gives your company or organisation its own dashboard on MYHitch Lens: team accounts and roles, your own review before anything is published, team analytics, and your own page in the monthly Business magazine that you design yourself."
+        subtitle="Lens Business gives your company or organisation its own dashboard on MYHitch Lens: team accounts and roles, your own review before anything is published, team analytics, and up to 4 pages of your own in the monthly Business magazine that you design yourself."
         actions={
           <>
             <a href="#activate" className="lx-btn lx-btn-sky">
@@ -176,7 +176,7 @@ export function BusinessView({ prices, onBusiness = false }: { prices: OfferedPr
             <div className="flex flex-col gap-4">
               <BadgePill className="self-start">Only on Lens Business</BadgePill>
               <h2 id="business-magazine" className={sectionHeading}>
-                Your own page in the Business magazine
+                Your own pages in the Business magazine
               </h2>
               <p className="text-[15.5px] leading-[1.8] text-text-muted">
                 Each month MYHitch releases the Lens Business magazine, made of pages the companies on Lens Business design

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { BusinessPageStatus } from "@/generated/prisma/client";
 
-import { parseDesign, starterDesign, submitProblems, type PageDesign } from "@/lib/businessPageDesign";
+import { pagesProblems, parsePages, starterDesign, storedPages, type PageDesign } from "@/lib/businessPageDesign";
 import { getOrgSeatCapacity, getPlanCode } from "@/lib/entitlements";
 import { issueOf, issueOffsetFrom } from "@/lib/magazine";
 import { prisma } from "@/lib/prisma";
@@ -14,8 +14,9 @@ import { ownStoragePublicPrefix } from "@/lib/storage";
  *    the owner and the company's editors may edit it, authors only see it;
  *  - it sends the page to MYHitch, and staff approve it or send it back with a note (/magazine/business);
  *  - staff release the issue, and readers see the approved pages as a flipbook (/issues/business).
- * After an issue is released its pages are kept as they were; the company designs a new page for the next issue
- * (it can start from a copy of its last one).
+ * A company has up to MAX_PAGES pages in each issue, sent and approved together. After an issue is released its
+ * pages are kept as they were; the company designs new pages for the next issue (it can start from a copy of its
+ * last ones).
  */
 
 export type Result<T = object> = { error: string } | ({ ok: true } & T);
@@ -92,7 +93,8 @@ export interface StudioPage {
   month: string;
   label: string;
   status: BusinessPageStatus | "new";
-  design: PageDesign;
+  /** The company's pages in this issue (1 to MAX_PAGES), in order. */
+  pages: PageDesign[];
   reviewNote: string | null;
   updatedAt: string | null;
   submittedAt: string | null;
@@ -103,11 +105,11 @@ export interface StudioState {
   page: StudioPage;
   /** The company's earlier pages, newest first (released issues and any not yet released). */
   history: { month: string; label: string; status: BusinessPageStatus; released: boolean }[];
-  /** The most recent earlier design, to start the new issue from. */
-  lastDesign: PageDesign | null;
+  /** The most recent earlier pages, to start the new issue from. */
+  lastPages: PageDesign[] | null;
 }
 
-const readDesign = (raw: unknown) => parseDesign(raw, isOwnImage);
+const readPages = (raw: unknown) => parsePages(raw, isOwnImage);
 
 export async function getStudioState(userId: string): Promise<StudioState | null> {
   const access = await studioAccess(userId);
@@ -128,13 +130,13 @@ export async function getStudioState(userId: string): Promise<StudioState | null
       month,
       label: monthLabel(month),
       status: current?.status ?? "new",
-      design: current ? readDesign(current.design) : starterDesign(access.orgName),
+      pages: current ? readPages(current.design) : [starterDesign(access.orgName)],
       reviewNote: current?.reviewNote ?? null,
       updatedAt: current?.updatedAt.toISOString() ?? null,
       submittedAt: current?.submittedAt?.toISOString() ?? null,
     },
     history: earlier.map((p) => ({ month: p.issue.month, label: monthLabel(p.issue.month), status: p.status, released: !!p.issue.releasedAt })),
-    lastDesign: earlier[0] ? readDesign(earlier[0].design) : null,
+    lastPages: earlier[0] ? readPages(earlier[0].design) : null,
   };
 }
 
@@ -218,32 +220,33 @@ async function editableIssue(userId: string): Promise<Result<{ access: StudioAcc
 }
 
 /**
- * Save the design for the open issue. A page MYHitch is reviewing or has approved goes back to draft when it
- * changes, so nothing reaches the magazine that MYHitch hasn't seen.
+ * Save the company's pages for the open issue ([raw] is { pages: [...] }, or one page). Pages MYHitch is reviewing
+ * or has approved go back to draft when they change, so nothing reaches the magazine that MYHitch hasn't seen.
  */
-export async function savePageDesign(userId: string, raw: unknown): Promise<Result<{ design: PageDesign; status: BusinessPageStatus }>> {
+export async function savePageDesign(userId: string, raw: unknown): Promise<Result<{ pages: PageDesign[]; status: BusinessPageStatus }>> {
   const target = await editableIssue(userId);
   if ("error" in target) return target;
-  const design = readDesign(raw);
+  const pages = readPages(raw);
+  const stored = storedPages(pages) as object;
   const existing = await prisma.businessMagazinePage.findUnique({
     where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
     select: { design: true, status: true },
   });
-  const changed = !existing || JSON.stringify(readDesign(existing.design)) !== JSON.stringify(design);
+  const changed = !existing || JSON.stringify(readPages(existing.design)) !== JSON.stringify(pages);
   const status: BusinessPageStatus = !existing ? "draft" : changed && existing.status !== "changes_requested" ? "draft" : existing.status;
   await prisma.businessMagazinePage.upsert({
     where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
-    create: { orgId: target.access.orgId, issueId: target.issueId, design: design as object, status: "draft", updatedById: userId },
-    update: changed ? { design: design as object, status, updatedById: userId, ...(status === "draft" ? { submittedAt: null } : {}) } : {},
+    create: { orgId: target.access.orgId, issueId: target.issueId, design: stored, status: "draft", updatedById: userId },
+    update: changed ? { design: stored, status, updatedById: userId, ...(status === "draft" ? { submittedAt: null } : {}) } : {},
   });
-  return { ok: true, design, status };
+  return { ok: true, pages, status };
 }
 
-/** Send the open issue's page to MYHitch for review (saving [raw] first). */
-export async function submitPage(userId: string, raw: unknown): Promise<Result<{ design: PageDesign }>> {
+/** Send the open issue's pages to MYHitch for review (saving [raw] first). */
+export async function submitPage(userId: string, raw: unknown): Promise<Result<{ pages: PageDesign[] }>> {
   const saved = await savePageDesign(userId, raw);
   if ("error" in saved) return saved;
-  const problems = submitProblems(saved.design);
+  const problems = pagesProblems(saved.pages);
   if (problems.length) return { error: problems.join(" ") };
   const target = await editableIssue(userId);
   if ("error" in target) return target;
@@ -251,7 +254,7 @@ export async function submitPage(userId: string, raw: unknown): Promise<Result<{
     where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
     data: { status: "submitted", submittedAt: new Date(), reviewNote: null },
   });
-  return { ok: true, design: saved.design };
+  return { ok: true, pages: saved.pages };
 }
 
 /** Take a page MYHitch hasn't reviewed yet back to draft, to keep working on it. */
@@ -265,13 +268,13 @@ export async function withdrawPage(userId: string): Promise<Result> {
   return count ? { ok: true } : { error: "There's no page waiting for review." };
 }
 
-/** A company's page for one issue, for its own members to look back at. */
-export async function getOwnPage(userId: string, month: string): Promise<{ design: PageDesign; orgName: string } | null> {
+/** A company's pages for one issue, for its own members to look back at. */
+export async function getOwnPage(userId: string, month: string): Promise<{ pages: PageDesign[]; orgName: string } | null> {
   if (!isMonth(month)) return null;
   const access = await studioAccess(userId);
   if (!access) return null;
   const page = await prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } }, select: { design: true } });
-  return page ? { design: readDesign(page.design), orgName: access.orgName } : null;
+  return page ? { pages: readPages(page.design), orgName: access.orgName } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -282,7 +285,8 @@ export interface ReviewPage {
   id: string;
   orgName: string;
   status: BusinessPageStatus;
-  design: PageDesign;
+  /** The company's pages in this issue, in order. */
+  pages: PageDesign[];
   reviewNote: string | null;
   submittedAt: string | null;
   updatedAt: string;
@@ -315,7 +319,7 @@ export async function getReviewIssue(month: string): Promise<ReviewIssue> {
       id: p.id,
       orgName: p.org.name,
       status: p.status,
-      design: readDesign(p.design),
+      pages: readPages(p.design),
       reviewNote: p.reviewNote,
       submittedAt: p.submittedAt?.toISOString() ?? null,
       updatedAt: p.updatedAt.toISOString(),
@@ -426,6 +430,7 @@ export interface ReleasedIssue {
   month: string;
   label: string;
   title: string;
+  /** Every company's pages in order (a company's pages stay together). */
   pages: { orgName: string; design: PageDesign }[];
 }
 
@@ -439,17 +444,18 @@ export async function listReleasedIssues(): Promise<ReleasedIssueSummary[]> {
     select: {
       month: true,
       title: true,
-      _count: { select: { pages: { where: { status: "approved" } } } },
+      pages: { where: { status: "approved" }, select: { design: true } },
     },
   });
   return issues
-    .filter((i) => i._count.pages > 0)
     .map((i) => ({
       month: i.month,
       label: monthLabel(i.month),
       title: i.title ?? `MYHitch Lens Business · ${monthLabel(i.month)}`,
-      pages: i._count.pages,
-    }));
+      // A company can have several pages in an issue.
+      pages: i.pages.reduce((n, p) => n + readPages(p.design).length, 0),
+    }))
+    .filter((i) => i.pages > 0);
 }
 
 export async function getReleasedIssue(month: string): Promise<ReleasedIssue | null> {
@@ -467,6 +473,6 @@ export async function getReleasedIssue(month: string): Promise<ReleasedIssue | n
     month,
     label: monthLabel(month),
     title: issue.title ?? `MYHitch Lens Business · ${monthLabel(month)}`,
-    pages: issue.pages.map((p) => ({ orgName: p.org.name, design: readDesign(p.design) })),
+    pages: issue.pages.flatMap((p) => readPages(p.design).map((design) => ({ orgName: p.org.name, design }))),
   };
 }

@@ -22,12 +22,12 @@ export default async function MagazinePageStudio() {
     if (!setup) redirect("/author-dashboard");
     return (
       <>
-        <ViewHeader title="Magazine Page Studio" subtitle="Your own, fully designed page in the monthly MYHitch Lens Business magazine." />
+        <ViewHeader title="Magazine Page Studio" subtitle="Up to 4 fully designed pages of your own in the monthly MYHitch Lens Business magazine." />
         <div className="rounded-xl border border-line bg-bg-secondary p-8 text-center max-[480px]:p-5">
           <p className="font-heading text-[17px] font-bold text-text-main">Set up your magazine page</p>
           <p className="mx-auto mt-2 mb-5 max-w-[540px] text-[13.5px] text-text-muted">
-            Lens Business gives your business its own page in every monthly issue. Design it any way you like: place text and
-            pictures anywhere, then send it to MYHitch for approval. First, tell us the business name to show on it.
+            Lens Business gives your business up to 4 pages of its own in every monthly issue. Design them any way you like: place
+            text and pictures anywhere, then send them to MYHitch for approval. First, tell us the business name to show on it.
           </p>
           <BusinessSetup suggestedName={setup.suggestedName} />
         </div>
@@ -41,12 +41,12 @@ export default async function MagazinePageStudio() {
   if (!state.access.onBusiness) {
     return (
       <>
-        <ViewHeader title="Magazine Page Studio" subtitle="Your company's own, fully designed page in the MYHitch Lens Business magazine." />
+        <ViewHeader title="Magazine Page Studio" subtitle="Your company's own, fully designed pages in the MYHitch Lens Business magazine." />
         <div className="rounded-xl border border-dashed border-line bg-bg-secondary p-10 text-center">
           <p className="font-heading text-[17px] font-bold text-text-main">Part of Lens Business</p>
           <p className="mx-auto mt-2 max-w-[520px] text-[13.5px] text-text-muted">
-            Each month MYHitch releases the Lens Business magazine. Companies on Lens Business get their own page in it and design
-            it here, any way they like: colours, fonts, images, text and buttons.
+            Each month MYHitch releases the Lens Business magazine. Companies on Lens Business get up to 4 pages of their own in it and
+            design them here, any way they like: colours, fonts, images, text and buttons.
           </p>
           {state.access.role === "owner" ? (
             <Link href="/business" className={buttonClasses("primary", "md", "mt-5")}>

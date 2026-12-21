@@ -35,6 +35,9 @@ export default async function MagazinePageStudio() {
     );
   }
 
+  // A team member the owner hasn't given the magazine page to.
+  if (!state.access.allowed) redirect("/company");
+
   if (!state.access.onBusiness) {
     return (
       <>

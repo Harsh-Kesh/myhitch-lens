@@ -64,7 +64,9 @@ export interface StudioAccess {
   orgName: string;
   /** The company's owner holds an active Lens Business plan. */
   onBusiness: boolean;
-  /** Owner or editor: may change and send the page. */
+  /** The owner, or a team member the owner gave the magazine page: may open the studio. */
+  allowed: boolean;
+  /** Allowed and the company is on Lens Business: may change and send the page. */
   canEdit: boolean;
   role: "owner" | "editor" | "author";
 }
@@ -73,12 +75,13 @@ export interface StudioAccess {
 export async function studioAccess(userId: string): Promise<StudioAccess | null> {
   const m = await prisma.orgMembership.findFirst({
     where: { userId },
-    select: { orgId: true, isAdmin: true, orgRole: true, org: { select: { name: true } } },
+    select: { orgId: true, isAdmin: true, orgRole: true, canMagazine: true, org: { select: { name: true } } },
   });
   if (!m) return null;
   const { onBusiness } = await getOrgSeatCapacity(m.orgId);
   const role = m.isAdmin || m.orgRole === "owner" ? "owner" : m.orgRole === "editor" ? "editor" : "author";
-  return { orgId: m.orgId, orgName: m.org.name, onBusiness, canEdit: onBusiness && role !== "author", role };
+  const allowed = role === "owner" || m.canMagazine;
+  return { orgId: m.orgId, orgName: m.org.name, onBusiness, allowed, canEdit: onBusiness && allowed, role };
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +141,7 @@ export async function getStudioState(userId: string): Promise<StudioState | null
 /** What the company dashboard shows about the magazine page: the open issue and where the page is. */
 export async function studioSummary(userId: string): Promise<{ label: string; status: BusinessPageStatus | "new"; onBusiness: boolean; canEdit: boolean } | null> {
   const access = await studioAccess(userId);
-  if (!access) return null;
+  if (!access?.allowed) return null;
   const month = await openIssueMonth();
   const page = await prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } }, select: { status: true } });
   return { label: monthLabel(month), status: page?.status ?? "new", onBusiness: access.onBusiness, canEdit: access.canEdit };
@@ -182,6 +185,8 @@ export type AuthorMagazineCard =
   | null;
 
 export async function authorMagazineCard(userId: string): Promise<AuthorMagazineCard> {
+  const access = await studioAccess(userId);
+  if (access && !access.allowed) return null;
   const summary = await studioSummary(userId);
   if (summary) return summary.onBusiness ? { kind: "page", label: summary.label, status: summary.status, canEdit: summary.canEdit } : null;
   const setup = await businessSetupFor(userId);
@@ -189,19 +194,24 @@ export async function authorMagazineCard(userId: string): Promise<AuthorMagazine
 }
 
 /**
- * The Business links in the sidebar of an author or reader: the Magazine Page Studio for anyone on Lens Business or
- * in a company, and the Company Dashboard (team, seats, review) for anyone in a company.
+ * The Business links in the sidebar: the Company Dashboard for anyone in a company; the Magazine Page Studio for the
+ * owner and team members given it (or anyone on Lens Business with no company yet, to set one up); team analytics for
+ * the owner and team members given it.
  */
-export async function businessNavFor(userId: string): Promise<{ studio: boolean; company: boolean }> {
-  const [membership, plan] = await Promise.all([prisma.orgMembership.findFirst({ where: { userId }, select: { id: true } }), getPlanCode(userId)]);
-  return { studio: !!membership || plan === "business", company: !!membership };
+export async function businessNavFor(userId: string): Promise<{ studio: boolean; company: boolean; analytics: boolean }> {
+  const [membership, plan] = await Promise.all([
+    prisma.orgMembership.findFirst({ where: { userId }, select: { isAdmin: true, canMagazine: true, canAnalytics: true } }),
+    getPlanCode(userId),
+  ]);
+  if (!membership) return { studio: plan === "business", company: false, analytics: false };
+  return { studio: membership.isAdmin || membership.canMagazine, company: true, analytics: membership.isAdmin || membership.canAnalytics };
 }
 
 async function editableIssue(userId: string): Promise<Result<{ access: StudioAccess; issueId: string; month: string }>> {
   const access = await studioAccess(userId);
   if (!access) return { error: "You're not part of a company." };
   if (!access.onBusiness) return { error: "Your own magazine page is part of Lens Business." };
-  if (!access.canEdit) return { error: "Only your company's owner and editors can change the magazine page." };
+  if (!access.canEdit) return { error: "Your company's owner hasn't given you the magazine page." };
   const issue = await ensureIssue(await openIssueMonth());
   if (issue.releasedAt) return { error: "This issue has just been released. Reload the page to design the next one." };
   return { ok: true, access, issueId: issue.id, month: issue.month };

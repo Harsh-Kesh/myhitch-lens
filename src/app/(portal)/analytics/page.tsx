@@ -1,8 +1,11 @@
+import { redirect } from "next/navigation";
+
 import { auth } from "@/auth";
 import { LockedFeature } from "@/components/ui/LockedFeature";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { getAnalyticsData, getAudienceInsights, getPlatformAnalytics, getTeamAnalytics } from "@/lib/dashboard";
 import { getEntitlements } from "@/lib/entitlements";
+import { prisma } from "@/lib/prisma";
 import { AuthorAnalyticsView } from "./AuthorAnalyticsView";
 import { PlatformAnalyticsView } from "./PlatformAnalyticsView";
 
@@ -18,6 +21,9 @@ export default async function AnalyticsPage() {
 
   // A company member sees the whole team's analytics, and only with Lens Business.
   if (session!.user.role === "corporate") {
+    // Team members see it only when the company's owner gave them the analytics page.
+    const membership = await prisma.orgMembership.findFirst({ where: { userId: session!.user.id }, select: { isAdmin: true, canAnalytics: true } });
+    if (!membership || !(membership.isAdmin || membership.canAnalytics)) redirect("/company");
     const team = await getTeamAnalytics(session!.user.id);
     if (!team) {
       return (

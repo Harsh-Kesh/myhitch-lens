@@ -28,18 +28,50 @@ export function companyArticleWhere(orgId: string): Prisma.ArticleWhereInput {
  */
 export const notCompanyArticle: Prisma.ArticleWhereInput = { orgId: null, author: { role: { not: "corporate" } } };
 
-export type CompanyAbility = "team" | "write" | "review";
+export type CompanyAbility = "team" | "write" | "review" | "magazine" | "analytics";
+
+/** The pages a company's owner turns on or off for each team member (OrgMembership, OrgInvite). */
+export interface CompanyAccess {
+  canWrite: boolean;
+  canReview: boolean;
+  canMagazine: boolean;
+  canAnalytics: boolean;
+}
+
+export const ACCESS_KEYS = ["canWrite", "canReview", "canMagazine", "canAnalytics"] as const;
+
+/** What a new team member gets unless the owner chooses otherwise: writing articles. */
+export const DEFAULT_ACCESS: CompanyAccess = { canWrite: true, canReview: false, canMagazine: false, canAnalytics: false };
+
+/** The access an older caller's role stands for (the MYHitch app invites by role): authors write, editors review. */
+export function accessForRole(orgRole: OrgRole): CompanyAccess {
+  return orgRole === "editor"
+    ? { canWrite: false, canReview: true, canMagazine: true, canAnalytics: true }
+    : { canWrite: true, canReview: false, canMagazine: false, canAnalytics: true };
+}
+
+/** Reads the owner's choice from untrusted input: only true counts, anything missing is off. */
+export function parseAccess(raw: unknown): CompanyAccess {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { canWrite: o.canWrite === true, canReview: o.canReview === true, canMagazine: o.canMagazine === true, canAnalytics: o.canAnalytics === true };
+}
+
+/** The role that goes with an access choice, for everything that still reads orgRole (the MYHitch app, older views). */
+export function roleForAccess(access: CompanyAccess): "editor" | "author" {
+  return access.canReview ? "editor" : "author";
+}
 
 /**
- * What a company member may do. Authors write, editors review, and the owner
- * does both (and runs the team). Nobody reviews their own article - see
- * ownArticleError - so an owner's article needs an editor (or another owner)
- * to publish it.
+ * What a company member may do. The owner does everything (and runs the team); everyone else has the pages the owner
+ * gave them. Nobody reviews their own article - see ownArticleError - so an owner's article needs another reviewer to
+ * publish it.
  */
-export function companyCan(membership: { isAdmin: boolean; orgRole: OrgRole }, ability: CompanyAbility): boolean {
+export function companyCan(membership: { isAdmin: boolean } & CompanyAccess, ability: CompanyAbility): boolean {
   if (membership.isAdmin) return true;
-  if (ability === "write") return membership.orgRole === "author";
-  if (ability === "review") return membership.orgRole === "editor";
+  if (ability === "write") return membership.canWrite;
+  if (ability === "review") return membership.canReview;
+  if (ability === "magazine") return membership.canMagazine;
+  if (ability === "analytics") return membership.canAnalytics;
   return false;
 }
 

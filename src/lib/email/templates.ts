@@ -514,3 +514,70 @@ ${button(url, input.action.label)}`;
   ].join("\n");
   return { subject: input.subject.slice(0, 300), html, text };
 }
+
+// ── A company team member's own Lens login ────────────────────────────────────────────────────────────────────────
+
+export interface TeamLoginEmailInput {
+  origin: string;
+  to: string;
+  /** "setup": the company invited them, they choose their first password. "reset": they forgot it. */
+  purpose: "setup" | "reset";
+  company: string;
+  /** Who invited them (setup only), if known. */
+  invitedBy: string | null;
+  /** The one-time link. */
+  url: string;
+  expiresAt: Date;
+}
+
+const TIME = new Intl.DateTimeFormat("en-AU", {
+  day: "numeric",
+  month: "long",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Australia/Sydney",
+  timeZoneName: "short",
+});
+
+export function renderTeamLoginEmail(input: TeamLoginEmailInput): RenderedEmail {
+  const setup = input.purpose === "setup";
+  const subject = setup ? `${input.company} invited you to MYHitch Lens` : "Reset your MYHitch Lens team password";
+  const headline = setup ? `Join ${input.company} on MYHitch Lens` : "Reset your password";
+  const lead = setup
+    ? input.invitedBy
+      ? `${input.invitedBy} added you to ${input.company}'s team on MYHitch Lens. Choose your own password to sign in.`
+      : `You've been added to ${input.company}'s team on MYHitch Lens. Choose your own password to sign in.`
+    : `Someone asked to reset the password of your ${input.company} team login on MYHitch Lens. Choose a new one with the link below.`;
+  const label = setup ? "Set my password" : "Choose a new password";
+  const until = setup ? DATE.format(input.expiresAt) : TIME.format(input.expiresAt);
+  const after = setup
+    ? `After that, sign in any time at ${lensUrl(input.origin, "/team-login")} with ${input.to} and your password.`
+    : `Didn't ask for this? Ignore this email: your password stays the same.`;
+
+  const body = `<p style="margin:0 0 18px;font-size:16px;line-height:25px">${escapeHtml(lead)}</p>
+${button(input.url, label)}
+<p style="margin:12px 0 0;font-size:14px;line-height:22px;color:${BRAND.muted}">${escapeHtml(after)}</p>
+<p style="margin:12px 0 0;font-size:13px;color:${BRAND.muted}">The link works once, until ${escapeHtml(until)}.</p>`;
+
+  const footer = setup
+    ? `You're getting this because ${escapeHtml(input.company)} added ${escapeHtml(input.to)} to its team.<br>Not expecting it? You can ignore this email: nothing happens unless you set a password.`
+    : `You're getting this because a password reset was asked for ${escapeHtml(input.to)}.`;
+
+  const html = frame({ origin: input.origin, preheader: lead, eyebrow: "Lens Business", headline, body, footer });
+  const text = [
+    headline,
+    "",
+    lead,
+    "",
+    `${label}: ${input.url}`,
+    "",
+    after,
+    `The link works once, until ${until}.`,
+    textFooter([
+      setup
+        ? `You're getting this because ${input.company} added ${input.to} to its team. Not expecting it? Ignore this email.`
+        : `You're getting this because a password reset was asked for ${input.to}.`,
+    ]),
+  ].join("\n");
+  return { subject, html, text };
+}

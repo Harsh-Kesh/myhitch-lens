@@ -44,7 +44,9 @@ enum SubscriptionTier {
   corporate
 }
 
-/** The plan a subscription grants. "free" is the default for everyone (no row needed). */
+/**
+ * The plan a subscription grants. "free" is the default for everyone (no row needed).
+ */
 enum PlanCode {
   free
   creator
@@ -151,7 +153,7 @@ enum LedgerEntryType {
 
 enum AuctionType {
   sponsorship // brand -> article
-  placement   // author -> placement slot
+  placement // author -> placement slot
 }
 
 enum AuctionStatus {
@@ -190,52 +192,52 @@ enum DisputeStatus {
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  username      String    @unique
-  passwordHash  String?
-  role          UserRole  @default(reader)
-  displayName   String
-  isVerified    Boolean   @default(false) // blue mark — identity verified (denormalized from AuthorVerification)
-  copyrightStrikes Int    @default(0) // incremented each time a copyright takedown against this author is upheld
-  suspended     Boolean   @default(false) // editor/admin action after repeated copyright violations
-  notificationEmails Boolean @default(true) // email me my Lens updates (Profile, or the link in each email)
-  emailVerified DateTime?
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  username           String    @unique
+  passwordHash       String?
+  role               UserRole  @default(reader)
+  displayName        String
+  isVerified         Boolean   @default(false) // blue mark — identity verified (denormalized from AuthorVerification)
+  copyrightStrikes   Int       @default(0) // incremented each time a copyright takedown against this author is upheld
+  suspended          Boolean   @default(false) // editor/admin action after repeated copyright violations
+  notificationEmails Boolean   @default(true) // email me my Lens updates (Profile, or the link in each email)
+  emailVerified      DateTime?
   /// Set when the person deleted their account (lib/accountData.ts): the row stays, scrubbed, so financial records keep their owner.
-  deletedAt     DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  profile        Profile?
-  verification   AuthorVerification?
-  rank           ContributorRank?
-  subscription   Subscription?
-  wallet         Wallet?
-  articles       Article[]           @relation("ArticleAuthor")
-  ownedArticles  Article[]           @relation("ArticleOwner")
-  revisions      Revision[]
-  comments       Comment[]
-  likes          Like[]
-  bookmarks      Bookmark[]
-  following      Follow[]            @relation("Follower")
-  followers      Follow[]            @relation("Following")
-  notifications  Notification[]
-  assignments    EditorialAssignment[] @relation("EditorAssignee")
-  reviews        Review[]            @relation("Reviewer")
-  ledgerEntries  RevenueLedger[]
-  payouts        Payout[]
-  bids           Bid[]
-  appeals        DisputeTicket[]
-  memberships    OrgMembership[]
-  platformIdentity PlatformIdentity?
-  entitlements   Entitlement[]
-  analyticsEvents AnalyticsEvent[]
-  assetFingerprints AssetFingerprint[]
-  exchangeOpportunities ExchangeOpportunity[]      @relation("ExchangeAuthor")
-  exchangeResolutions   ExchangeOpportunity[]      @relation("ExchangeResolvedBy")
-  exchangeEvents        ExchangeOpportunityEvent[]
+  profile                     Profile?
+  verification                AuthorVerification?
+  rank                        ContributorRank?
+  subscription                Subscription?
+  wallet                      Wallet?
+  articles                    Article[]                  @relation("ArticleAuthor")
+  ownedArticles               Article[]                  @relation("ArticleOwner")
+  revisions                   Revision[]
+  comments                    Comment[]
+  likes                       Like[]
+  bookmarks                   Bookmark[]
+  following                   Follow[]                   @relation("Follower")
+  followers                   Follow[]                   @relation("Following")
+  notifications               Notification[]
+  assignments                 EditorialAssignment[]      @relation("EditorAssignee")
+  reviews                     Review[]                   @relation("Reviewer")
+  ledgerEntries               RevenueLedger[]
+  payouts                     Payout[]
+  bids                        Bid[]
+  appeals                     DisputeTicket[]
+  memberships                 OrgMembership[]
+  platformIdentity            PlatformIdentity?
+  entitlements                Entitlement[]
+  analyticsEvents             AnalyticsEvent[]
+  assetFingerprints           AssetFingerprint[]
+  exchangeOpportunities       ExchangeOpportunity[]      @relation("ExchangeAuthor")
+  exchangeResolutions         ExchangeOpportunity[]      @relation("ExchangeResolvedBy")
+  exchangeEvents              ExchangeOpportunityEvent[]
   externalOpportunitiesPosted ExternalOpportunity[]
-  academicRequests      AcademicAccessRequest[]
+  academicRequests            AcademicAccessRequest[]
   institutionMemberships      InstitutionMember[]
   institutionReviews          Article[]                  @relation("InstitutionReviewer")
   researchContactsSent        ResearchContact[]          @relation("ResearchContactFrom")
@@ -257,37 +259,37 @@ model User {
 }
 
 model Profile {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bio       String?
-  expertise String[] // domains, e.g. ["Supply Chain", "AI Logistics"]
-  portfolio String?  // portfolio URL or markdown
-  website   String?
-  socials   Json?    // { linkedin, x, orcid, ... } — social profile integration
-  avatarUrl String?
-  country   String?  // drives which tax-id field (if any) applies — e.g. ABN for Australia
-  abn       String?  // Australian Business Number; optional, only meaningful when country = Australia
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio             String?
+  expertise       String[] // domains, e.g. ["Supply Chain", "AI Logistics"]
+  portfolio       String? // portfolio URL or markdown
+  website         String?
+  socials         Json? // { linkedin, x, orcid, ... } — social profile integration
+  avatarUrl       String?
+  country         String? // drives which tax-id field (if any) applies — e.g. ABN for Australia
+  abn             String? // Australian Business Number; optional, only meaningful when country = Australia
   /// ORCID iD (0000-0002-1825-0097), checked with its checksum. orcidVerifiedAt is set only when it came from ORCID sign-in.
   orcidId         String?
   orcidVerifiedAt DateTime?
   /// Student Research Studio: the public portfolio page (/students/{username}) is shown only when this is on.
-  portfolioPublic Boolean  @default(false)
+  portfolioPublic Boolean   @default(false)
   /// Free text for the portfolio and CV, e.g. "BSc Computer Science, Uni of Example, 2024-2027".
   education       String?
-  updatedAt DateTime @updatedAt
+  updatedAt       DateTime  @updatedAt
 }
 
 model AuthorVerification {
-  id            String            @id @default(cuid())
-  userId        String            @unique
-  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  state         VerificationState @default(pending)
-  credentials   Json?             // submitted evidence references
-  domainMatch   Boolean           @default(false)
-  reviewerNote  String?
-  reviewedAt    DateTime?
-  createdAt     DateTime          @default(now())
+  id           String            @id @default(cuid())
+  userId       String            @unique
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state        VerificationState @default(pending)
+  credentials  Json? // submitted evidence references
+  domainMatch  Boolean           @default(false)
+  reviewerNote String?
+  reviewedAt   DateTime?
+  createdAt    DateTime          @default(now())
 }
 
 model ContributorRank {
@@ -312,17 +314,19 @@ enum OrgRole {
 }
 
 model Organization {
-  id        String          @id @default(cuid())
-  name      String
+  id            String                 @id @default(cuid())
+  name          String
   // The company's own ABN — belongs here, not on the owner's personal
   // Profile, since the registered business is the org, not the individual
   // who happens to own the account.
-  abn       String?
-  seats     Int             @default(10)
-  createdAt DateTime        @default(now())
-  members   OrgMembership[]
-  invites   OrgInvite[]
-  articles  Article[]
+  abn           String?
+  seats         Int                    @default(10)
+  createdAt     DateTime               @default(now())
+  members       OrgMembership[]
+  invites       OrgInvite[]
+  articles      Article[]
+  /// Its pages in the MYHitch Lens Business magazine, one per issue (Lens Business only).
+  magazinePages BusinessMagazinePage[]
 }
 
 model OrgMembership {
@@ -385,9 +389,9 @@ model Subscription {
 // ---------------------------------------------------------------------------
 
 model Category {
-  id       String    @id @default(cuid())
-  name     String    @unique
-  slug     String    @unique
+  id       String            @id @default(cuid())
+  name     String            @unique
+  slug     String            @unique
   desc     String
   articles Article[]
   nexboard NexboardCategory?
@@ -409,39 +413,39 @@ model Tag {
 }
 
 model Article {
-  id          String        @id @default(cuid())
-  slug        String        @unique
-  title       String
-  summary     String
-  content     String
-  contentType String // Blog | News | Report | Research Paper
-  status      ArticleStatus @default(draft)
-  destination ArticleDestination @default(main_app)
-  format      ArticleFormat @default(magazine)
+  id                   String             @id @default(cuid())
+  slug                 String             @unique
+  title                String
+  summary              String
+  content              String
+  contentType          String // Blog | News | Report | Research Paper
+  status               ArticleStatus      @default(draft)
+  destination          ArticleDestination @default(main_app)
+  format               ArticleFormat      @default(magazine)
   /// Standalone articles: the template the author started from (lib/templates.ts). Null for magazine articles.
-  template    String?
+  template             String?
   /// The template version the article started with; kept for good. Null with `template` set means version 1.
-  templateVersion Int?
+  templateVersion      Int?
   /// BCP 47 language tag of the article text, e.g. "en".
-  language    String        @default("en")
-  lane        PublishLane   @default(public)
-  isPremium   Boolean       @default(false)
-  verified    Boolean       @default(false)
-  license       String      @default("all_rights_reserved") // content licence code
-  rightsAttested Boolean    @default(false) // author warranted originality/rights on submit
-  magazineFeatured    Boolean @default(false) // curated into the issue's first 3 pages by the MYHitch team
-  magazineFeatureOrder Int?  // 1-3 when featured; page position within the curated slots
+  language             String             @default("en")
+  lane                 PublishLane        @default(public)
+  isPremium            Boolean            @default(false)
+  verified             Boolean            @default(false)
+  license              String             @default("all_rights_reserved") // content licence code
+  rightsAttested       Boolean            @default(false) // author warranted originality/rights on submit
+  magazineFeatured     Boolean            @default(false) // curated into the issue's first 3 pages by the MYHitch team
+  magazineFeatureOrder Int? // 1-3 when featured; page position within the curated slots
 
-  authorId    String
-  author      User          @relation("ArticleAuthor", fields: [authorId], references: [id])
-  ownerId     String?       // commercial owner if sold; null = author owns. Author credit never changes.
-  owner       User?         @relation("ArticleOwner", fields: [ownerId], references: [id])
-  categoryId  String
-  category    Category      @relation(fields: [categoryId], references: [id])
+  authorId   String
+  author     User          @relation("ArticleAuthor", fields: [authorId], references: [id])
+  ownerId    String? // commercial owner if sold; null = author owns. Author credit never changes.
+  owner      User?         @relation("ArticleOwner", fields: [ownerId], references: [id])
+  categoryId String
+  category   Category      @relation(fields: [categoryId], references: [id])
   /// The company the article was written for (company dashboard, web or app). Null = the author's own
   /// article. Older company articles have no orgId: they are found by their corporate author's company.
-  orgId       String?
-  org         Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  orgId      String?
+  org        Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
 
   /// Lens Academic: the university the article is published through, and the department it belongs to.
   /// Null for every other article. Kept when the university leaves: authors own their articles.
@@ -460,39 +464,39 @@ model Article {
   /// "full" (new institutions; also a trusted one's spot check), "skipped" (trusted, not sampled) or "audit" (partner).
   myhitchReview           String?
   /// Lens Academic: the DOI registered with Crossref, and when the deposit went in.
-  doi            String?   @unique
-  doiDepositedAt DateTime?
+  doi                     String?      @unique
+  doiDepositedAt          DateTime?
 
-  likesCount  Int           @default(0)
-  viewsCount  Int           @default(0)
-  sharesCount Int           @default(0)
+  likesCount  Int @default(0)
+  viewsCount  Int @default(0)
+  sharesCount Int @default(0)
 
-  aiScores    Json?         // plagiarism, readability, seo, sentiment
+  aiScores    Json? // plagiarism, readability, seo, sentiment
   publishedAt DateTime?
   scheduledAt DateTime?
   /// When the author first submitted it for review; drives the monthly submission allowance.
   submittedAt DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  tags        ArticleTag[]
-  media       MediaAsset[]
-  revisions   Revision[]
-  articleReviews ArticleReview[]
-  comments    Comment[]
-  likes       Like[]
-  bookmarks   Bookmark[]
-  assignment  EditorialAssignment?
-  reviews     Review[]
-  listings    Listing[]
-  placements  BrandingPlacement[]
-  provenance  ProvenanceRecord?
-  embeds      EmbedInstance[]
-  analytics   AnalyticsEvent[]
+  tags                  ArticleTag[]
+  media                 MediaAsset[]
+  revisions             Revision[]
+  articleReviews        ArticleReview[]
+  comments              Comment[]
+  likes                 Like[]
+  bookmarks             Bookmark[]
+  assignment            EditorialAssignment?
+  reviews               Review[]
+  listings              Listing[]
+  placements            BrandingPlacement[]
+  provenance            ProvenanceRecord?
+  embeds                EmbedInstance[]
+  analytics             AnalyticsEvent[]
   exchangeOpportunities ExchangeOpportunity[]
-  nexboardReview NexboardReview?
-  researchContacts ResearchContact[]
-  researchPaper  ResearchPaper?
+  nexboardReview        NexboardReview?
+  researchContacts      ResearchContact[]
+  researchPaper         ResearchPaper?
 
   @@index([status, lane])
   @@index([format, status, publishedAt])
@@ -515,13 +519,14 @@ model ArticleTag {
 }
 
 model MediaAsset {
-  id        String    @id @default(cuid())
-  articleId String
-  article   Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  type      MediaType
+  id         String    @id @default(cuid())
+  articleId  String
+  article    Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  type       MediaType
   storageKey String
-  meta      Json?
-  createdAt DateTime  @default(now())
+  meta       Json?
+  createdAt  DateTime  @default(now())
+
   @@index([articleId])
 }
 
@@ -530,7 +535,7 @@ model MediaAsset {
 model AssetFingerprint {
   id         String   @id @default(cuid())
   sha256     String   @unique
-  phash      String?  // 64-bit average-hash (images only) — catches cropped/re-saved near-duplicates
+  phash      String? // 64-bit average-hash (images only) — catches cropped/re-saved near-duplicates
   url        String
   mediaType  String
   uploaderId String?
@@ -550,15 +555,16 @@ model Revision {
   editorId  String?
   editor    User?    @relation(fields: [editorId], references: [id])
   note      String?
-  snapshot  Json?    // content at this revision
+  snapshot  Json? // content at this revision
   createdAt DateTime @default(now())
+
   @@index([articleId])
 }
 
 enum ReviewState {
-  pending   // sent to Copyleaks, waiting for the result
+  pending // sent to Copyleaks, waiting for the result
   completed // scored; `passed` says whether it met the pass mark
-  error     // the check could not run or failed; the author can run it again
+  error // the check could not run or failed; the author can run it again
 }
 
 /**
@@ -566,30 +572,30 @@ enum ReviewState {
  * Its id is the Copyleaks scanId. Every submission creates a new row; only the newest one counts.
  */
 model ArticleReview {
-  id          String      @id @default(cuid())
-  articleId   String
-  article     Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  state       ReviewState @default(pending)
+  id                String      @id @default(cuid())
+  articleId         String
+  article           Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  state             ReviewState @default(pending)
   /// Echoed back by Copyleaks in the webhook (developerPayload) so we know the call is really for this review.
-  secret      String
+  secret            String
   /// Share of the text matching other sources, 0-100 (Copyleaks aggregatedScore).
   plagiarismPercent Float?
   /// Share of the text classified as AI-generated, 0-100. Null when the detector could not run.
-  aiPercent   Float?
+  aiPercent         Float?
   /// The limit each result was judged against, as in force when the review finished.
-  maxPlagiarism Float?
-  maxAi       Float?
+  maxPlagiarism     Float?
+  maxAi             Float?
   /// Each result judged on its own. aiPassed is null when the AI check couldn't run.
-  plagiarismPassed Boolean?
-  aiPassed    Boolean?
+  plagiarismPassed  Boolean?
+  aiPassed          Boolean?
   /// Overall decision: plagiarismPassed and aiPassed must both hold.
-  passed      Boolean?
+  passed            Boolean?
   /// Legacy, no longer written: reviews used to be decided on a weighted combined score.
-  combinedScore Float?
-  passMark    Int?
-  error       String?
-  createdAt   DateTime    @default(now())
-  completedAt DateTime?
+  combinedScore     Float?
+  passMark          Int?
+  error             String?
+  createdAt         DateTime    @default(now())
+  completedAt       DateTime?
 
   @@index([articleId, createdAt])
 }
@@ -599,13 +605,13 @@ model ArticleReview {
 // ---------------------------------------------------------------------------
 
 model EditorialAssignment {
-  id         String    @id @default(cuid())
-  articleId  String    @unique
-  article    Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  editorId   String
-  editor     User      @relation("EditorAssignee", fields: [editorId], references: [id])
+  id          String    @id @default(cuid())
+  articleId   String    @unique
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editorId    String
+  editor      User      @relation("EditorAssignee", fields: [editorId], references: [id])
   scheduledAt DateTime?
-  createdAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
 }
 
 model Review {
@@ -616,9 +622,10 @@ model Review {
   reviewer   User     @relation("Reviewer", fields: [reviewerId], references: [id])
   // Double-blind: reviewer/author identities are hidden in the UI during the
   // review stage only; enforced at the query/permission layer, not here.
-  verdict    String   // approve | revise | reject
+  verdict    String // approve | revise | reject
   notes      String?
   createdAt  DateTime @default(now())
+
   @@index([articleId])
 }
 
@@ -670,13 +677,13 @@ model Follow {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      String   // publish | system | bid | payout | moderation
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // publish | system | bid | payout | moderation
   text      String
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  read      Boolean   @default(false)
+  createdAt DateTime  @default(now())
   emailedAt DateTime? // set when it went into an email (lib/email/outbox.ts), or made already set when it needs none
 
   @@index([userId, read])
@@ -687,7 +694,7 @@ model Notification {
 model EmailOutbox {
   id             String    @id @default(cuid())
   to             String
-  kind           String    // updates | invite_student | invite_staff | invite_owner
+  kind           String // updates | invite_student | invite_staff | invite_owner
   userId         String?
   subject        String
   html           String
@@ -697,7 +704,7 @@ model EmailOutbox {
   nextAttemptAt  DateTime  @default(now())
   sentAt         DateTime?
   failedAt       DateTime? // gave up
-  lastError      String?   // a short code from Resend, never an address
+  lastError      String? // a short code from Resend, never an address
   providerId     String?
   createdAt      DateTime  @default(now())
 
@@ -714,8 +721,8 @@ model AnalyticsEvent {
   article   Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  kind      String   // view | read_time_ping | click
-  value     Float?   // e.g. seconds for read_time_ping
+  kind      String // view | read_time_ping | click
+  value     Float? // e.g. seconds for read_time_ping
   createdAt DateTime @default(now())
 
   @@index([articleId, kind])
@@ -729,7 +736,7 @@ model RevenueLedger {
   articleId  String?
   type       LedgerEntryType
   gross      Decimal         @db.Decimal(12, 2)
-  feeApplied Decimal         @db.Decimal(12, 2) @default(0)
+  feeApplied Decimal         @default(0) @db.Decimal(12, 2)
   net        Decimal         @db.Decimal(12, 2)
   currency   String          @default("AUD")
   meta       Json?
@@ -746,28 +753,28 @@ model PlatformFeeConfig {
 }
 
 model Wallet {
-  id        String   @id @default(cuid())
-  userId    String   @unique
+  id              String   @id @default(cuid())
+  userId          String   @unique
   // No cascade: a user with wallet/balance history should never be silently
   // deletable — deletion must be blocked (matches every other financial
   // model below) rather than quietly destroying real balance records.
-  user      User     @relation(fields: [userId], references: [id])
-  balance   Decimal  @db.Decimal(12, 2) @default(0)
-  escrowHeld Decimal @db.Decimal(12, 2) @default(0)
-  currency  String   @default("AUD")
+  user            User     @relation(fields: [userId], references: [id])
+  balance         Decimal  @default(0) @db.Decimal(12, 2)
+  escrowHeld      Decimal  @default(0) @db.Decimal(12, 2)
+  currency        String   @default("AUD")
   stripeConnectId String?
-  updatedAt DateTime @updatedAt
+  updatedAt       DateTime @updatedAt
 }
 
 model Payout {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  amount    Decimal  @db.Decimal(12, 2)
-  currency  String   @default("AUD")
-  status    String   // pending | paid | failed
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  amount           Decimal  @db.Decimal(12, 2)
+  currency         String   @default("AUD")
+  status           String // pending | paid | failed
   stripeTransferId String?
-  createdAt DateTime @default(now())
+  createdAt        DateTime @default(now())
 
   @@index([userId])
 }
@@ -777,28 +784,29 @@ model Payout {
 // ---------------------------------------------------------------------------
 
 model Listing {
-  id           String    @id @default(cuid())
-  articleId    String
-  article      Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  slots        Int       @default(1)
-  saleType     String    @default("auction") // "auction" | "fixed" — author's chosen sale mode
-  floorPrice   Decimal   @db.Decimal(12, 2)   // auction: minimum bid. fixed: the sale price.
-  reservePrice Decimal?  @db.Decimal(12, 2)
+  id                String    @id @default(cuid())
+  articleId         String
+  article           Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  slots             Int       @default(1)
+  saleType          String    @default("auction") // "auction" | "fixed" — author's chosen sale mode
+  floorPrice        Decimal   @db.Decimal(12, 2) // auction: minimum bid. fixed: the sale price.
+  reservePrice      Decimal?  @db.Decimal(12, 2)
   allowedCategories String[] // brand-safety: categories permitted to bid
-  createdAt    DateTime  @default(now())
-  auctions     Auction[]
+  createdAt         DateTime  @default(now())
+  auctions          Auction[]
+
   @@index([articleId])
 }
 
 model Auction {
-  id        String        @id @default(cuid())
+  id        String             @id @default(cuid())
   listingId String?
-  listing   Listing?      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listing   Listing?           @relation(fields: [listingId], references: [id], onDelete: Cascade)
   type      AuctionType
-  status    AuctionStatus @default(open)
-  reserve   Decimal?      @db.Decimal(12, 2)
+  status    AuctionStatus      @default(open)
+  reserve   Decimal?           @db.Decimal(12, 2)
   endsAt    DateTime
-  createdAt DateTime      @default(now())
+  createdAt DateTime           @default(now())
   bids      Bid[]
   placement BrandingPlacement?
 
@@ -806,18 +814,18 @@ model Auction {
 }
 
 model Bid {
-  id            String    @id @default(cuid())
-  auctionId     String
-  auction       Auction   @relation(fields: [auctionId], references: [id], onDelete: Cascade)
-  bidderId      String
-  bidder        User      @relation(fields: [bidderId], references: [id])
-  amount        Decimal   @db.Decimal(12, 2)
-  autoBidCeiling Decimal? @db.Decimal(12, 2)
-  brandName     String?   // acquiring brand/company name (defaults to bidder)
-  changeRequest String?   // requested edits agreed as a term of the sale
-  removeMedia   Boolean   @default(false) // structured term: strip the author's media on transfer
-  status        BidStatus @default(active)
-  createdAt     DateTime  @default(now())
+  id             String    @id @default(cuid())
+  auctionId      String
+  auction        Auction   @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  bidderId       String
+  bidder         User      @relation(fields: [bidderId], references: [id])
+  amount         Decimal   @db.Decimal(12, 2)
+  autoBidCeiling Decimal?  @db.Decimal(12, 2)
+  brandName      String? // acquiring brand/company name (defaults to bidder)
+  changeRequest  String? // requested edits agreed as a term of the sale
+  removeMedia    Boolean   @default(false) // structured term: strip the author's media on transfer
+  status         BidStatus @default(active)
+  createdAt      DateTime  @default(now())
 
   @@index([auctionId, status])
   @@index([bidderId])
@@ -890,13 +898,13 @@ model ExchangeOpportunity {
 
   // Recorded once a deal is struck — stands in for Connect's Negotiation +
   // Commercial Agreement + MYHitch Approval stages.
-  agreedBrandName String?
-  agreedValue     Decimal?  @db.Decimal(12, 2)
-  agreedTerms     String?
-  creativeAsset   Json?     // logo/brand asset reference, placement notes
-  resolvedById    String?
-  resolvedBy      User?     @relation("ExchangeResolvedBy", fields: [resolvedById], references: [id])
-  resolvedAt      DateTime?
+  agreedBrandName   String?
+  agreedValue       Decimal?  @db.Decimal(12, 2)
+  agreedTerms       String?
+  creativeAsset     Json? // logo/brand asset reference, placement notes
+  resolvedById      String?
+  resolvedBy        User?     @relation("ExchangeResolvedBy", fields: [resolvedById], references: [id])
+  resolvedAt        DateTime?
   /// when MYHitch NexBoard approved or rejected the submission (plan 13zz11)
   nexboardDecidedAt DateTime?
 
@@ -910,7 +918,9 @@ model ExchangeOpportunity {
   @@index([authorId])
 }
 
-/** Append-only audit trail — every action taken on an opportunity. */
+/**
+ * Append-only audit trail — every action taken on an opportunity.
+ */
 model ExchangeOpportunityEvent {
   id            String              @id @default(cuid())
   opportunityId String
@@ -925,19 +935,20 @@ model ExchangeOpportunityEvent {
 }
 
 model BrandingPlacement {
-  id         String          @id @default(cuid())
-  articleId  String
-  article    Article         @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  auctionId  String          @unique
-  auction    Auction         @relation(fields: [auctionId], references: [id], onDelete: Cascade)
-  campaignId String?
-  campaign   Campaign?       @relation(fields: [campaignId], references: [id])
-  brandId    String
-  creativeAsset Json?        // logo, banner copy, product refs
-  status     PlacementStatus @default(pending_acceptance)
-  liveFrom   DateTime?
-  liveUntil  DateTime?
-  createdAt  DateTime        @default(now())
+  id            String          @id @default(cuid())
+  articleId     String
+  article       Article         @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  auctionId     String          @unique
+  auction       Auction         @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  campaignId    String?
+  campaign      Campaign?       @relation(fields: [campaignId], references: [id])
+  brandId       String
+  creativeAsset Json? // logo, banner copy, product refs
+  status        PlacementStatus @default(pending_acceptance)
+  liveFrom      DateTime?
+  liveUntil     DateTime?
+  createdAt     DateTime        @default(now())
+
   @@index([articleId])
 }
 
@@ -949,7 +960,7 @@ model DisputeTicket {
   id        String        @id @default(cuid())
   userId    String
   user      User          @relation(fields: [userId], references: [id])
-  subject   String        // article id / title
+  subject   String // article id / title
   reason    String
   justify   String
   status    DisputeStatus @default(open)
@@ -968,13 +979,14 @@ model DisputeTicket {
 
 model ModerationFlag {
   id         String   @id @default(cuid())
-  targetType String   // article | comment
+  targetType String // article | comment
   targetId   String
   reason     String
   /// Who reported it (null for older rows): one open report per person and target.
   reporterId String?
   resolved   Boolean  @default(false)
   createdAt  DateTime @default(now())
+
   @@index([targetType, targetId, resolved])
 }
 
@@ -1002,13 +1014,13 @@ model StaffAuditLog {
 }
 
 model ProvenanceRecord {
-  id            String   @id @default(cuid())
-  articleId     String   @unique
-  article       Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  c2paManifest  Json?    // signed content-credentials manifest
+  id             String   @id @default(cuid())
+  articleId      String   @unique
+  article        Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  c2paManifest   Json? // signed content-credentials manifest
   timestampToken String? // RFC-3161 token
-  watermarkId   String?
-  createdAt     DateTime @default(now())
+  watermarkId    String?
+  createdAt      DateTime @default(now())
 }
 
 // ---------------------------------------------------------------------------
@@ -1016,18 +1028,18 @@ model ProvenanceRecord {
 // ---------------------------------------------------------------------------
 
 model PlatformIdentity {
-  id         String   @id @default(cuid())
-  userId     String   @unique
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  myhitchId  String   @unique // canonical id from the central IdP
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  myhitchId String   @unique // canonical id from the central IdP
+  createdAt DateTime @default(now())
 }
 
 model Entitlement {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  key       String   // e.g. "mart.brand", "jetnrest.partner"
+  key       String // e.g. "mart.brand", "jetnrest.partner"
   sourceApp String
   createdAt DateTime @default(now())
 
@@ -1036,10 +1048,10 @@ model Entitlement {
 
 model AttributionEvent {
   id         String   @id @default(cuid())
-  sourceApp  String   // mart | jetnrest | pass | nexus
+  sourceApp  String // mart | jetnrest | pass | nexus
   articleId  String?
   authorId   String?
-  action     String   // click | purchase | booking
+  action     String // click | purchase | booking
   value      Decimal? @db.Decimal(12, 2)
   commission Decimal? @db.Decimal(12, 2)
   createdAt  DateTime @default(now())
@@ -1049,9 +1061,10 @@ model EmbedInstance {
   id        String   @id @default(cuid())
   articleId String
   article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  embedType String   // mart | jetnrest | pass | nexus | consulting | donations
+  embedType String // mart | jetnrest | pass | nexus | consulting | donations
   config    Json?
   createdAt DateTime @default(now())
+
   @@index([articleId])
 }
 
@@ -1061,14 +1074,16 @@ model EmbedInstance {
 model NexboardReview {
   articleId      String    @id
   article        Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  status         String    // approved | rejected
+  status         String // approved | rejected
   reasons        Json      @default("[]") // plain sentences for the writer
   reviewedAt     DateTime  @default(now())
-  notifiedStatus String?   // the last decision the writer was told about
+  notifiedStatus String? // the last decision the writer was told about
   notifiedAt     DateTime?
 }
 
-/** Where a university's Lens Academic request stands. MYHitch NexBoard decides it. */
+/**
+ * Where a university's Lens Academic request stands. MYHitch NexBoard decides it.
+ */
 enum AcademicRequestStatus {
   pending
   approved
@@ -1116,7 +1131,9 @@ model AcademicAccessRequest {
   @@index([requestedById])
 }
 
-/** Whether writers are offered a template on the picker. NexBoard sets it (plan 13zz11). */
+/**
+ * Whether writers are offered a template on the picker. NexBoard sets it (plan 13zz11).
+ */
 enum TemplateStatus {
   live
   retired
@@ -1185,61 +1202,61 @@ enum InstitutionRole {
 
 /// One university (or college or research institute) on Lens Academic. Made from an approved request.
 model Institution {
-  id                   String                 @id @default(cuid())
-  slug                 String                 @unique
-  name                 String
-  type                 String // university | college | research_institute | other
-  website              String
-  country              String
-  status               InstitutionStatus      @default(pending_owner)
+  id                       String                 @id @default(cuid())
+  slug                     String                 @unique
+  name                     String
+  type                     String // university | college | research_institute | other
+  website                  String
+  country                  String
+  status                   InstitutionStatus      @default(pending_owner)
   /// NexBoard's note with the last status change (shown to the owner on a suspension).
-  statusNote           String?
-  trustLevel           InstitutionTrust       @default(new)
-  plan                 InstitutionPlan        @default(pilot)
-  planStartedAt        DateTime?
+  statusNote               String?
+  trustLevel               InstitutionTrust       @default(new)
+  plan                     InstitutionPlan        @default(pilot)
+  planStartedAt            DateTime?
   /// When the plan (or the free pilot) ends; renewals are due then.
-  planEndsAt           DateTime?
+  planEndsAt               DateTime?
   /// Publishing rules, set by the owner and admins.
-  studentsNeedApproval Boolean                @default(true)
-  staffNeedApproval    Boolean                @default(false)
+  studentsNeedApproval     Boolean                @default(true)
+  staffNeedApproval        Boolean                @default(false)
   /// Student sign-in: students joining by a student domain wait for an owner or admin to approve them.
-  studentsJoinNeedApproval Boolean            @default(false)
+  studentsJoinNeedApproval Boolean                @default(false)
   /// False: articles stay in the Lens Academic feed. True: they also show on public Lens.
-  showOnPublicLens     Boolean                @default(false)
+  showOnPublicLens         Boolean                @default(false)
   /// The public profile page.
-  about                String?
-  logoUrl              String?
+  about                    String?
+  logoUrl                  String?
   /// The yearly re-check of the domain and owner.
-  recheckDueAt         DateTime?
+  recheckDueAt             DateTime?
   /// Quota alerts already sent, by "metric:YYYY-MM", so each goes once a month.
-  alertsSent           Json?
+  alertsSent               Json?
   /// Student Research Studio: AI uses (assistant + paper health AI checks) each student gets a month; staff get double.
-  studentAiAllowance   Int                    @default(40)
+  studentAiAllowance       Int                    @default(40)
   /// Phase 5: the consortium it belongs to, and the single sign-on connection the MYHitch portal offers its people
   /// (an Auth0 connection name such as "uni-edu-au-saml"; set by NexBoard once the connection exists).
-  consortiumId     String?
-  consortium       Consortium? @relation(fields: [consortiumId], references: [id], onDelete: SetNull)
-  ssoConnection    String?
+  consortiumId             String?
+  consortium               Consortium?            @relation(fields: [consortiumId], references: [id], onDelete: SetNull)
+  ssoConnection            String?
   /// Stripe customer for its invoices (Lens's own Stripe account).
-  stripeCustomerId String?
-  requestId            String?                @unique
-  request              AcademicAccessRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
-  createdAt            DateTime               @default(now())
-  updatedAt            DateTime               @updatedAt
+  stripeCustomerId         String?
+  requestId                String?                @unique
+  request                  AcademicAccessRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  createdAt                DateTime               @default(now())
+  updatedAt                DateTime               @updatedAt
 
-  domains     InstitutionDomain[]
-  members     InstitutionMember[]
-  invites     InstitutionInvite[]
-  departments Department[]
-  articles    Article[]
-  tickets     SupportTicket[]
-  researchPapers ResearchPaper[]
-  reviewCircles  ReviewCircle[]
-  studentEvents  StudentEvent[]
-  mentorRequests MentorRequest[]
+  domains             InstitutionDomain[]
+  members             InstitutionMember[]
+  invites             InstitutionInvite[]
+  departments         Department[]
+  articles            Article[]
+  tickets             SupportTicket[]
+  researchPapers      ResearchPaper[]
+  reviewCircles       ReviewCircle[]
+  studentEvents       StudentEvent[]
+  mentorRequests      MentorRequest[]
   supervisionRequests SupervisionRequest[]
-  invoices    InstitutionInvoice[]
-  researchContacts ResearchContact[]
+  invoices            InstitutionInvoice[]
+  researchContacts    ResearchContact[]
 
   @@index([status])
   @@index([consortiumId])
@@ -1265,32 +1282,32 @@ model InstitutionDomain {
 }
 
 model InstitutionMember {
-  id            String          @id @default(cuid())
-  institutionId String
-  institution   Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  userId        String
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role          InstitutionRole
+  id                 String          @id @default(cuid())
+  institutionId      String
+  institution        Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role               InstitutionRole
   /// Editors review this department's articles; staff and students write for it.
-  departmentId  String?
-  department    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  departmentId       String?
+  department         Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   /// "owner_invite" | "invite" | "domain"
-  joinedVia     String
+  joinedVia          String
   /// Student Research Studio: staff who offer to mentor students, and on what.
-  mentor        Boolean         @default(false)
-  mentorTopics  String[]        @default([])
+  mentor             Boolean         @default(false)
+  mentorTopics       String[]        @default([])
   /// Lecturers: whether students may request them as a supervisor now, and the research areas shown to students.
-  acceptingStudents Boolean     @default(true)
-  researchAreas String[]        @default([])
+  acceptingStudents  Boolean         @default(true)
+  researchAreas      String[]        @default([])
   /// Set when an admin removed them: they are no longer a member, and joining by domain won't add them back.
-  removedAt     DateTime?
+  removedAt          DateTime?
   /// Joined by a student domain while the institution asks to approve new students: no access until approved.
-  pendingApproval    Boolean   @default(false)
+  pendingApproval    Boolean         @default(false)
   /// Student sign-in: when they finished the first-sign-in welcome, and their level of study.
   studentOnboardedAt DateTime?
   studyLevel         String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
   @@unique([institutionId, userId])
   @@index([userId])
@@ -1436,29 +1453,29 @@ model ResearchContact {
 
 /// A research paper a student (or any member) writes in the Research Studio. Sent to publishing as an Article draft.
 model ResearchPaper {
-  id             String       @id @default(cuid())
+  id             String        @id @default(cuid())
   ownerId        String
-  owner          User         @relation("ResearchPaperOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  owner          User          @relation("ResearchPaperOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   /// The owner's institution when the paper was started (supervisors and the cohort view come from it).
   institutionId  String?
-  institution    Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  institution    Institution?  @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   title          String
   /// Template id (lib/research/templates.ts), e.g. "imrad".
   paperType      String
-  abstract       String       @default("")
-  keywords       String[]     @default([])
+  abstract       String        @default("")
+  keywords       String[]      @default([])
   /// [{ id, heading, html }] in the template's order.
   sections       Json
   /// [{ id, kind: "figure" | "table", label, caption, imageUrl?, rows? }]
-  figures        Json         @default("[]")
+  figures        Json          @default("[]")
   /// apa | harvard | mla | ieee | chicago | vancouver
-  citationStyle  String       @default("apa")
+  citationStyle  String        @default("apa")
   /// A licence code from lib/licenses.ts.
-  license        String       @default("cc_by")
+  license        String        @default("cc_by")
   /// Held back from publishing until this date (e.g. a thesis under a patent embargo).
   embargoUntil   DateTime?
   /// draft | in_review | approved | sent
-  status         String       @default("draft")
+  status         String        @default("draft")
   /// The student's own words on how AI helped; the tools used are listed from AiUseLog.
   aiStatement    String?
   aiDeclaredAt   DateTime?
@@ -1469,23 +1486,23 @@ model ResearchPaper {
   circleId       String?
   circle         ReviewCircle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
   /// The Article draft made when it was sent to publishing.
-  articleId      String?      @unique
-  article        Article?     @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  articleId      String?       @unique
+  article        Article?      @relation(fields: [articleId], references: [id], onDelete: SetNull)
   /// e.g. "Best student paper 2026", given by the institution.
   award          String?
   awardedAt      DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
-  references    PaperReference[]
-  versions      PaperVersion[]
-  members       PaperMember[]
-  comments      PaperComment[]
-  files         PaperFile[]
-  healthReports PaperHealthReport[]
-  peerReviews   PeerReview[]
-  aiUses        AiUseLog[]
-  eventEntries  StudentEventEntry[]
+  references          PaperReference[]
+  versions            PaperVersion[]
+  members             PaperMember[]
+  comments            PaperComment[]
+  files               PaperFile[]
+  healthReports       PaperHealthReport[]
+  peerReviews         PeerReview[]
+  aiUses              AiUseLog[]
+  eventEntries        StudentEventEntry[]
   supervisionRequests SupervisionRequest[]
 
   @@index([ownerId])
@@ -1847,19 +1864,19 @@ model SubscriptionEvent {
 /// One paid invoice of a Lens plan subscription on Lens's own Stripe account, copied from the billing webhook
 /// (invoice.paid). The id is a hash of Stripe's invoice id, never the id itself.
 model SubscriptionPayment {
-  id             String           @id
-  subscriptionId String
-  plan           PlanCode
-  interval       BillingInterval?
-  grossCents     Int
-  taxCents       Int              @default(0)
-  currency       String           @default("AUD")
-  paidAt         DateTime
+  id              String           @id
+  subscriptionId  String
+  plan            PlanCode
+  interval        BillingInterval?
+  grossCents      Int
+  taxCents        Int              @default(0)
+  currency        String           @default("AUD")
+  paidAt          DateTime
   /// What Stripe charged for the payment, in cents; null when it could not be read.
   processingCents Int?
   /// A hash of the PaymentIntent that paid it (never the id itself), to find it again when it is refunded.
-  paymentRef     String?
-  recordedAt     DateTime         @default(now())
+  paymentRef      String?
+  recordedAt      DateTime         @default(now())
 
   @@index([recordedAt])
   @@index([paymentRef])
@@ -1994,11 +2011,11 @@ model SupervisionRequest {
   updatedAt      DateTime       @updatedAt
 
   messages SupervisionMessage[]
+  // Also a partial unique index, kept in SQL only (Prisma can't express it): one pending or accepted request per
+  // student and lecturer. See migration 20261225000000_p2_audit_and_account.
 
   @@index([lecturerId, status])
   @@index([studentId, status])
-  // Also a partial unique index, kept in SQL only (Prisma can't express it): one pending or accepted request per
-  // student and lecturer. See migration 20261225000000_p2_audit_and_account.
 }
 
 model SupervisionMessage {
@@ -2012,4 +2029,54 @@ model SupervisionMessage {
 
   @@index([requestId, createdAt])
   @@index([authorId])
+}
+
+// ---------------------------------------------------------------------------
+// MYHitch Lens Business magazine (lib/businessMagazine.ts)
+// ---------------------------------------------------------------------------
+
+/// Where a company's page for one Business magazine issue is: being designed, waiting for MYHitch, sent back with a
+/// note, or approved for the issue.
+enum BusinessPageStatus {
+  draft
+  submitted
+  changes_requested
+  approved
+}
+
+/// One issue of the MYHitch Lens Business magazine: a calendar month ("2027-01"). Lens builds it from the pages that
+/// Lens Business companies design in their Edit Studio; MYHitch staff approve each page and then release the issue.
+model BusinessIssue {
+  id           String                 @id @default(cuid())
+  /// The issue's month, "YYYY-MM" (UTC), as the monthly Lens magazine (lib/magazine.ts issueOf).
+  month        String                 @unique
+  /// The cover title staff give it when releasing; null until then.
+  title        String?
+  releasedAt   DateTime?
+  releasedById String?
+  createdAt    DateTime               @default(now())
+  pages        BusinessMagazinePage[]
+}
+
+/// A company's own, fully designed page in one Business magazine issue. The design is the Edit Studio's JSON
+/// (lib/businessPageDesign.ts), checked on the server before it is saved.
+model BusinessMagazinePage {
+  id           String             @id @default(cuid())
+  orgId        String
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  issueId      String
+  issue        BusinessIssue      @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  design       Json
+  status       BusinessPageStatus @default(draft)
+  /// What MYHitch asked to change (status changes_requested).
+  reviewNote   String?
+  updatedById  String?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedById String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([orgId, issueId])
+  @@index([issueId, status])
 }

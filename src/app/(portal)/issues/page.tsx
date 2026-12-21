@@ -11,6 +11,9 @@ export default async function IssuesPage() {
     <div className="mx-auto max-w-6xl px-6 py-8">
       <h1 className="text-2xl font-bold">MYHitch Lens Magazine</h1>
       <p className="mt-1 text-sm opacity-70">Every issue, designed by the MYHitch team from the stories published on Lens.</p>
+      <Link href="/issues/business" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
+        MYHitch Lens Business magazine: pages designed by the companies on Lens Business →
+      </Link>
       {!issues.length ? (
         <p className="mt-10 rounded-xl border border-dashed p-10 text-center text-sm opacity-70">The first designed issue is on its way.</p>
       ) : (

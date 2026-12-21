@@ -101,6 +101,14 @@ const NAV_LINKS: NavLink[] = [
     group: "Dashboard",
     roles: ["corporate"],
   },
+  // Lens Business: the company's own page in the monthly Business magazine (lib/businessMagazine.ts)
+  {
+    href: "/company/magazine-page",
+    label: "Magazine Page Studio",
+    icon: <PencilIcon className={navIcon} />,
+    group: "Dashboard",
+    roles: ["corporate"],
+  },
   {
     href: "/explore",
     label: "Search Articles",
@@ -190,6 +198,13 @@ const NAV_LINKS: NavLink[] = [
     href: "/magazine",
     label: "Magazine Curation",
     icon: <BookIcon className={navIcon} />,
+    group: "Editorial",
+    roles: ["editor", "admin"],
+  },
+  {
+    href: "/magazine/business",
+    label: "Business Magazine",
+    icon: <BriefcaseIcon className={navIcon} />,
     group: "Editorial",
     roles: ["editor", "admin"],
   },

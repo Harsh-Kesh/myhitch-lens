@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { studioSummary } from "@/lib/businessMagazine";
 import { prisma } from "@/lib/prisma";
 import {
   getCompanyOverview,
@@ -21,10 +22,11 @@ export default async function CompanyPage() {
 
   const overview = await getCompanyOverview();
 
-  const [articles, reviewQueue] = await Promise.all([
+  const [articles, reviewQueue, magazine] = await Promise.all([
     overview.can.write ? listMyCompanyArticles() : Promise.resolve([]),
     overview.can.review ? listCompanyReviewQueue() : Promise.resolve([]),
+    studioSummary(session.user.id),
   ]);
 
-  return <CompanyDashboard overview={overview} articles={articles} reviewQueue={reviewQueue} />;
+  return <CompanyDashboard overview={overview} articles={articles} reviewQueue={reviewQueue} magazine={magazine} />;
 }

@@ -1,0 +1,384 @@
+import "server-only";
+
+import type { BusinessPageStatus } from "@/generated/prisma/client";
+
+import { parseDesign, starterDesign, submitProblems, type PageDesign } from "@/lib/businessPageDesign";
+import { getOrgSeatCapacity } from "@/lib/entitlements";
+import { issueOf, issueOffsetFrom } from "@/lib/magazine";
+import { prisma } from "@/lib/prisma";
+import { ownStoragePublicPrefix } from "@/lib/storage";
+
+/**
+ * The MYHitch Lens Business magazine. Lens builds it itself, one issue a calendar month:
+ *  - a Lens Business company designs its own page for the open issue in the Edit Studio (/company/magazine-page);
+ *    the owner and the company's editors may edit it, authors only see it;
+ *  - it sends the page to MYHitch, and staff approve it or send it back with a note (/magazine/business);
+ *  - staff release the issue, and readers see the approved pages as a flipbook (/issues/business).
+ * After an issue is released its pages are kept as they were; the company designs a new page for the next issue
+ * (it can start from a copy of its last one).
+ */
+
+export type Result<T = object> = { error: string } | ({ ok: true } & T);
+
+// ---------------------------------------------------------------------------
+// Issues
+// ---------------------------------------------------------------------------
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const isMonth = (v: unknown): v is string => typeof v === "string" && MONTH_RE.test(v);
+
+/** "January 2027" for "2027-01". */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return issueOf(new Date(Date.UTC(y, m - 1, 1))).label;
+}
+
+/**
+ * The issue companies are designing for now: this month's, or once that one is released, the first month after it
+ * that is not.
+ */
+export async function openIssueMonth(now = new Date()): Promise<string> {
+  const months = Array.from({ length: 13 }, (_, i) => issueOffsetFrom(now, i).issueId);
+  const released = await prisma.businessIssue.findMany({ where: { month: { in: months }, releasedAt: { not: null } }, select: { month: true } });
+  const done = new Set(released.map((r) => r.month));
+  return months.find((m) => !done.has(m)) ?? months[months.length - 1];
+}
+
+async function ensureIssue(month: string) {
+  return prisma.businessIssue.upsert({ where: { month }, update: {}, create: { month }, select: { id: true, month: true, releasedAt: true, title: true } });
+}
+
+// ---------------------------------------------------------------------------
+// Who may do what
+// ---------------------------------------------------------------------------
+
+/** An uploaded image Lens itself stored (Supabase Storage, or public/uploads in local development). */
+export function isOwnImage(url: string): boolean {
+  const prefix = ownStoragePublicPrefix();
+  if (prefix && url.startsWith(prefix)) return true;
+  return /^\/uploads\/[\w.-]+$/.test(url);
+}
+
+export interface StudioAccess {
+  orgId: string;
+  orgName: string;
+  /** The company's owner holds an active Lens Business plan. */
+  onBusiness: boolean;
+  /** Owner or editor: may change and send the page. */
+  canEdit: boolean;
+  role: "owner" | "editor" | "author";
+}
+
+/** The company [userId] belongs to and what they may do with its magazine page; null when they are in none. */
+export async function studioAccess(userId: string): Promise<StudioAccess | null> {
+  const m = await prisma.orgMembership.findFirst({
+    where: { userId },
+    select: { orgId: true, isAdmin: true, orgRole: true, org: { select: { name: true } } },
+  });
+  if (!m) return null;
+  const { onBusiness } = await getOrgSeatCapacity(m.orgId);
+  const role = m.isAdmin || m.orgRole === "owner" ? "owner" : m.orgRole === "editor" ? "editor" : "author";
+  return { orgId: m.orgId, orgName: m.org.name, onBusiness, canEdit: onBusiness && role !== "author", role };
+}
+
+// ---------------------------------------------------------------------------
+// The company's side (Edit Studio)
+// ---------------------------------------------------------------------------
+
+export interface StudioPage {
+  month: string;
+  label: string;
+  status: BusinessPageStatus | "new";
+  design: PageDesign;
+  reviewNote: string | null;
+  updatedAt: string | null;
+  submittedAt: string | null;
+}
+
+export interface StudioState {
+  access: StudioAccess;
+  page: StudioPage;
+  /** The company's earlier pages, newest first (released issues and any not yet released). */
+  history: { month: string; label: string; status: BusinessPageStatus; released: boolean }[];
+  /** The most recent earlier design, to start the new issue from. */
+  lastDesign: PageDesign | null;
+}
+
+const readDesign = (raw: unknown) => parseDesign(raw, isOwnImage);
+
+export async function getStudioState(userId: string): Promise<StudioState | null> {
+  const access = await studioAccess(userId);
+  if (!access) return null;
+  const month = await openIssueMonth();
+  const [current, earlier] = await Promise.all([
+    prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } } }),
+    prisma.businessMagazinePage.findMany({
+      where: { orgId: access.orgId, issue: { month: { not: month } } },
+      orderBy: { issue: { month: "desc" } },
+      take: 24,
+      select: { status: true, design: true, issue: { select: { month: true, releasedAt: true } } },
+    }),
+  ]);
+  return {
+    access,
+    page: {
+      month,
+      label: monthLabel(month),
+      status: current?.status ?? "new",
+      design: current ? readDesign(current.design) : starterDesign(access.orgName),
+      reviewNote: current?.reviewNote ?? null,
+      updatedAt: current?.updatedAt.toISOString() ?? null,
+      submittedAt: current?.submittedAt?.toISOString() ?? null,
+    },
+    history: earlier.map((p) => ({ month: p.issue.month, label: monthLabel(p.issue.month), status: p.status, released: !!p.issue.releasedAt })),
+    lastDesign: earlier[0] ? readDesign(earlier[0].design) : null,
+  };
+}
+
+/** What the company dashboard shows about the magazine page: the open issue and where the page is. */
+export async function studioSummary(userId: string): Promise<{ label: string; status: BusinessPageStatus | "new"; onBusiness: boolean; canEdit: boolean } | null> {
+  const access = await studioAccess(userId);
+  if (!access) return null;
+  const month = await openIssueMonth();
+  const page = await prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } }, select: { status: true } });
+  return { label: monthLabel(month), status: page?.status ?? "new", onBusiness: access.onBusiness, canEdit: access.canEdit };
+}
+
+async function editableIssue(userId: string): Promise<Result<{ access: StudioAccess; issueId: string; month: string }>> {
+  const access = await studioAccess(userId);
+  if (!access) return { error: "You're not part of a company." };
+  if (!access.onBusiness) return { error: "Your own magazine page is part of Lens Business." };
+  if (!access.canEdit) return { error: "Only your company's owner and editors can change the magazine page." };
+  const issue = await ensureIssue(await openIssueMonth());
+  if (issue.releasedAt) return { error: "This issue has just been released. Reload the page to design the next one." };
+  return { ok: true, access, issueId: issue.id, month: issue.month };
+}
+
+/**
+ * Save the design for the open issue. A page MYHitch is reviewing or has approved goes back to draft when it
+ * changes, so nothing reaches the magazine that MYHitch hasn't seen.
+ */
+export async function savePageDesign(userId: string, raw: unknown): Promise<Result<{ design: PageDesign; status: BusinessPageStatus }>> {
+  const target = await editableIssue(userId);
+  if ("error" in target) return target;
+  const design = readDesign(raw);
+  const existing = await prisma.businessMagazinePage.findUnique({
+    where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
+    select: { design: true, status: true },
+  });
+  const changed = !existing || JSON.stringify(readDesign(existing.design)) !== JSON.stringify(design);
+  const status: BusinessPageStatus = !existing ? "draft" : changed && existing.status !== "changes_requested" ? "draft" : existing.status;
+  await prisma.businessMagazinePage.upsert({
+    where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
+    create: { orgId: target.access.orgId, issueId: target.issueId, design: design as object, status: "draft", updatedById: userId },
+    update: changed ? { design: design as object, status, updatedById: userId, ...(status === "draft" ? { submittedAt: null } : {}) } : {},
+  });
+  return { ok: true, design, status };
+}
+
+/** Send the open issue's page to MYHitch for review (saving [raw] first). */
+export async function submitPage(userId: string, raw: unknown): Promise<Result<{ design: PageDesign }>> {
+  const saved = await savePageDesign(userId, raw);
+  if ("error" in saved) return saved;
+  const problems = submitProblems(saved.design);
+  if (problems.length) return { error: problems.join(" ") };
+  const target = await editableIssue(userId);
+  if ("error" in target) return target;
+  await prisma.businessMagazinePage.update({
+    where: { orgId_issueId: { orgId: target.access.orgId, issueId: target.issueId } },
+    data: { status: "submitted", submittedAt: new Date(), reviewNote: null },
+  });
+  return { ok: true, design: saved.design };
+}
+
+/** Take a page MYHitch hasn't reviewed yet back to draft, to keep working on it. */
+export async function withdrawPage(userId: string): Promise<Result> {
+  const target = await editableIssue(userId);
+  if ("error" in target) return target;
+  const { count } = await prisma.businessMagazinePage.updateMany({
+    where: { orgId: target.access.orgId, issueId: target.issueId, status: "submitted" },
+    data: { status: "draft", submittedAt: null },
+  });
+  return count ? { ok: true } : { error: "There's no page waiting for review." };
+}
+
+/** A company's page for one issue, for its own members to look back at. */
+export async function getOwnPage(userId: string, month: string): Promise<{ design: PageDesign; orgName: string } | null> {
+  if (!isMonth(month)) return null;
+  const access = await studioAccess(userId);
+  if (!access) return null;
+  const page = await prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } }, select: { design: true } });
+  return page ? { design: readDesign(page.design), orgName: access.orgName } : null;
+}
+
+// ---------------------------------------------------------------------------
+// MYHitch's side (review and release)
+// ---------------------------------------------------------------------------
+
+export interface ReviewPage {
+  id: string;
+  orgName: string;
+  status: BusinessPageStatus;
+  design: PageDesign;
+  reviewNote: string | null;
+  submittedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ReviewIssue {
+  month: string;
+  label: string;
+  title: string | null;
+  releasedAt: string | null;
+  pages: ReviewPage[];
+}
+
+export async function getReviewIssue(month: string): Promise<ReviewIssue> {
+  const issue = await prisma.businessIssue.findUnique({ where: { month }, select: { title: true, releasedAt: true } });
+  const pages = await prisma.businessMagazinePage.findMany({
+    where: { issue: { month } },
+    orderBy: [{ submittedAt: "asc" }, { updatedAt: "asc" }],
+    select: { id: true, status: true, design: true, reviewNote: true, submittedAt: true, updatedAt: true, org: { select: { name: true } } },
+  });
+  return {
+    month,
+    label: monthLabel(month),
+    title: issue?.title ?? null,
+    releasedAt: issue?.releasedAt?.toISOString() ?? null,
+    pages: pages.map((p) => ({
+      id: p.id,
+      orgName: p.org.name,
+      status: p.status,
+      design: readDesign(p.design),
+      reviewNote: p.reviewNote,
+      submittedAt: p.submittedAt?.toISOString() ?? null,
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+  };
+}
+
+/** The company's owner and editors, who hear about MYHitch's decisions. */
+async function pageManagers(orgId: string): Promise<string[]> {
+  const rows = await prisma.orgMembership.findMany({ where: { orgId, OR: [{ isAdmin: true }, { orgRole: { in: ["owner", "editor"] } }] }, select: { userId: true } });
+  return [...new Set(rows.map((r) => r.userId))];
+}
+
+/** Staff: approve a page for its issue, or send it back with a note. Only pages of unreleased issues. */
+export async function reviewPage(staffId: string, pageId: string, decision: "approve" | "changes", note: string): Promise<Result> {
+  const page = await prisma.businessMagazinePage.findUnique({
+    where: { id: pageId },
+    select: { orgId: true, status: true, issue: { select: { month: true, releasedAt: true } } },
+  });
+  if (!page) return { error: "Page not found." };
+  if (page.issue.releasedAt) return { error: "This issue has been released; its pages can't change." };
+  if (page.status === "draft") return { error: "The company hasn't sent this page yet." };
+  const text = note.trim().slice(0, 1000);
+  if (decision === "changes" && !text) return { error: "Say what the company should change." };
+
+  await prisma.businessMagazinePage.update({
+    where: { id: pageId },
+    data: { status: decision === "approve" ? "approved" : "changes_requested", reviewNote: decision === "approve" ? null : text, reviewedAt: new Date(), reviewedById: staffId },
+  });
+  const label = monthLabel(page.issue.month);
+  const message =
+    decision === "approve"
+      ? `Your page for the ${label} MYHitch Lens Business magazine was approved. It goes out when the issue is released.`
+      : `MYHitch asked for changes to your ${label} Business magazine page: ${text}`;
+  const managers = await pageManagers(page.orgId);
+  if (managers.length) await prisma.notification.createMany({ data: managers.map((userId) => ({ userId, type: "moderation", text: message })) });
+  return { ok: true };
+}
+
+/** Staff: release an issue with its approved pages. Pages that weren't approved stay out of it. */
+export async function releaseIssue(staffId: string, month: string, title: string): Promise<Result> {
+  if (!isMonth(month)) return { error: "Unknown issue." };
+  const issue = await prisma.businessIssue.findUnique({ where: { month }, select: { id: true, releasedAt: true } });
+  if (!issue) return { error: "No company has designed a page for this issue yet." };
+  if (issue.releasedAt) return { error: "This issue is already released." };
+  const approved = await prisma.businessMagazinePage.findMany({ where: { issueId: issue.id, status: "approved" }, select: { orgId: true } });
+  if (!approved.length) return { error: "Approve at least one page before releasing the issue." };
+
+  const { count } = await prisma.businessIssue.updateMany({
+    where: { id: issue.id, releasedAt: null },
+    data: { releasedAt: new Date(), releasedById: staffId, title: title.trim().slice(0, 120) || `MYHitch Lens Business · ${monthLabel(month)}` },
+  });
+  if (!count) return { error: "This issue is already released." };
+
+  const managers = (await Promise.all(approved.map((p) => pageManagers(p.orgId)))).flat();
+  const text = `The ${monthLabel(month)} MYHitch Lens Business magazine is out, with your page in it.`;
+  if (managers.length) await prisma.notification.createMany({ data: [...new Set(managers)].map((userId) => ({ userId, type: "publish", text })) });
+  return { ok: true };
+}
+
+/** Months staff can look at: the open issue, any issue with pages, newest first. */
+export async function reviewMonths(): Promise<{ month: string; label: string; released: boolean; waiting: number }[]> {
+  const open = await openIssueMonth();
+  const issues = await prisma.businessIssue.findMany({
+    orderBy: { month: "desc" },
+    take: 36,
+    select: { month: true, releasedAt: true, _count: { select: { pages: { where: { status: "submitted" } } } } },
+  });
+  const rows = issues.map((i) => ({ month: i.month, label: monthLabel(i.month), released: !!i.releasedAt, waiting: i._count.pages }));
+  if (!rows.some((r) => r.month === open)) rows.unshift({ month: open, label: monthLabel(open), released: false, waiting: 0 });
+  return rows.sort((a, b) => b.month.localeCompare(a.month));
+}
+
+// ---------------------------------------------------------------------------
+// Readers
+// ---------------------------------------------------------------------------
+
+export interface ReleasedIssueSummary {
+  month: string;
+  label: string;
+  title: string;
+  pages: number;
+}
+
+export interface ReleasedIssue {
+  month: string;
+  label: string;
+  title: string;
+  pages: { orgName: string; design: PageDesign }[];
+}
+
+const approvedOrder = [{ reviewedAt: "asc" as const }, { id: "asc" as const }];
+
+export async function listReleasedIssues(): Promise<ReleasedIssueSummary[]> {
+  const issues = await prisma.businessIssue.findMany({
+    where: { releasedAt: { not: null } },
+    orderBy: { month: "desc" },
+    take: 60,
+    select: {
+      month: true,
+      title: true,
+      _count: { select: { pages: { where: { status: "approved" } } } },
+    },
+  });
+  return issues
+    .filter((i) => i._count.pages > 0)
+    .map((i) => ({
+      month: i.month,
+      label: monthLabel(i.month),
+      title: i.title ?? `MYHitch Lens Business · ${monthLabel(i.month)}`,
+      pages: i._count.pages,
+    }));
+}
+
+export async function getReleasedIssue(month: string): Promise<ReleasedIssue | null> {
+  if (!isMonth(month)) return null;
+  const issue = await prisma.businessIssue.findUnique({
+    where: { month },
+    select: {
+      title: true,
+      releasedAt: true,
+      pages: { where: { status: "approved" }, orderBy: approvedOrder, select: { design: true, org: { select: { name: true } } } },
+    },
+  });
+  if (!issue?.releasedAt || !issue.pages.length) return null;
+  return {
+    month,
+    label: monthLabel(month),
+    title: issue.title ?? `MYHitch Lens Business · ${monthLabel(month)}`,
+    pages: issue.pages.map((p) => ({ orgName: p.org.name, design: readDesign(p.design) })),
+  };
+}

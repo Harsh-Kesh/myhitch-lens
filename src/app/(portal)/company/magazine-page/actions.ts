@@ -1,0 +1,49 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { auth } from "@/auth";
+import { isSuspended } from "@/lib/authGuards";
+import { savePageDesign, submitPage, withdrawPage } from "@/lib/businessMagazine";
+import type { BusinessPageStatus } from "@/generated/prisma/client";
+import type { PageDesign } from "@/lib/businessPageDesign";
+
+export type StudioResult = { error: string } | { ok: true; design?: PageDesign; status?: BusinessPageStatus };
+
+/** The signed-in company member, or the error to show. Who may edit is checked in lib/businessMagazine.ts. */
+async function member(): Promise<{ id: string } | { error: string }> {
+  const session = await auth();
+  if (!session?.user) return { error: "Please sign in again." };
+  if (session.user.role !== "corporate") return { error: "The magazine page belongs to company accounts." };
+  if (await isSuspended(session.user.id)) return { error: "Your account is suspended." };
+  return { id: session.user.id };
+}
+
+export async function saveMagazinePage(design: unknown): Promise<StudioResult> {
+  const who = await member();
+  if ("error" in who) return who;
+  const result = await savePageDesign(who.id, design);
+  if ("error" in result) return result;
+  revalidatePath("/company/magazine-page");
+  return { ok: true, design: result.design, status: result.status };
+}
+
+export async function sendMagazinePage(design: unknown): Promise<StudioResult> {
+  const who = await member();
+  if ("error" in who) return who;
+  const result = await submitPage(who.id, design);
+  if ("error" in result) return result;
+  revalidatePath("/company/magazine-page");
+  revalidatePath("/magazine/business");
+  return { ok: true, design: result.design, status: "submitted" };
+}
+
+export async function withdrawMagazinePage(): Promise<StudioResult> {
+  const who = await member();
+  if ("error" in who) return who;
+  const result = await withdrawPage(who.id);
+  if ("error" in result) return result;
+  revalidatePath("/company/magazine-page");
+  revalidatePath("/magazine/business");
+  return { ok: true, status: "draft" };
+}

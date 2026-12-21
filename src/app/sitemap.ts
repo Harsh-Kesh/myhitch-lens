@@ -14,6 +14,7 @@ const STATIC_PAGES: { path: string; priority: number }[] = [
   { path: "/workflow", priority: 0.5 },
   { path: "/pricing", priority: 0.7 },
   { path: "/academic", priority: 0.7 },
+  { path: "/business", priority: 0.7 },
   { path: "/contact", priority: 0.4 },
 ];
 

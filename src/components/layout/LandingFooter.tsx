@@ -9,6 +9,7 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
     links: [
       { href: "/explore", label: "Search Articles" },
       { href: "/pricing", label: "Subscription Plans" },
+      { href: "/business", label: "Lens Business" },
       { href: "/categories", label: "Content Categories" },
       { href: "/reader-dashboard", label: "Reader Dashboard" },
     ],

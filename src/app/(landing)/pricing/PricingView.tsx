@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { BriefcaseIcon } from "@/components/ui/icons";
 import { photo, PHOTOS } from "@/lib/photos";
 import { type ButtonVariant } from "@/components/ui/Button";
 import { Container, HeroAccent } from "@/components/ui/Primitives";
@@ -32,6 +34,7 @@ interface Plan {
   featured?: boolean;
 }
 
+// Lens Business has its own page (/business): its dashboard, how it differs and where it's activated.
 const PLANS: Plan[] = [
   {
     code: "free",
@@ -78,15 +81,6 @@ const PLANS: Plan[] = [
     variant: "primary",
     featured: true,
   },
-  {
-    code: "business",
-    title: "Lens Business",
-    period: "a month",
-    ...PRICING_TEXT.business,
-    cta: "Choose Business",
-    href: "/auth/login?mode=signup&role=author",
-    variant: "secondary",
-  },
 ];
 
 /** `.pricing-card` */
@@ -112,7 +106,7 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
             Publishing plans <HeroAccent>for every writer and team</HeroAccent>
           </>
         }
-        subtitle="Start free, then upgrade when you need more articles, better tools or team accounts. Prices are in Australian dollars."
+        subtitle="Start free, then upgrade when you need more articles and better tools. Prices are in Australian dollars."
       />
 
       <main className="py-15">
@@ -133,7 +127,7 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
             ))}
           </div>
 
-          <div className="mt-8 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-4 max-md:mx-auto max-md:max-w-[480px]">
+          <div className="mx-auto mt-8 grid max-w-[1140px] grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3 max-md:max-w-[480px]">
             {PLANS.map((plan) => (
               <div
                 key={plan.title}
@@ -209,6 +203,22 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
                 </ul>
               </div>
             ))}
+          </div>
+
+          <div className="mx-auto mt-12 flex max-w-[1140px] items-center gap-5 rounded-2xl border border-line bg-bg-secondary p-6 max-md:max-w-[480px] max-md:flex-col max-md:text-center">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary-glow text-primary">
+              <BriefcaseIcon className="size-6" />
+            </span>
+            <div className="flex-1">
+              <h2 className="font-heading text-lg font-bold text-text-main">Publishing as a company or team?</h2>
+              <p className="mt-1 text-[14px] leading-[1.6] text-text-muted">
+                Lens Business gives your organisation its own dashboard: team accounts and roles, your own review
+                queue, team analytics and a branded company profile.
+              </p>
+            </div>
+            <Link href="/business" className="lx-btn lx-btn-sky shrink-0">
+              See Lens Business
+            </Link>
           </div>
 
           <div className="mx-auto mt-12 max-w-[640px] text-center">

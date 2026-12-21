@@ -19,12 +19,15 @@ export function PlanCta({
   label,
   variant,
   freeHref,
+  returnPath = "/pricing",
 }: {
   code: PlanCode;
   interval: BillingInterval;
   label: string;
   variant: ButtonVariant;
   freeHref: string;
+  /** The page this button is on: after sign-in the visitor comes back here and checkout resumes. */
+  returnPath?: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +40,7 @@ export function PlanCta({
       if ("url" in result) {
         window.location.assign(result.url);
       } else if ("login" in result) {
-        const back = `/pricing?plan=${code}&interval=${chosen}`;
+        const back = `${returnPath}?plan=${code}&interval=${chosen}`;
         window.location.assign(`/auth/login?mode=signup&role=author&next=${encodeURIComponent(back)}`);
       } else {
         setError(result.error);
@@ -52,12 +55,12 @@ export function PlanCta({
     if (params.get("plan") !== code) return;
     resumed.current = true;
     const chosen: BillingInterval = params.get("interval") === "year" ? "year" : "month";
-    window.history.replaceState(null, "", "/pricing");
+    window.history.replaceState(null, "", returnPath);
     // Starting the redirect to checkout is the one-off side effect of arriving here.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     begin(chosen);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+  }, [code, returnPath]);
 
   if (code === "free") {
     return (

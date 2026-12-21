@@ -137,7 +137,7 @@ function OwnerPanel({ overview }: { overview: CompanyOverview }) {
           <p className="text-[13px] text-text-muted">
             Your company isn&apos;t on a Lens Business plan. Team members already in your company keep their access, but
             adding more people needs{" "}
-            <Link href="/pricing" className="font-semibold text-primary hover:underline">
+            <Link href="/business" className="font-semibold text-primary hover:underline">
               Lens Business
             </Link>
             .

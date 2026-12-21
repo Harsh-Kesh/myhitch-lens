@@ -15,6 +15,7 @@ export const LANDING_NAV = [
   { href: "/workflow", label: "Workflow" },
   { href: "/functions", label: "How it works" },
   { href: "/academic", label: "Lens Academic" },
+  { href: "/business", label: "Lens Business" },
   { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },

@@ -15,10 +15,12 @@ export default async function CompanyPage() {
   // instead of an error page.
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
+  const { role } = session.user;
   const member =
-    session.user.role === "corporate" &&
+    role !== "editor" &&
+    role !== "admin" &&
     (await prisma.orgMembership.findFirst({ where: { userId: session.user.id }, select: { id: true } }));
-  if (!member) redirect("/author-dashboard");
+  if (!member) redirect(role === "author" ? "/author-dashboard" : role === "reader" ? "/reader-dashboard" : "/explore");
 
   const overview = await getCompanyOverview();
 
@@ -28,5 +30,5 @@ export default async function CompanyPage() {
     studioSummary(session.user.id),
   ]);
 
-  return <CompanyDashboard overview={overview} articles={articles} reviewQueue={reviewQueue} magazine={magazine} />;
+  return <CompanyDashboard overview={overview} articles={articles} reviewQueue={reviewQueue} magazine={magazine} authorAccount={role === "author"} />;
 }

@@ -188,10 +188,13 @@ export async function authorMagazineCard(userId: string): Promise<AuthorMagazine
   return setup ? { kind: "setup", suggestedName: setup.suggestedName } : null;
 }
 
-/** Whether the sidebar shows the Magazine Page Studio: anyone on Lens Business, or in a company. */
-export async function showsMagazineStudio(userId: string): Promise<boolean> {
+/**
+ * The Business links in the sidebar of an author or reader: the Magazine Page Studio for anyone on Lens Business or
+ * in a company, and the Company Dashboard (team, seats, review) for anyone in a company.
+ */
+export async function businessNavFor(userId: string): Promise<{ studio: boolean; company: boolean }> {
   const [membership, plan] = await Promise.all([prisma.orgMembership.findFirst({ where: { userId }, select: { id: true } }), getPlanCode(userId)]);
-  return !!membership || plan === "business";
+  return { studio: !!membership || plan === "business", company: !!membership };
 }
 
 async function editableIssue(userId: string): Promise<Result<{ access: StudioAccess; issueId: string; month: string }>> {

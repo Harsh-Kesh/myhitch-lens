@@ -30,14 +30,19 @@ export type ActionResult = { error: string } | { ok: true };
  * Company sub-accounts all share the platform's "corporate" User.role — never
  * "author"/"editor" — so they're automatically excluded from every existing
  * author/editor-gated route (submit, editorial queue, trust & safety,
- * analytics, etc). What a member can actually do is determined entirely by
- * their OrgMembership.orgRole (owner/editor/author), checked here with the
- * rules shared with the MYHitch app (src/lib/companyArticles.ts): authors
- * write, editors review, the owner does both, and nobody reviews their own.
+ * analytics, etc). A company's owner can also be an author or reader (set up
+ * from their own Lens Business plan or through the MYHitch hub), who keeps
+ * their own account as it is. Lens staff are never company members. What a
+ * member can actually do is determined entirely by their OrgMembership
+ * (owner/editor/author), checked here with the rules shared with the MYHitch
+ * app (src/lib/companyArticles.ts): authors write, editors review, the owner
+ * does both, and nobody reviews their own. Company articles carry the orgId,
+ * so the platform's editorial queue never sees them (notCompanyArticle).
  */
 async function requireMembership() {
   const session = await auth();
-  if (!session?.user || session.user.role !== "corporate") throw new Error("Not authorized");
+  const role = session?.user?.role;
+  if (!session?.user || role === "editor" || role === "admin") throw new Error("Not authorized");
   const membership = await prisma.orgMembership.findFirst({
     where: { userId: session.user.id },
     include: { org: true },

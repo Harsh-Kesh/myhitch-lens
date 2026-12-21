@@ -29,9 +29,14 @@ export function BusinessMagazineCard({ card }: { card: NonNullable<AuthorMagazin
             Your own, fully designed page in the {card.label} MYHitch Lens Business magazine:{" "}
             <span className="font-semibold text-text-main">{BUSINESS_PAGE_STATUS[card.status]}</span>.
           </p>
-          <Link href="/company/magazine-page" className={buttonClasses("primary", "sm", "shrink-0")}>
-            {card.canEdit ? "Open the Edit Studio" : "View the page"}
-          </Link>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link href="/company" className={buttonClasses("secondary", "sm")}>
+              Team &amp; company
+            </Link>
+            <Link href="/company/magazine-page" className={buttonClasses("primary", "sm")}>
+              {card.canEdit ? "Open the Edit Studio" : "View the page"}
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-6 max-[900px]:grid-cols-1">

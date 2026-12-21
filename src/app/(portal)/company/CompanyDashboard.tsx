@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { formControl, formLabel } from "@/components/ui/Form";
 import { ManageBusinessLink } from "@/components/ui/ManageBusinessLink";
@@ -39,14 +39,32 @@ const STATUS_LABEL: Record<string, string> = {
   rejected: "Rejected",
 };
 
+/** The company's page in the Business magazine, as page.tsx reads it (lib/businessMagazine.ts studioSummary). */
+export interface MagazineSummary {
+  label: string;
+  status: "new" | "draft" | "submitted" | "changes_requested" | "approved";
+  onBusiness: boolean;
+  canEdit: boolean;
+}
+
+const MAGAZINE_STATUS: Record<MagazineSummary["status"], string> = {
+  new: "Not started",
+  draft: "Draft, not sent yet",
+  submitted: "With MYHitch for review",
+  changes_requested: "MYHitch asked for changes",
+  approved: "Approved for the issue",
+};
+
 export function CompanyDashboard({
   overview,
   articles,
   reviewQueue,
+  magazine,
 }: {
   overview: CompanyOverview;
   articles: CompanyArticle[];
   reviewQueue: CompanyReviewItem[];
+  magazine: MagazineSummary | null;
 }) {
   return (
     <>
@@ -60,10 +78,41 @@ export function CompanyDashboard({
               : "Write and submit articles for your team's editor to review."
         }
       />
+      {magazine && <MagazinePanel magazine={magazine} />}
       {overview.isOwner && <OwnerPanel overview={overview} />}
       {overview.can.write && <AuthorPanel articles={articles} />}
       {overview.can.review && <EditorPanel queue={reviewQueue} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Business magazine page (Lens Business)
+// ---------------------------------------------------------------------------
+
+function MagazinePanel({ magazine }: { magazine: MagazineSummary }) {
+  return (
+    <div className={cn(dashCard, "mb-6 flex flex-wrap items-center justify-between gap-4")}>
+      <div className="min-w-0">
+        <h3 className={cn(dashHeading, "mb-1")}>Your magazine page</h3>
+        <p className="text-[13px] text-text-muted">
+          {magazine.onBusiness ? (
+            <>
+              Your own, fully designed page in the {magazine.label} MYHitch Lens Business magazine:{" "}
+              <span className="font-semibold text-text-main">{MAGAZINE_STATUS[magazine.status]}</span>.
+            </>
+          ) : (
+            "With Lens Business your company gets its own page in the monthly Business magazine, designed in the Edit Studio."
+          )}
+        </p>
+      </div>
+      <Link
+        href={magazine.onBusiness ? "/company/magazine-page" : "/business"}
+        className={buttonClasses(magazine.onBusiness ? "primary" : "secondary", "sm", "shrink-0")}
+      >
+        {!magazine.onBusiness ? "See Lens Business" : magazine.canEdit ? "Open Edit Studio" : "View the page"}
+      </Link>
+    </div>
   );
 }
 

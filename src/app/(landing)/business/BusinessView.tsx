@@ -6,6 +6,7 @@ import { useState } from "react";
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
 import {
   BarChartIcon,
+  BookIcon,
   BriefcaseIcon,
   CheckSquareIcon,
   CreditCardIcon,
@@ -61,6 +62,7 @@ const DASHBOARD_FEATURES = [
 
 /** Professional vs Business, row by row; `null` means the plan doesn't include it. */
 const DIFFERENCES: { label: string; professional: string | null; business: string }[] = [
+  { label: "Your own page in the Business magazine", professional: null, business: "Every month, designed by you" },
   { label: "Articles", professional: "Unlimited", business: "Unlimited" },
   { label: "Magazine pages per article", professional: "Up to 3", business: "Up to 4" },
   { label: "User accounts", professional: "1 (just you)", business: `${INCLUDED_SEATS} included, then ${SEAT_PRICE} per extra user a month` },
@@ -72,6 +74,13 @@ const DIFFERENCES: { label: string; professional: string | null; business: strin
   { label: "Advertising campaign tools", professional: null, business: "Included (separate fees apply)" },
   { label: "Lead generation tools", professional: null, business: "Included" },
   { label: "Support", professional: "Standard", business: "Dedicated account support" },
+];
+
+const MAGAZINE_POINTS = [
+  "Design it in the Edit Studio, right in your Business dashboard",
+  "Your colours, fonts, logo, images, text, key numbers, quotes and buttons",
+  "Start from a template, or from last month's page",
+  "MYHitch reviews it, then it goes out in that month's issue",
 ];
 
 const STEPS = [
@@ -117,7 +126,7 @@ export function BusinessView({ prices }: { prices: OfferedPrices }) {
             One publishing home <HeroAccent>for your whole team</HeroAccent>
           </>
         }
-        subtitle="Lens Business gives your company or organisation its own dashboard on MYHitch Lens: team accounts and roles, your own review before anything is published, team analytics and a branded company profile."
+        subtitle="Lens Business gives your company or organisation its own dashboard on MYHitch Lens: team accounts and roles, your own review before anything is published, team analytics, and your own page in the monthly Business magazine that you design yourself."
         actions={
           <>
             <a href="#activate" className="lx-btn lx-btn-sky">
@@ -159,6 +168,29 @@ export function BusinessView({ prices }: { prices: OfferedPrices }) {
                 ))}
               </ul>
             </div>
+          </section>
+
+          {/* The Business magazine page: the plan's own feature */}
+          <section aria-labelledby="business-magazine" className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-10 rounded-2xl border border-line bg-bg-secondary p-10 max-[900px]:grid-cols-1 max-[640px]:p-6">
+            <div className="flex flex-col gap-4">
+              <BadgePill className="self-start">Only on Lens Business</BadgePill>
+              <h2 id="business-magazine" className={sectionHeading}>
+                Your own page in the Business magazine
+              </h2>
+              <p className="text-[15.5px] leading-[1.8] text-text-muted">
+                Each month MYHitch releases the Lens Business magazine, made of pages the companies on Lens Business design
+                themselves. Your team still writes articles like every other author; this page is extra, and it&apos;s
+                entirely yours.
+              </p>
+              <ul className="flex flex-col gap-2.5">
+                {MAGAZINE_POINTS.map((point) => (
+                  <li key={point} className="pricing-check flex items-start gap-2.5 text-[14px] leading-snug">
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <MagazinePagePreview />
           </section>
 
           {/* What's different */}
@@ -313,6 +345,38 @@ export function BusinessView({ prices }: { prices: OfferedPrices }) {
         </div>
       </main>
     </div>
+  );
+}
+
+/** A drawn magazine page, to show the kind of page a company designs (illustration only). */
+function MagazinePagePreview() {
+  return (
+    <figure aria-label="Example of a company page in the Business magazine" className="mx-auto w-full max-w-[340px]">
+      <div className="flex aspect-[794/1123] flex-col gap-3 rounded-md bg-[#0f1b3d] p-6 text-white shadow-[0_20px_50px_-15px_rgba(15,27,61,0.6)]">
+        <span className="flex size-9 items-center justify-center rounded-md bg-white/15">
+          <BookIcon className="size-5" />
+        </span>
+        <p className="font-heading text-[22px] leading-tight font-bold">Your company, your page</p>
+        <p className="text-[11px] leading-relaxed text-white/75">Tell readers who you are and what you do, in your own design.</p>
+        <div className="h-24 rounded-md bg-gradient-to-br from-[#1fa2d6] to-[#13306b]" />
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            ["25+", "Years"],
+            ["1.2k", "Clients"],
+            ["9", "Cities"],
+          ].map(([v, l]) => (
+            <div key={l} className="border-t-2 border-[#ffb020] pt-1.5">
+              <p className="font-heading text-[15px] font-extrabold text-[#ffb020]">{v}</p>
+              <p className="text-[9px] text-white/70">{l}</p>
+            </div>
+          ))}
+        </div>
+        <p className="border-l-2 border-[#ffb020] pl-2 text-[10.5px] text-white/85 italic">“A quote from a client or your founder.”</p>
+        <span className="mt-auto self-start rounded-full bg-[#ffb020] px-3 py-1.5 text-[10px] font-bold text-[#0f1b3d]">Visit our website</span>
+        <p className="border-t border-white/15 pt-2 text-[8px] tracking-[0.1em] text-white/60 uppercase">Your company · MYHitch Lens Business</p>
+      </div>
+      <figcaption className="mt-2 text-center text-[11px] text-text-muted">An example page. You design yours.</figcaption>
+    </figure>
   );
 }
 

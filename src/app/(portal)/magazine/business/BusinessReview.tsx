@@ -130,6 +130,11 @@ function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
       <div className="overflow-hidden rounded ring-1 ring-black/10">
         <BusinessPageCanvas design={page.design} orgName={page.orgName} />
       </div>
+      {!page.onBusiness && !released && (
+        <p className="rounded-md border border-danger/40 bg-danger/8 px-3 py-2 text-[12px] font-medium text-danger">
+          This company&apos;s Lens Business plan has ended. Its page can&apos;t be approved, and it stays out of the issue.
+        </p>
+      )}
       {page.reviewNote && <p className="text-[12px] text-text-muted">Note sent: {page.reviewNote}</p>}
       <p className="text-[11.5px] text-text-muted">
         {page.submittedAt ? `Sent ${new Date(page.submittedAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney" })}` : `Last saved ${new Date(page.updatedAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney" })}`}
@@ -150,7 +155,7 @@ function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
             </>
           ) : (
             <div className="flex gap-2">
-              {page.status !== "approved" && (
+              {page.status !== "approved" && page.onBusiness && (
                 <Button size="sm" disabled={isPending} onClick={() => decide("approve")}>
                   Approve
                 </Button>

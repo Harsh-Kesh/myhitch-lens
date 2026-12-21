@@ -273,6 +273,8 @@ export interface ReviewPage {
   reviewNote: string | null;
   submittedAt: string | null;
   updatedAt: string;
+  /** The company's owner still holds Lens Business; a page whose plan ended can't be approved or released. */
+  onBusiness: boolean;
 }
 
 export interface ReviewIssue {
@@ -288,8 +290,9 @@ export async function getReviewIssue(month: string): Promise<ReviewIssue> {
   const pages = await prisma.businessMagazinePage.findMany({
     where: { issue: { month } },
     orderBy: [{ submittedAt: "asc" }, { updatedAt: "asc" }],
-    select: { id: true, status: true, design: true, reviewNote: true, submittedAt: true, updatedAt: true, org: { select: { name: true } } },
+    select: { id: true, orgId: true, status: true, design: true, reviewNote: true, submittedAt: true, updatedAt: true, org: { select: { name: true } } },
   });
+  const plans = await businessByOrg(pages.map((p) => p.orgId));
   return {
     month,
     label: monthLabel(month),
@@ -303,9 +306,19 @@ export async function getReviewIssue(month: string): Promise<ReviewIssue> {
       reviewNote: p.reviewNote,
       submittedAt: p.submittedAt?.toISOString() ?? null,
       updatedAt: p.updatedAt.toISOString(),
+      onBusiness: plans.get(p.orgId) ?? false,
     })),
   };
 }
+
+/** Whether each company's owner still holds Lens Business. */
+async function businessByOrg(orgIds: string[]): Promise<Map<string, boolean>> {
+  const ids = [...new Set(orgIds)];
+  const rows = await Promise.all(ids.map(async (id) => [id, (await getOrgSeatCapacity(id)).onBusiness] as const));
+  return new Map(rows);
+}
+
+const PLAN_ENDED_NOTE = "Left out of this issue: the company's Lens Business plan had ended.";
 
 /** The company's owner and editors, who hear about MYHitch's decisions. */
 async function pageManagers(orgId: string): Promise<string[]> {
@@ -324,6 +337,9 @@ export async function reviewPage(staffId: string, pageId: string, decision: "app
   if (page.status === "draft") return { error: "The company hasn't sent this page yet." };
   const text = note.trim().slice(0, 1000);
   if (decision === "changes" && !text) return { error: "Say what the company should change." };
+  if (decision === "approve" && !(await getOrgSeatCapacity(page.orgId)).onBusiness) {
+    return { error: "This company's Lens Business plan has ended, so its page can't go in the magazine." };
+  }
 
   await prisma.businessMagazinePage.update({
     where: { id: pageId },
@@ -345,14 +361,23 @@ export async function releaseIssue(staffId: string, month: string, title: string
   const issue = await prisma.businessIssue.findUnique({ where: { month }, select: { id: true, releasedAt: true } });
   if (!issue) return { error: "No company has designed a page for this issue yet." };
   if (issue.releasedAt) return { error: "This issue is already released." };
-  const approved = await prisma.businessMagazinePage.findMany({ where: { issueId: issue.id, status: "approved" }, select: { orgId: true } });
-  if (!approved.length) return { error: "Approve at least one page before releasing the issue." };
+  const candidates = await prisma.businessMagazinePage.findMany({ where: { issueId: issue.id, status: "approved" }, select: { id: true, orgId: true } });
+  // A company whose plan ended after its page was approved doesn't go in: Business is what pays for the page.
+  const plans = await businessByOrg(candidates.map((p) => p.orgId));
+  const approved = candidates.filter((p) => plans.get(p.orgId));
+  const lapsed = candidates.filter((p) => !plans.get(p.orgId));
+  if (!approved.length) {
+    return { error: lapsed.length ? "None of the approved companies is still on Lens Business." : "Approve at least one page before releasing the issue." };
+  }
 
   const { count } = await prisma.businessIssue.updateMany({
     where: { id: issue.id, releasedAt: null },
     data: { releasedAt: new Date(), releasedById: staffId, title: title.trim().slice(0, 120) || `MYHitch Lens Business · ${monthLabel(month)}` },
   });
   if (!count) return { error: "This issue is already released." };
+  if (lapsed.length) {
+    await prisma.businessMagazinePage.updateMany({ where: { id: { in: lapsed.map((p) => p.id) } }, data: { status: "changes_requested", reviewNote: PLAN_ENDED_NOTE } });
+  }
 
   const managers = (await Promise.all(approved.map((p) => pageManagers(p.orgId)))).flat();
   const text = `The ${monthLabel(month)} MYHitch Lens Business magazine is out, with your page in it.`;

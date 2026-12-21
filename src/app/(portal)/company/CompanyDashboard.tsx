@@ -60,18 +60,23 @@ export function CompanyDashboard({
   articles,
   reviewQueue,
   magazine,
+  authorAccount = false,
 }: {
   overview: CompanyOverview;
   articles: CompanyArticle[];
   reviewQueue: CompanyReviewItem[];
   magazine: MagazineSummary | null;
+  /** The viewer also has their own author account (an author who owns the company): their own articles stay there. */
+  authorAccount?: boolean;
 }) {
   return (
     <>
       <ViewHeader
         title={overview.orgName}
         subtitle={
-          overview.isOwner
+          overview.isOwner && authorAccount
+            ? "Manage your team and seats, and review your team's articles. Your own author articles stay in your Author Dashboard."
+            : overview.isOwner
             ? "Manage your team, write articles and review your team's submissions. Your own articles are reviewed by your editor."
             : overview.myRole === "editor"
               ? "Review and publish your team's submissions."
@@ -80,7 +85,7 @@ export function CompanyDashboard({
       />
       {magazine && <MagazinePanel magazine={magazine} />}
       {overview.isOwner && <OwnerPanel overview={overview} />}
-      {overview.can.write && <AuthorPanel articles={articles} />}
+      {overview.can.write && <AuthorPanel articles={articles} authorAccount={authorAccount} />}
       {overview.can.review && <EditorPanel queue={reviewQueue} />}
     </>
   );
@@ -327,7 +332,7 @@ function InviteModal({ onClose }: { onClose: () => void }) {
 // Author sub-account: a simple composer + their own submission history
 // ---------------------------------------------------------------------------
 
-function AuthorPanel({ articles }: { articles: CompanyArticle[] }) {
+function AuthorPanel({ articles, authorAccount }: { articles: CompanyArticle[]; authorAccount: boolean }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [title, setTitle] = useState("");
@@ -350,7 +355,16 @@ function AuthorPanel({ articles }: { articles: CompanyArticle[] }) {
   return (
     <>
       <div className={cn(dashCard, "mb-6")}>
-        <h3 className={dashHeading}>Write an article</h3>
+        <h3 className={dashHeading}>{authorAccount ? "Write a company article" : "Write an article"}</h3>
+        {authorAccount && (
+          <p className="-mt-2 mb-3 text-[12.5px] text-text-muted">
+            Published under your company once one of your company&apos;s editors approves it. For your own articles, use{" "}
+            <Link href="/submit-article" className="font-semibold text-primary hover:underline">
+              Submit Article
+            </Link>{" "}
+            as usual.
+          </p>
+        )}
         <div className="mb-3">
           <label className={formLabel}>Title</label>
           <input className={formControl} value={title} onChange={(e) => setTitle(e.target.value)} />

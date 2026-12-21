@@ -68,14 +68,12 @@ const ROLE_RULES: { prefix: string; roles: UserRole[] }[] = [
   // listings (see ExternalOpportunitiesAdmin) — a platform-operations task,
   // not something company editors touch.
   { prefix: "/exchange", roles: ["author", "admin"] },
-  // The Lens Business magazine page studio (the first matching rule wins, so it
-  // comes before /company): authors and readers can own a company too, set up
-  // from their own Lens Business plan or through the MYHitch hub. The page and
-  // its actions check membership and the plan (lib/businessMagazine.ts).
-  { prefix: "/company/magazine-page", roles: ["corporate", "author", "reader"] },
-  // Company account owners and their sub-accounts — everyone else has no
-  // reason to be here.
-  { prefix: "/company", roles: ["corporate"] },
+  // Company accounts: the company dashboard (team, seats, review) and the Lens
+  // Business magazine page studio. Sub-accounts are "corporate", but an author
+  // or reader can own a company too, set up from their own Lens Business plan
+  // or through the MYHitch hub. The pages and their actions check membership
+  // (company/actions.ts, lib/businessMagazine.ts); staff have no company.
+  { prefix: "/company", roles: ["corporate", "author", "reader"] },
 ];
 
 export const authConfig = {

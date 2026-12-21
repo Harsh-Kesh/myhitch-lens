@@ -61,6 +61,8 @@ interface NavLink {
   needsExchange?: boolean;
   /** Only shown to company members and Lens Business subscribers (lib/businessMagazine.ts showsMagazineStudio). */
   needsMagazineStudio?: boolean;
+  /** Only shown to company members (an author or reader can own a company too). */
+  needsCompany?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
   /** Only for Lens Academic accounts and people already on a paper (lib/research/studioAccess.ts). */
@@ -101,7 +103,8 @@ const NAV_LINKS: NavLink[] = [
     label: "Company Dashboard",
     icon: <BriefcaseIcon className={navIcon} />,
     group: "Dashboard",
-    roles: ["corporate"],
+    roles: ["corporate", "author", "reader"],
+    needsCompany: true,
   },
   // Lens Business: the company's own page in the monthly Business magazine (lib/businessMagazine.ts)
   {
@@ -393,6 +396,7 @@ export function PortalShell({
   role: sessionRole,
   showExchange = true,
   showMagazineStudio = false,
+  showCompany = false,
   showAcademic = false,
   showStudio = false,
   showInstitution = false,
@@ -409,6 +413,8 @@ export function PortalShell({
   showExchange?: boolean;
   /** True for company members and Lens Business subscribers: the Business magazine page studio. */
   showMagazineStudio?: boolean;
+  /** True for company members: the Company Dashboard (team, seats and the company's review queue). */
+  showCompany?: boolean;
   /** True when Lens Academic is on for the account (an approved university request). */
   showAcademic?: boolean;
   /** True when the account gets the Research Studio (lib/research/studioAccess.ts). */
@@ -525,6 +531,7 @@ export function PortalShell({
           (!link.roles || link.roles.includes(role)) &&
           (!link.needsExchange || showExchange) &&
           (!link.needsMagazineStudio || showMagazineStudio) &&
+          (!link.needsCompany || showCompany) &&
           (!link.needsAcademic || showAcademic) &&
           (!link.needsStudio || showStudio) &&
           (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),

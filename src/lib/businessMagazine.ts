@@ -3,7 +3,7 @@ import "server-only";
 import type { BusinessPageStatus } from "@/generated/prisma/client";
 
 import { parseDesign, starterDesign, submitProblems, type PageDesign } from "@/lib/businessPageDesign";
-import { getOrgSeatCapacity } from "@/lib/entitlements";
+import { getOrgSeatCapacity, getPlanCode } from "@/lib/entitlements";
 import { issueOf, issueOffsetFrom } from "@/lib/magazine";
 import { prisma } from "@/lib/prisma";
 import { ownStoragePublicPrefix } from "@/lib/storage";
@@ -142,6 +142,56 @@ export async function studioSummary(userId: string): Promise<{ label: string; st
   const month = await openIssueMonth();
   const page = await prisma.businessMagazinePage.findFirst({ where: { orgId: access.orgId, issue: { month } }, select: { status: true } });
   return { label: monthLabel(month), status: page?.status ?? "new", onBusiness: access.onBusiness, canEdit: access.canEdit };
+}
+
+/**
+ * An author (or reader) who bought Lens Business themselves, from their own dashboard, has the plan but no company
+ * yet: companies are otherwise made when a business comes in through the MYHitch hub (lib/hubCompany.ts). Their
+ * magazine page belongs to a company, so they set one up first. Returns the name to suggest, or null when this
+ * doesn't apply (already in a company, not on Business, Lens staff, suspended).
+ */
+export async function businessSetupFor(userId: string): Promise<{ suggestedName: string } | null> {
+  const [user, membership, plan] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true, suspended: true, displayName: true } }),
+    prisma.orgMembership.findFirst({ where: { userId }, select: { id: true } }),
+    getPlanCode(userId),
+  ]);
+  if (!user || user.suspended || membership || plan !== "business") return null;
+  if (user.role === "editor" || user.role === "admin") return null;
+  return { suggestedName: user.displayName ?? "" };
+}
+
+/**
+ * Sets up the company of a Lens Business subscriber who has none, with them as its owner. As with the MYHitch hub,
+ * an author keeps their author account exactly as it is (role, articles, payouts): they also own the company, and
+ * only the company's pages and team use it.
+ */
+export async function setUpBusiness(userId: string, rawName: string): Promise<Result> {
+  const name = rawName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  if (name.length < 2) return { error: "Enter your business's name." };
+  if (name.length > 120) return { error: "Keep the name under 120 characters." };
+  if (!(await businessSetupFor(userId))) return { error: "Your business is already set up, or your account isn't on Lens Business." };
+  await prisma.organization.create({ data: { name, members: { create: { userId, orgRole: "owner", isAdmin: true } } } });
+  return { ok: true };
+}
+
+/** The magazine card on the author dashboard: the company page's state, the one-step setup, or nothing. */
+export type AuthorMagazineCard =
+  | { kind: "page"; label: string; status: BusinessPageStatus | "new"; canEdit: boolean }
+  | { kind: "setup"; suggestedName: string }
+  | null;
+
+export async function authorMagazineCard(userId: string): Promise<AuthorMagazineCard> {
+  const summary = await studioSummary(userId);
+  if (summary) return summary.onBusiness ? { kind: "page", label: summary.label, status: summary.status, canEdit: summary.canEdit } : null;
+  const setup = await businessSetupFor(userId);
+  return setup ? { kind: "setup", suggestedName: setup.suggestedName } : null;
+}
+
+/** Whether the sidebar shows the Magazine Page Studio: anyone on Lens Business, or in a company. */
+export async function showsMagazineStudio(userId: string): Promise<boolean> {
+  const [membership, plan] = await Promise.all([prisma.orgMembership.findFirst({ where: { userId }, select: { id: true } }), getPlanCode(userId)]);
+  return !!membership || plan === "business";
 }
 
 async function editableIssue(userId: string): Promise<Result<{ access: StudioAccess; issueId: string; month: string }>> {

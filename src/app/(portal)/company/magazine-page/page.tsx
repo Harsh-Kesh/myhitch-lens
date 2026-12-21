@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { buttonClasses } from "@/components/ui/Button";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { getStudioState } from "@/lib/businessMagazine";
+import { businessSetupFor, getStudioState } from "@/lib/businessMagazine";
 
+import { BusinessSetup } from "./BusinessSetup";
 import { MagazineStudio } from "./MagazineStudio";
 
 export const metadata = { title: "Magazine Page Studio | MYHitch Lens" };
@@ -15,7 +16,24 @@ export default async function MagazinePageStudio() {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
   const state = await getStudioState(session.user.id);
-  if (!state) redirect("/author-dashboard");
+  if (!state) {
+    // On Lens Business from their own dashboard, but no company yet: one step to set it up.
+    const setup = await businessSetupFor(session.user.id);
+    if (!setup) redirect("/author-dashboard");
+    return (
+      <>
+        <ViewHeader title="Magazine Page Studio" subtitle="Your own, fully designed page in the monthly MYHitch Lens Business magazine." />
+        <div className="rounded-xl border border-line bg-bg-secondary p-8 text-center max-[480px]:p-5">
+          <p className="font-heading text-[17px] font-bold text-text-main">Set up your magazine page</p>
+          <p className="mx-auto mt-2 mb-5 max-w-[540px] text-[13.5px] text-text-muted">
+            Lens Business gives your business its own page in every monthly issue. Design it any way you like: place text and
+            pictures anywhere, then send it to MYHitch for approval. First, tell us the business name to show on it.
+          </p>
+          <BusinessSetup suggestedName={setup.suggestedName} />
+        </div>
+      </>
+    );
+  }
 
   if (!state.access.onBusiness) {
     return (

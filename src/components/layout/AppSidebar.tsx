@@ -59,6 +59,8 @@ interface NavLink {
   showQueueCount?: boolean;
   /** Only shown when the plan includes the Exchange Hub (sponsored articles). */
   needsExchange?: boolean;
+  /** Only shown to company members and Lens Business subscribers (lib/businessMagazine.ts showsMagazineStudio). */
+  needsMagazineStudio?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
   /** Only for Lens Academic accounts and people already on a paper (lib/research/studioAccess.ts). */
@@ -107,7 +109,8 @@ const NAV_LINKS: NavLink[] = [
     label: "Magazine Page Studio",
     icon: <PencilIcon className={navIcon} />,
     group: "Dashboard",
-    roles: ["corporate"],
+    roles: ["corporate", "author", "reader"],
+    needsMagazineStudio: true,
   },
   {
     href: "/explore",
@@ -389,6 +392,7 @@ export function PortalShell({
   children,
   role: sessionRole,
   showExchange = true,
+  showMagazineStudio = false,
   showAcademic = false,
   showStudio = false,
   showInstitution = false,
@@ -403,6 +407,8 @@ export function PortalShell({
   role: UserRole;
   /** False when the user's plan has no Exchange Hub (sponsored articles). */
   showExchange?: boolean;
+  /** True for company members and Lens Business subscribers: the Business magazine page studio. */
+  showMagazineStudio?: boolean;
   /** True when Lens Academic is on for the account (an approved university request). */
   showAcademic?: boolean;
   /** True when the account gets the Research Studio (lib/research/studioAccess.ts). */
@@ -518,6 +524,7 @@ export function PortalShell({
         (link) =>
           (!link.roles || link.roles.includes(role)) &&
           (!link.needsExchange || showExchange) &&
+          (!link.needsMagazineStudio || showMagazineStudio) &&
           (!link.needsAcademic || showAcademic) &&
           (!link.needsStudio || showStudio) &&
           (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),

@@ -136,11 +136,11 @@ function MagazinePanel({ magazine }: { magazine: MagazineSummary }) {
         <p className="text-[13px] text-text-muted">
           {magazine.onBusiness ? (
             <>
-              Your own, fully designed page in the {magazine.label} MYHitch Lens Business magazine:{" "}
+              Up to 4 fully designed pages of your own in the {magazine.label} MYHitch Lens Business magazine:{" "}
               <span className="font-semibold text-text-main">{MAGAZINE_STATUS[magazine.status]}</span>.
             </>
           ) : (
-            "With Lens Business your company gets its own page in the monthly Business magazine, designed in the Edit Studio."
+            "With Lens Business your company gets up to 4 pages of its own in the monthly Business magazine, designed in the Edit Studio."
           )}
         </p>
       </div>

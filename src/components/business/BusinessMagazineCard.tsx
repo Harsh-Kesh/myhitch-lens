@@ -26,7 +26,7 @@ export function BusinessMagazineCard({ card }: { card: NonNullable<AuthorMagazin
       {card.kind === "page" ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="min-w-0 text-[13px] text-text-muted">
-            Your own, fully designed page in the {card.label} MYHitch Lens Business magazine:{" "}
+            Up to 4 fully designed pages of your own in the {card.label} MYHitch Lens Business magazine:{" "}
             <span className="font-semibold text-text-main">{BUSINESS_PAGE_STATUS[card.status]}</span>.
           </p>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -41,9 +41,9 @@ export function BusinessMagazineCard({ card }: { card: NonNullable<AuthorMagazin
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-6 max-[900px]:grid-cols-1">
           <p className="text-[13px] text-text-muted">
-            Every month MYHitch releases the Lens Business magazine, and your business gets its own page in it. Design it any way
-            you like in the Edit Studio: put text and pictures anywhere, drag them around, choose colours and fonts, then send it to
-            MYHitch for approval. Set it up once to start.
+            Every month MYHitch releases the Lens Business magazine, and your business gets up to 4 pages of its own in it. Design them any
+            way you like in the Edit Studio: put text and pictures anywhere, drag them around, choose colours and fonts, then send them
+            to MYHitch for approval. Set it up once to start.
           </p>
           <BusinessSetup suggestedName={card.suggestedName} compact />
         </div>

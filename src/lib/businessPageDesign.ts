@@ -763,3 +763,36 @@ export function submitProblems(design: PageDesign): string[] {
   }
   return [...new Set(problems)];
 }
+
+// ---------------------------------------------------------------------------
+// A company's pages in one issue (up to MAX_PAGES). Stored as { pages: [...] }; a page saved before companies could
+// have more than one is a single design, read as one page.
+// ---------------------------------------------------------------------------
+
+/** Pages one company may have in each issue. */
+export const MAX_PAGES = 4;
+
+/**
+ * A company's pages in one issue. Stored as { pages: [...] }; a page saved before companies could have several is a
+ * single design, and the studio sends a plain list. Always at least one page and at most MAX_PAGES.
+ */
+export function parsePages(raw: unknown, isOwnImage: ImageCheck): PageDesign[] {
+  const list = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.pages) ? raw.pages : null;
+  if (!list) return [parseDesign(raw, isOwnImage)];
+  const pages = list.slice(0, MAX_PAGES).map((p) => parseDesign(p, isOwnImage));
+  return pages.length ? pages : [parseDesign({}, isOwnImage)];
+}
+
+/** What is stored for a company's pages. */
+export const storedPages = (pages: PageDesign[]) => ({ pages: pages.slice(0, MAX_PAGES) });
+
+/** Problems that stop the pages being sent to MYHitch; with more than one page, each says which page. */
+export function pagesProblems(pages: PageDesign[]): string[] {
+  if (pages.length === 1) return submitProblems(pages[0]);
+  return pages.flatMap((p, i) => submitProblems(p).map((problem) => `Page ${i + 1}: ${problem}`));
+}
+
+/** A copy of a page with new block ids, for "Duplicate page". */
+export function copyPage(page: PageDesign): PageDesign {
+  return { ...structuredClone(page), blocks: page.blocks.map((b) => ({ ...structuredClone(b), id: newBlockId() })) };
+}

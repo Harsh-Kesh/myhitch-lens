@@ -8,7 +8,7 @@ import { savePageDesign, setUpBusiness, submitPage, withdrawPage } from "@/lib/b
 import type { BusinessPageStatus } from "@/generated/prisma/client";
 import type { PageDesign } from "@/lib/businessPageDesign";
 
-export type StudioResult = { error: string } | { ok: true; design?: PageDesign; status?: BusinessPageStatus };
+export type StudioResult = { error: string } | { ok: true; pages?: PageDesign[]; status?: BusinessPageStatus };
 
 /**
  * The signed-in account, or the error to show. Company accounts and authors who own a company (MYHitch hub, or set up
@@ -22,23 +22,23 @@ async function member(): Promise<{ id: string } | { error: string }> {
   return { id: session.user.id };
 }
 
-export async function saveMagazinePage(design: unknown): Promise<StudioResult> {
+export async function saveMagazinePage(pages: unknown): Promise<StudioResult> {
   const who = await member();
   if ("error" in who) return who;
-  const result = await savePageDesign(who.id, design);
+  const result = await savePageDesign(who.id, pages);
   if ("error" in result) return result;
   revalidatePath("/company/magazine-page");
-  return { ok: true, design: result.design, status: result.status };
+  return { ok: true, pages: result.pages, status: result.status };
 }
 
-export async function sendMagazinePage(design: unknown): Promise<StudioResult> {
+export async function sendMagazinePage(pages: unknown): Promise<StudioResult> {
   const who = await member();
   if ("error" in who) return who;
-  const result = await submitPage(who.id, design);
+  const result = await submitPage(who.id, pages);
   if ("error" in result) return result;
   revalidatePath("/company/magazine-page");
   revalidatePath("/magazine/business");
-  return { ok: true, design: result.design, status: "submitted" };
+  return { ok: true, pages: result.pages, status: "submitted" };
 }
 
 export async function withdrawMagazinePage(): Promise<StudioResult> {

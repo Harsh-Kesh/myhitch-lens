@@ -51,6 +51,7 @@ export const PLAN_HIGHLIGHTS: Record<PlanCode, string[]> = {
   ],
   business: [
     "Everything in Professional",
+    "Your own page in the monthly Lens Business magazine, designed in the Edit Studio",
     "Magazine pages 9–120, up to 4 pages per article",
     "Unlimited Exchange Hub listings",
     "5 team seats, extra users AU$5/month",

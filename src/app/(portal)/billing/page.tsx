@@ -2,9 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { BusinessMagazineCard } from "@/components/business/BusinessMagazineCard";
 import { buttonClasses } from "@/components/ui/Button";
 import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { ViewHeader } from "@/components/ui/ViewHeader";
+import { authorMagazineCard } from "@/lib/businessMagazine";
 import { getPlan } from "@/lib/entitlements";
 import { lensPrices } from "@/lib/lensPrices";
 import type { PaidPlan } from "@/lib/lensPriceRules";
@@ -35,6 +37,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   ]);
 
   const paid = plan.code !== "free";
+  // Lens Business comes with the business's own magazine page: show where it is, or the one step to set it up.
+  const magazine = plan.code === "business" ? await authorMagazineCard(session.user.id).catch(() => null) : null;
   // what this customer pays: their own price (they keep an older one until they move), else the price offered now
   const ref = sub?.stripeSubscriptionId ? { portalPlanKey: sub.portalPlanKey, stripePriceId: sub.stripePriceId } : null;
   const price = paid ? (await lensPrices()).amountFor(plan.code as PaidPlan, sub?.interval === "year" ? "year" : "month", ref) : null;
@@ -46,6 +50,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       {upgraded && (
         <p className="mb-4 rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-[13px] font-medium text-success">
           You&apos;re now on {plan.name}. Your new benefits are active.
+          {magazine?.kind === "setup" && " Next, set up your Business magazine page below."}
         </p>
       )}
       {error && (
@@ -116,6 +121,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </Link>
         </div>
       </div>
+
+      {magazine && (
+        <div className="mt-6">
+          <BusinessMagazineCard card={magazine} />
+        </div>
+      )}
     </>
   );
 }

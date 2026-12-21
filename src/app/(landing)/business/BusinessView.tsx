@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
+import { buttonClasses } from "@/components/ui/Button";
 import {
   BarChartIcon,
   BookIcon,
@@ -108,7 +109,7 @@ const sectionHeading = "font-heading text-[28px] leading-[1.25] font-bold tracki
 const saving = (month: number | null, year: number | null) => (month && year ? Math.max(0, Math.round((1 - year / (12 * month)) * 100)) : 0);
 
 /** The Lens Business page; [prices] are the prices Lens offers now (page.tsx reads them). */
-export function BusinessView({ prices }: { prices: OfferedPrices }) {
+export function BusinessView({ prices, onBusiness = false }: { prices: OfferedPrices; onBusiness?: boolean }) {
   const rootRef = useGsapReveal<HTMLDivElement>([HERO_REVEAL]);
   const [interval, setInterval] = useState<BillingInterval>("month");
   const business = prices.business;
@@ -310,14 +311,26 @@ export function BusinessView({ prices }: { prices: OfferedPrices }) {
               </p>
 
               <div className="max-w-[360px]">
-                <PlanCta
-                  code="business"
-                  interval={interval}
-                  label="Activate Lens Business"
-                  variant="primary"
-                  freeHref="/pricing"
-                  returnPath="/business"
-                />
+                {onBusiness ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-[13px] font-semibold text-success">Your account is already on Lens Business.</p>
+                    <Link href="/company/magazine-page" className={buttonClasses("primary", "md", "w-full")}>
+                      Open your magazine page
+                    </Link>
+                    <Link href="/billing" className="text-[12.5px] font-semibold text-primary hover:underline">
+                      Plan &amp; billing
+                    </Link>
+                  </div>
+                ) : (
+                  <PlanCta
+                    code="business"
+                    interval={interval}
+                    label="Activate Lens Business"
+                    variant="primary"
+                    freeHref="/pricing"
+                    returnPath="/business"
+                  />
+                )}
               </div>
 
               <p className="text-[12.5px] leading-[1.6] text-text-muted">

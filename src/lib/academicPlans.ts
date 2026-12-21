@@ -18,7 +18,7 @@ import {
   type StandardChange,
 } from "@/lib/academicPlanRules";
 import { PLANS, PLAN_CODES, EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS } from "@/lib/plans";
-import { PRICING_TEXT } from "@/lib/pricingFeatures";
+import { planFeatureList, PRICING_TEXT } from "@/lib/pricingFeatures";
 import { PLATFORM_FEES } from "@/lib/platformConfig";
 import { getBillingStripe } from "@/lib/stripe";
 import { subscriptionsViaPortal } from "@/lib/portalPayments";
@@ -192,7 +192,7 @@ function lensItems(prices: Prices) {
     const e = p.entitlements;
     const limits = { monthlySubmissions: e.monthlySubmissions, exchangeListings: e.exchangeListings, maxPagesPerArticle: e.maxPagesPerArticle, includedSeats: e.includedSeats };
     // the same description and features the public pricing page shows (yearly items too)
-    const common = { description: PRICING_TEXT[code].desc, features: PRICING_TEXT[code].features, limits };
+    const common = { description: PRICING_TEXT[code].desc, features: planFeatureList(code), limits };
     if (code === "free") {
       items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "free", interval: null, amountCents: null, yearlyCents: null, charge: "Free" }));
       continue;

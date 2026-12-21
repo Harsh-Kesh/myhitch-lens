@@ -46,7 +46,7 @@ export const metadata: Metadata = {
   title: "MYHitch Lens - Trusted Knowledge. Verified Voices.",
   ...(noIndex() ? { robots: { index: false, follow: false } } : {}),
   description:
-    "MYHitch Lens Platform - Trusted Knowledge, Verified Voices. An advanced article sharing, editorial review, and analytics platform powered by AI.",
+    "Trusted Knowledge. Verified Voices. Publishing, editorial review and analytics for verified authors – with AI that assists and editors who approve.",
 };
 
 /**

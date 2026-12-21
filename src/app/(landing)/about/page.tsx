@@ -7,20 +7,20 @@ import { useGsapReveal } from "@/hooks/useGsapReveal";
 
 const SECTIONS = [
   {
-    heading: "Our Vision",
-    body: "In an era overwhelmed by high-volume AI-generated spam and non-vetted opinion articles, MYHitch Lens was created to stand as a dedicated fortress of credibility. Our mission is to restore trust in corporate reports, research papers, news, and specialized blogs.",
+    heading: "Our vision",
+    body: "The web is filling up with AI-generated spam and unverified opinion. We built MYHitch Lens to be a publishing platform readers can trust, and our mission is to restore trust in company reports, research papers, news and specialist blogs.",
   },
   {
-    heading: "Vetted Contributors",
-    body: "We restrict publishing access to individuals and corporate accounts that pass our strict verification checklists (domain matching, professional citation histories, and social profiles). Authors earn score ratings and reputation badges as they build their portfolios.",
+    heading: "Verified authors only",
+    body: "Only people and companies who pass our verification can publish. We check email domains, professional citation history and social profiles. Authors earn ratings and reputation badges as their portfolios grow.",
   },
   {
-    heading: "AI as an Assistant, Not the Creator",
-    body: "At MYHitch Lens, direct generation of publications via AI models is prohibited. Instead, our AI suite serves as a supportive assistant—offering grammar and clarity suggestions, summaries and SEO keywords, alongside plagiarism and AI-text checks on every submission.",
+    heading: "AI assists – it never writes",
+    body: "AI-written articles are not allowed on MYHitch Lens. Our AI tools assist authors instead, suggesting grammar and clarity fixes, summaries and SEO keywords. Every submission is also checked for plagiarism and AI-generated text.",
   },
   {
-    heading: "Human Editorial Integrity",
-    body: "Every article submitted must successfully navigate our review queue moderated by senior compliance editors. This ensures all pieces adhere to copyright guidelines, satisfy editorial standards, and contain verifiable citations before going live.",
+    heading: "Human editors approve every article",
+    body: "A Lens editor reviews every submission before it goes live, checking that it respects copyright, meets our editorial standards and includes verifiable citations.",
   },
 ];
 
@@ -34,10 +34,10 @@ export default function AboutPage() {
         badge="Trusted Knowledge. Verified Voices."
         title={
           <>
-            Platform Mission &amp; <HeroAccent>Core Philosophy</HeroAccent>
+            Why <HeroAccent>MYHitch Lens</HeroAccent> exists
           </>
         }
-        subtitle="Discover how MYHitch Lens balances advanced artificial intelligence tools with rigorous human moderation guidelines to protect data credibility."
+        subtitle="MYHitch Lens pairs helpful AI tools with strict human editing, so every article you read comes from a verified author and has passed review."
       />
 
       <main className="py-15">

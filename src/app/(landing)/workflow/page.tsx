@@ -8,18 +8,18 @@ import { useGsapReveal } from "@/hooks/useGsapReveal";
 const STEPS = [
   {
     number: "01",
-    title: "Author Registration",
-    text: "The author registers on the platform. To gain publishing rights, they undergo identity checks, domain validation, and credentials verification, ensuring they meet verified contribution standards.",
+    title: "Author verification",
+    text: "Authors register, then pass identity, domain and credentials checks before they can publish.",
   },
   {
     number: "02",
-    title: "Tier Subscription",
-    text: "Users select their subscription plan. Readers purchase access to clean publications, authors select plans enabling writing features and earnings access, and corporate publishers acquire team licensing tools.",
+    title: "Choose a plan",
+    text: "Start free, or choose Creator, Professional or Business for more articles, better tools, earnings and team accounts.",
   },
   {
     number: "03",
-    title: "Document Ingestion",
-    text: "Authors draft their reports or whitepapers inside the rich editor workspace, or drag and drop Word/PDF files. The system automatically parses headers and details into formatted text.",
+    title: "Write or upload",
+    text: "Draft reports and whitepapers in the editor, or drag and drop a Word or PDF file and Lens formats it for you.",
   },
   {
     number: "04",
@@ -43,13 +43,13 @@ const STEPS = [
   },
   {
     number: "08",
-    title: "Monetization",
-    text: "Authors follow views and earnings in their dashboard and are paid out under their plan.",
+    title: "Earnings",
+    text: "Authors track views and earnings in their dashboard and are paid under their plan.",
   },
   {
     number: "09",
-    title: "Vetting Logs Audit",
-    text: "The entire publication audit history remains accessible in the public logs portal. Compliance officers, academic boards, and readers verify the peer-review timeline and validator approvals.",
+    title: "Public review record",
+    text: "Each article’s verification page shows its review history, so compliance officers, academic boards and readers can check how it was approved.",
   },
 ];
 
@@ -67,13 +67,13 @@ export default function WorkflowPage() {
       <LandingHero
         image={photo(PHOTOS.workflow, 1800)}
         imagePosition="left"
-        badge="Platform Lifecycle"
+        badge="Editorial workflow"
         title={
           <>
-            The Publication <HeroAccent>Lifecycle</HeroAccent> Workflow
+            How an article goes <HeroAccent>from draft to published</HeroAccent>
           </>
         }
-        subtitle="How content is generated, vetted, reviewed, distributed, and monetized within our ecosystem."
+        subtitle="Our editorial workflow in nine steps – from author verification to publishing, earnings and a public review record."
       />
 
       <main className="py-15">

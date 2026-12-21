@@ -22,6 +22,8 @@ interface Plan {
   price?: string;
   period: string;
   desc: string;
+  /** "Everything in Creator, plus:", shown above the features. */
+  lead?: string;
   features: string[];
   excluded?: string[];
   cta: string;
@@ -38,40 +40,40 @@ const PLANS: Plan[] = [
     period: "forever free",
     ...PRICING_TEXT.free,
     excluded: [
-      "Video/Media embedding",
+      "Video and media embeds",
       "SEO tools",
-      "Schedule publishing",
-      "Monetisation eligibility",
-      "More than 1 Exchange Hub listing",
+      "Scheduled publishing",
+      "Earn from your articles",
+      "More Exchange Hub listings",
       "Business profile",
     ],
-    cta: "Get Started Free",
+    cta: "Start free",
     href: "/auth/login?mode=signup&role=reader",
     variant: "secondary",
   },
   {
     code: "creator",
     title: "Lens Creator",
-    period: "/ month",
+    period: "a month",
     ...PRICING_TEXT.creator,
     excluded: [
       "Advanced analytics",
-      "Monetisation tools",
+      "Earn from your articles",
       "Unlimited Exchange Hub listings",
       "Business profile",
       "Multiple users",
     ],
-    cta: "Choose Creator Plan",
+    cta: "Choose Creator",
     href: "/auth/login?mode=signup&role=author",
     variant: "secondary",
   },
   {
-    badge: "Most Popular",
+    badge: "Most popular",
     code: "professional",
     title: "Lens Professional",
-    period: "/ month",
+    period: "a month",
     ...PRICING_TEXT.professional,
-    cta: "Choose Professional Plan",
+    cta: "Choose Professional",
     href: "/auth/login?mode=signup&role=author",
     variant: "primary",
     featured: true,
@@ -79,9 +81,9 @@ const PLANS: Plan[] = [
   {
     code: "business",
     title: "Lens Business",
-    period: "/ month",
+    period: "a month",
     ...PRICING_TEXT.business,
-    cta: "Choose Business Plan",
+    cta: "Choose Business",
     href: "/auth/login?mode=signup&role=author",
     variant: "secondary",
   },
@@ -104,13 +106,13 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
     <div ref={rootRef}>
       <LandingHero
         image={photo(PHOTOS.pricing, 1800)}
-        badge="Subscription Packages"
+        badge="Pricing"
         title={
           <>
-            Flexible Plans for Our <HeroAccent>Diverse Ecosystem</HeroAccent>
+            Publishing plans <HeroAccent>for every writer and team</HeroAccent>
           </>
         }
-        subtitle="Select the tier that matches your goals, from free readers to global publishers."
+        subtitle="Start free, then upgrade when you need more articles, better tools or team accounts. Prices are in Australian dollars."
       />
 
       <main className="py-15">
@@ -164,14 +166,14 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
                         : plan.price}
                   </span>
                   <span className="text-sm font-medium whitespace-nowrap text-text-muted">
-                    {interval === "year" && prices[plan.code].year ? "/ year" : plan.period}
+                    {interval === "year" && prices[plan.code].year ? "a year" : plan.period}
                   </span>
                 </div>
                 <p className="mt-1 mb-6 min-h-[20px] text-[13px] text-text-muted">
                   {interval === "year" && prices[plan.code].year
-                    ? `That's ${formatAud(Math.round(prices[plan.code].year! / 12))} / month, billed yearly`
+                    ? `That’s ${formatAud(Math.round(prices[plan.code].year! / 12))} a month, billed yearly`
                     : prices[plan.code].year
-                      ? `or ${formatAud(prices[plan.code].year!)} / year${saving(prices[plan.code].month, prices[plan.code].year) ? ` (Save ${saving(prices[plan.code].month, prices[plan.code].year)}%)` : ""}`
+                      ? `or ${formatAud(prices[plan.code].year!)} a year${saving(prices[plan.code].month, prices[plan.code].year) ? ` (save ${saving(prices[plan.code].month, prices[plan.code].year)}%)` : ""}`
                       : null}
                 </p>
 
@@ -184,6 +186,7 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
                 />
 
                 <ul className="mt-6 flex flex-1 list-none flex-col gap-3 border-t border-line pt-6">
+                  {plan.lead && <li className="text-[13.5px] leading-snug font-semibold text-text-main">{plan.lead}</li>}
                   {plan.features.map((feature) => (
                     <li
                       key={feature}
@@ -206,6 +209,14 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
                 </ul>
               </div>
             ))}
+          </div>
+
+          <div className="mx-auto mt-12 max-w-[640px] text-center">
+            <h2 className="mb-2 font-heading text-lg font-bold text-text-main">What are magazine pages?</h2>
+            <p className="text-[14.5px] leading-[1.7] text-text-muted">
+              Approved articles can appear in Lens magazine issues. Your plan sets which pages your article can appear on
+              and how many pages it can fill.
+            </p>
           </div>
         </Container>
       </main>

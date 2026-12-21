@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -24,97 +25,107 @@ const iconClass = "size-6";
 const CAPABILITIES: { icon: ReactNode; title: string; desc: string }[] = [
   {
     icon: <UsersIcon className={iconClass} />,
-    title: "User Management",
-    desc: "Author portfolios, ranking tiers (Bronze to Gold), vetted profiles, and corporate publisher onboarding logs.",
+    title: "Verified profiles",
+    desc: "Vetted author profiles and portfolios, ranking tiers from Bronze to Gold, and company publisher accounts.",
   },
   {
     icon: <CreditCardIcon className={iconClass} />,
-    title: "Subscription Tiers",
-    desc: "Access-controlled options (Reader, Author, Publisher) supporting payment gateways and analytics telemetry.",
+    title: "Plans for every writer",
+    desc: "Four plans – Free, Creator, Professional and Business – from your first article to a full publishing team.",
   },
   {
     icon: <PencilIcon className={iconClass} />,
-    title: "Submission Workspace",
-    desc: "Draft whitepapers inside the rich editor, or upload Word/PDF files to trigger automatic parsing routines.",
+    title: "Writing workspace",
+    desc: "Write in the editor, or upload a Word or PDF file and Lens turns it into a formatted draft.",
   },
   {
     icon: <SettingsIcon className={iconClass} />,
-    title: "Vetting Workflows",
-    desc: "Structured routes pushing drafts through real-time quality scanning before loading into editor workspaces.",
+    title: "Originality checks",
+    desc: "Every draft is checked for plagiarism and AI-generated text before an editor sees it.",
   },
   {
     icon: <ColumnsIcon className={iconClass} />,
-    title: "Editorial Dashboards",
-    desc: "Allows moderator compliance boards to assign reviewers, schedule releases, and moderate discussion boards.",
+    title: "Editorial dashboard",
+    desc: "Editors assign reviewers, schedule releases and moderate comments in one place.",
   },
   {
     icon: <FolderIcon className={iconClass} />,
-    title: "11 Curated Categories",
-    desc: "Publications cataloged under Business, Supply Chain, Technology, AI, Healthcare, Education, Travel, Finance, Lifestyle, Research, and Community.",
+    title: "11 categories",
+    desc: "Articles are organised under Business, Supply Chain, Technology, AI, Healthcare, Education, Travel, Finance, Lifestyle, Research and Community.",
   },
   {
     icon: <ActivityIcon className={iconClass} />,
-    title: "Ecosystem Monetization",
-    desc: "Split ad-share revenue payouts, sell premium reports, or earn direct subscriptions based on user reading durations.",
+    title: "Ways to earn",
+    desc: "Earn a share of subscription revenue based on reading time, a share of ad revenue, or sell premium reports.",
   },
   {
     icon: <CpuIcon className={iconClass} />,
-    title: "AI Quality Assistants",
-    desc: "Writing helpers for grammar, summaries and SEO tags, plus plagiarism and AI-text checks on every submission.",
+    title: "AI writing assistant",
+    desc: "Suggestions for grammar, summaries and SEO keywords – you decide what to keep.",
   },
   {
     icon: <BookIcon className={iconClass} />,
-    title: "Reader Engagement",
-    desc: "Personalized alert dashboards, bookmark collections, comment boards, followed writers, and reading history.",
+    title: "For readers",
+    desc: "Follow writers, bookmark articles, join the comments, and get personalised alerts and reading history.",
   },
   {
     icon: <BarChartIcon className={iconClass} />,
-    title: "Telemetry Analytics",
-    desc: "Interactive SVG dashboards showing view trends, categories interest, payout estimates, and user retention levels.",
+    title: "Author analytics",
+    desc: "Live dashboards show views, reader retention, popular categories and estimated earnings.",
   },
   {
     icon: <ShieldIcon className={iconClass} />,
-    title: "Governance Bylaws",
-    desc: "Reports, copyright claims, appeals and moderation, handled by the Lens Trust & Safety team.",
+    title: "Trust and safety",
+    desc: "The Lens Trust & Safety team handles reports, copyright claims, appeals and moderation.",
   },
   {
     icon: <PowerIcon className={iconClass} />,
-    title: "MYHitch Integrations",
+    title: "Part of MYHitch",
     desc: "Sign in with your MYHitch account, and open Lens from the MYHitch business hub and NexBoard.",
   },
 ];
 
 const TIMELINE = [
   {
-    title: "1. Draft Ingestion",
-    desc: "Upload Word/PDF drafts. Automated parsing extracts outline details.",
+    title: "1. Upload your draft",
+    desc: "Upload a Word or PDF file, and Lens pulls out the headings and text for you.",
   },
   {
-    title: "2. AI Optimization",
-    desc: "Quality Assistant checks grammar, generates summaries, and handles SEO tags.",
+    title: "2. Polish with AI",
+    desc: "The AI assistant suggests grammar fixes, a summary and SEO keywords.",
   },
   {
-    title: "3. Editorial Review",
-    desc: "Lens editors review each submission, alongside plagiarism and AI-text checks.",
+    title: "3. Editorial review",
+    desc: "A Lens editor reviews each submission with its plagiarism and AI-text results.",
   },
   {
     title: "4. Publishing",
     desc: "Approved articles are published straight away or on a scheduled date.",
   },
   {
-    title: "5. Readers & Earnings",
-    desc: "The article becomes searchable, and its author follows views and earnings in their dashboard.",
+    title: "5. Reach readers and earn",
+    desc: "Your article becomes searchable, and you track views and earnings in your dashboard.",
   },
 ];
 
+const HOME_TITLE = "MYHitch Lens – Publishing Platform for Verified Experts";
+const HOME_DESCRIPTION =
+  "Publish articles, research and reports as a verified author. Every article gets AI writing help, originality checks and editorial review. Start free.";
+
+export const metadata: Metadata = {
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
+  openGraph: { title: HOME_TITLE, description: HOME_DESCRIPTION, siteName: "MYHitch Lens", type: "website" },
+};
+
 const HERO: Slide[] = [
   {
-    chip: "Vision: Trusted Knowledge. Verified Voices.",
+    chip: "Trusted Knowledge. Verified Voices.",
     title: "Where Experts Write and AI Refines.",
-    dek: "The publishing platform designed for verified authors, corporate publishers, and high-impact research. Combining rigorous editorial workflows with cutting-edge AI features.",
+    dek: "MYHitch Lens is the online publishing platform for verified authors, companies and researchers. Every article gets AI writing help, originality checks and a human editor’s approval before it goes live.",
     image: photo(PHOTOS.writing, 2000),
-    primary: { href: "/auth/login?mode=signup", label: "Get Started Today" },
-    secondary: { href: "/contact", label: "Contact Support" },
+    primary: { href: "/auth/login?mode=signup", label: "Start publishing free" },
+    secondary: { href: "/contact", label: "Talk to our team" },
   },
 ];
 
@@ -136,15 +147,14 @@ export default function HomePage() {
         <div className="lx-wrap">
           <div className="lx-band-head" data-reveal>
             <div>
-              <span className="lx-label">Ecosystem Index</span>
-              <h2 className="lx-h2">Core Platform Functions &amp; Vetting Capabilities</h2>
+              <span className="lx-label">Platform</span>
+              <h2 className="lx-h2">Everything you need to publish with credibility</h2>
               <p className="lx-lede">
-                A verified workspace built strictly to the 12 platform specifications ensuring trust, safe revenue, and
-                advanced editorial reviews.
+                Twelve tools for writing, review, publishing and earning – each built so readers can trust what they read.
               </p>
             </div>
             <Link href="/functions" className="lx-btn lx-btn-line">
-              View Detailed Technical Specifications →
+              See how it all works →
             </Link>
           </div>
           <div className="lx-caps">
@@ -164,15 +174,14 @@ export default function HomePage() {
         <div className="lx-wrap">
           <div className="lx-band-head" data-reveal>
             <div>
-              <span className="lx-label">Publication Lifecycle</span>
-              <h2 className="lx-h2">The Landscape Workflow Timeline</h2>
+              <span className="lx-label">How publishing works</span>
+              <h2 className="lx-h2">From draft to published in five steps</h2>
               <p className="lx-lede">
-                Trace the structural lifecycle of articles as they progress through our vetting, AI optimization, peer
-                review, and monetization channels.
+                Every article follows the same path: upload, AI help, editorial review, publishing and earning.
               </p>
             </div>
             <Link href="/workflow" className="lx-btn lx-btn-ghost">
-              View Detailed Workflow Timeline →
+              See the full workflow →
             </Link>
           </div>
           <ol className="lx-steps">
@@ -193,16 +202,15 @@ export default function HomePage() {
           <div className="lx-cta lx-dark" data-reveal>
             <div>
               <span className="lx-label">Corporate &amp; Academic Publishing</span>
-              <h2 className="lx-h2">Enterprise Solutions for Modern Publisher Standards</h2>
+              <h2 className="lx-h2">Publishing for companies, journals and universities</h2>
               <p className="lx-lede">
-                Connect your logistics journals, academic institution reviews, or technical departments directly to the
-                MYHitch Lens review workflow. Manage your authors, run your own review queue before Lens editors, and
-                handle copyright reports through Trust &amp; Safety.
+                Bring your journal, research team or company department onto MYHitch Lens. Manage your authors, run your
+                own review before Lens editors see each article, and handle copyright reports through Trust &amp; Safety.
               </p>
             </div>
             <div className="lx-actions">
               <Link href="/contact?subject=Partnership" className="lx-btn lx-btn-sky">
-                Get in Touch with our Partnerships Team →
+                Talk to our partnerships team →
               </Link>
             </div>
           </div>

@@ -17,7 +17,7 @@ const ABOUT = [
   {
     icon: ShieldIcon,
     heading: "The same trusted checks",
-    body: "Every academic article goes through Lens's AI writing review, Copyleaks originality and AI-content scan, legal check and human editorial review.",
+    body: "Every academic article goes through the same checks as the rest of Lens: AI writing review, a Copyleaks originality and AI-content scan, a legal check and human editorial review.",
   },
   {
     icon: UsersGroupIcon,
@@ -34,7 +34,7 @@ const ABOUT = [
 const STEPS = [
   { title: "Request access", body: "Someone authorised at the university fills in the request form with the institution's details." },
   { title: "MYHitch reviews it", body: "Our team checks the institution and the contact on MYHitch NexBoard, usually within a few working days." },
-  { title: "Your owner sets it up", body: "Once approved, the contact you named becomes the Owner (with a MYHitch business profile), invites your staff, and students join with their student email." },
+  { title: "Your owner sets it up", body: "Once approved, the contact you named becomes the Owner, with a MYHitch business profile. They invite your staff, and students join with their student email." },
   { title: "Publish and be found", body: "Staff and students publish to the Lens Academic feed, with the usual checks and editorial review." },
 ];
 
@@ -44,7 +44,7 @@ const MEMBER_FEATURES = [
   { title: "Student Research Studio", body: "Students draft papers with their co-authors, ask lecturers to supervise, and chat with their supervisors." },
   { title: "Impact for each author", body: "Reads, likes and industry contact requests for every academic article, in one place." },
   { title: "Researcher identity", body: "ORCID iDs shown on academic articles and linked to each researcher's ORCID record." },
-  { title: "An Institution Console", body: "Owners and admins invite staff, manage members and supervision, and review articles before they go out." },
+  { title: "Institution Console", body: "Owners and admins invite staff, manage members and supervision, and review articles before they go out." },
 ];
 
 const sectionHeading = "font-heading text-[28px] leading-[1.25] font-bold tracking-[-0.5px] text-text-main max-[640px]:text-[23px]";
@@ -62,7 +62,7 @@ export default function AcademicPage() {
             Research publishing, <HeroAccent>built for universities</HeroAccent>
           </>
         }
-        subtitle="Lens Academic gives universities and research institutions their own verified space on MYHitch Lens. It is available on request: your institution applies, MYHitch approves, and it opens for your staff and students."
+        subtitle="Lens Academic gives universities and research institutions their own verified space on MYHitch Lens. It’s available on request: your institution applies, MYHitch approves it, and it opens for your staff and students."
         actions={
           <>
             <Link href="/academic/request" className="lx-btn lx-btn-sky">
@@ -85,8 +85,8 @@ export default function AcademicPage() {
                 A focused space for academic work
               </h2>
               <p className="text-[15.5px] leading-[1.8] text-text-muted">
-                Lens Academic is part of MYHitch Lens, focused on universities. It is not shown to every user: an
-                institution requests it, and once MYHitch approves the request its owner turns it on for the
+                Lens Academic is the university space within MYHitch Lens. It isn’t open to everyone: an
+                institution requests it, and once MYHitch approves, the institution’s owner turns it on for the
                 staff and students they invite.
               </p>
             </div>
@@ -110,7 +110,7 @@ export default function AcademicPage() {
             <div className="flex max-w-[720px] flex-col gap-3">
               <BadgePill className="self-start">How access works</BadgePill>
               <h2 id="academic-how" className={sectionHeading}>
-                On request, approved by MYHitch
+                How your university gets access
               </h2>
             </div>
             <ol className="grid grid-cols-4 gap-5 max-[1024px]:grid-cols-2 max-[560px]:grid-cols-1">

@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 
 // The page (PricingView) is a client component, so its title and description live here.
 export const metadata: Metadata = {
-  title: "Pricing | MYHitch Lens",
-  description: "MYHitch Lens plans for writers, professionals and companies, with what each plan includes.",
-  openGraph: { title: "Pricing | MYHitch Lens", description: "MYHitch Lens plans for writers, professionals and companies, with what each plan includes.", siteName: "MYHitch Lens", type: "website" },
+  title: "MYHitch Lens Pricing – Plans from Free to Business",
+  description: "Start free, or choose Creator (AU$9.99 a month), Professional (AU$19.99) or Business (AU$49.99). Save 17% when you pay yearly.",
+  openGraph: { title: "MYHitch Lens Pricing – Plans from Free to Business", description: "Start free, or choose Creator (AU$9.99 a month), Professional (AU$19.99) or Business (AU$49.99). Save 17% when you pay yearly.", siteName: "MYHitch Lens", type: "website" },
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

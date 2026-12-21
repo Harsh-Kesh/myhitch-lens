@@ -13,7 +13,7 @@ interface LandingHeroProps {
   badge: ReactNode;
   title: ReactNode;
   subtitle: ReactNode;
-  /** Replaces the default "Get started" / "Contact support" buttons. */
+  /** Replaces the default "Start publishing free" / "Talk to our team" buttons. */
   actions?: ReactNode;
 }
 
@@ -36,10 +36,10 @@ export function LandingHero({ image, badge, title, subtitle, actions }: LandingH
           {actions ?? (
             <>
               <Link href="/auth/login?mode=signup" className="lx-btn lx-btn-sky">
-                Get started today
+                Start publishing free
               </Link>
               <Link href="/contact" className="lx-btn lx-btn-ghost">
-                Contact support
+                Talk to our team
               </Link>
             </>
           )}

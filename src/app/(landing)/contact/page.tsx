@@ -49,13 +49,13 @@ export default function ContactPage() {
     <div ref={rootRef}>
       <LandingHero
         image={photo(PHOTOS.contact, 1800)}
-        badge="Get in Touch"
+        badge="Get in touch"
         title={
           <>
-            Support &amp; <HeroAccent>Partner Inquiries</HeroAccent>
+            Contact the <HeroAccent>MYHitch Lens team</HeroAccent>
           </>
         }
-        subtitle="Reach out for vetting credentials issues, corporate API pricing, or compliance questions."
+        subtitle="Questions about author verification, company accounts and API access, our policies or partnerships? Send us a message."
       />
 
       <main className="py-15">
@@ -77,7 +77,7 @@ export default function ContactPage() {
               >
                 {/* Hidden from people; bots fill it in. */}
                 <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={website} onChange={(event) => setWebsite(event.target.value)} />
-                <FormGroup label="Full Name" htmlFor="contactName">
+                <FormGroup label="Full name" htmlFor="contactName">
                   <input
                     id="contactName"
                     type="text"
@@ -89,7 +89,7 @@ export default function ContactPage() {
                   />
                 </FormGroup>
 
-                <FormGroup label="Email Address" htmlFor="contactEmail">
+                <FormGroup label="Email" htmlFor="contactEmail">
                   <input
                     id="contactEmail"
                     type="email"
@@ -101,7 +101,7 @@ export default function ContactPage() {
                   />
                 </FormGroup>
 
-                <FormGroup label="Inquiry Category" htmlFor="contactTopic">
+                <FormGroup label="Enquiry type" htmlFor="contactTopic">
                   <select
                     id="contactTopic"
                     className={formControl}
@@ -116,7 +116,7 @@ export default function ContactPage() {
                   </select>
                 </FormGroup>
 
-                <FormGroup label="Message Details" htmlFor="contactMessage">
+                <FormGroup label="Your message" htmlFor="contactMessage">
                   <textarea
                     id="contactMessage"
                     rows={5}
@@ -150,8 +150,8 @@ export default function ContactPage() {
                   How we reply
                 </h4>
                 <p className="m-0 text-sm leading-[1.6] text-text-muted">
-                  Your message goes straight to the MYHitch Lens team, and we reply by email. If you have a Lens
-                  account, signed-in help (reports, appeals, your articles) is in your dashboard.
+                  Your message goes straight to the MYHitch Lens team, and we’ll reply by email. Have a Lens account?
+                  Find help with reports, appeals and your articles in your dashboard.
                 </p>
               </div>
             </div>

@@ -26,33 +26,33 @@ const featureIcon = "size-6";
 const FEATURES = [
   {
     icon: <UsersGroupIcon className={featureIcon} />,
-    title: "Verified Contributor Profiles",
-    text: "We restrict publishing access to domain experts and corporate profiles who successfully pass credentials vetting procedures. Vetted authors receive a verified badge, build an indexed public portfolio, and rank based on contributions.",
+    title: "Verified author profiles",
+    text: "Only experts and companies who pass our credentials check can publish. Verified authors get a badge, a public portfolio that search engines can find, and a ranking based on their contributions.",
   },
   {
     icon: <EditSquareIcon className={featureIcon} />,
-    title: "Rich Ingestion Workspace",
-    text: "Submit publications with ease. Our workspace supports uploading Word docs or PDFs, executing direct parsing routines to extract headlines and text. Embed figures, charts, tables and videos directly.",
+    title: "Writing workspace",
+    text: "Write in the editor, or upload a Word or PDF file and Lens extracts the headings and text for you. Add figures, charts, tables and videos straight into your article.",
   },
   {
     icon: <PackageIcon className={featureIcon} />,
-    title: "AI Quality Assistant",
-    text: "A writing assistant helps with grammar, summaries and SEO keywords, and every submission is checked for plagiarism and AI-generated text before an editor reviews it.",
+    title: "AI writing assistant",
+    text: "Get suggestions for grammar, summaries and SEO keywords. Every submission is also checked for plagiarism and AI-generated text before an editor reviews it.",
   },
   {
     icon: <CheckCircleIcon className={featureIcon} />,
-    title: "Editorial Vetting Workflow",
-    text: "Ensure quality standards with structured editorial boards. Assign drafts to specific editors, write revision requirements, schedule release times, moderate comment feeds, and re-classify categories inside the dashboard.",
+    title: "Editorial review",
+    text: "Keep standards high with a structured editorial process. Assign drafts to editors, request revisions, schedule releases, moderate comments and change categories – all from one dashboard.",
   },
   {
     icon: <BarChartIcon className={featureIcon} />,
-    title: "Telemetry Analytics",
-    text: "Monitor readers' activities in real-time. View SVG charts graphing monthly view trends, reader retention levels, category focus shares, subscriber growth, and estimated revenue payouts.",
+    title: "Author analytics",
+    text: "See how your articles perform in real time: monthly views, reader retention, top categories, subscriber growth and estimated earnings.",
   },
   {
     icon: <DollarSignIcon className={featureIcon} />,
-    title: "Monetization Hub",
-    text: "Authors and publishers monetize their knowledge. Tiers support subscription revenue payouts based on user read times, sponsored posts, paid corporate report downloads, and direct programmatic ad splits.",
+    title: "Ways to earn",
+    text: "Turn your expertise into income. Depending on your plan, earn from subscription revenue based on reading time, sponsored articles, paid report downloads and a share of ad revenue.",
   },
 ];
 
@@ -87,7 +87,7 @@ const BLUEPRINTS: Record<BlueprintKey, Blueprint> = {
     tab: "AI Writing Assistant",
     title: "AI Writing Assistant",
     icon: <CpuIcon className={blueprintIcon} />,
-    desc: "Import a Word document into the editor, then get help tightening the writing, drafting a summary and choosing SEO keywords. The assistant suggests; the author decides, and writes the article.",
+    desc: "Import a Word document, then get help tightening your writing, drafting a summary and choosing SEO keywords. The assistant suggests – you decide, and you write the article.",
     bullets: ["Word document import", "Summaries and SEO keyword suggestions", "Grammar and clarity help"],
     simulatorTitle: "WHAT THE ASSISTANT DOES",
     simulator: `> Import: Word document into the editor
@@ -99,7 +99,7 @@ const BLUEPRINTS: Record<BlueprintKey, Blueprint> = {
     tab: "Article Exchange",
     title: "Article Exchange with NexBoard",
     icon: <ShoppingCartIcon className={blueprintIcon} />,
-    desc: "Authors can offer articles that passed Lens review to publishers on NexBoard. An agreement is recorded, and a second Lens reviewer confirms it before the article moves.",
+    desc: "Offer your reviewed articles to publishers on NexBoard. Each agreement is recorded, and a second Lens reviewer confirms it before the article moves.",
     bullets: ["Only reviewed articles can be offered", "Agreements recorded with the publisher", "Two-person confirmation by Lens staff"],
     simulatorTitle: "HOW AN EXCHANGE WORKS",
     simulator: `> Author offers a reviewed article
@@ -120,13 +120,13 @@ export default function FeaturesPage() {
     <div ref={mainRef}>
       <LandingHero
         image={photo(PHOTOS.desk, 1800)}
-        badge="Platform Capabilities"
+        badge="Features"
         title={
           <>
-            Core Ecosystem <HeroAccent>Features</HeroAccent>
+            Publishing platform features <HeroAccent>for verified experts</HeroAccent>
           </>
         }
-        subtitle="A breakdown of the specialized capabilities designed for verified experts, academic researchers, and enterprise publishers."
+        subtitle="The tools verified experts, researchers and companies use to write, review, publish and earn on MYHitch Lens."
       />
 
       <main className="py-15">
@@ -147,11 +147,10 @@ export default function FeaturesPage() {
           <div className="mb-[50px] text-center max-[768px]:mb-10">
             <BadgePill className="mb-3">Technical Blueprint</BadgePill>
             <h2 className="mb-4 font-heading text-[32px] leading-[1.25] font-extrabold text-text-main max-[768px]:text-[26px] max-[480px]:text-[23px]">
-              Interactive Platform Capabilities Explorer
+              Take a closer look
             </h2>
             <p className="mx-auto max-w-[600px] text-base text-text-muted max-[480px]:text-[15px]">
-              Select an operational pillar below to explore how our verification
-              technology secures journals, ledgers, and publications.
+              Choose a feature to see how it works.
             </p>
           </div>
 

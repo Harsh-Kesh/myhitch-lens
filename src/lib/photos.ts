@@ -33,7 +33,7 @@ export const PHOTOS = {
   desk: "1761322572550-967ea8c0bfd9",
   /** Workflow - letterpress wood type, by Bruno Martins. https://unsplash.com/photos/OhJmwB4XWLE */
   workflow: "1436918898788-ebce04d38e46",
-  /** Specs & Functions - abstract blue lines and dots, by Conny Schneider. https://unsplash.com/photos/pREq0ns_p_E */
+  /** How it works - abstract blue lines and dots, by Conny Schneider. https://unsplash.com/photos/pREq0ns_p_E */
   analytics: "1644325349124-d1756b79dd42",
   /** Lens Academic - bookshelf of old books, by Eilis Garvey. https://unsplash.com/photos/fhOQfT1eVEA */
   campus: "1603058817990-2b9a9abbce86",

@@ -17,15 +17,15 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
     heading: "For Authors",
     links: [
       { href: "/submit", label: "Submit an Article" },
-      { href: "/author-dashboard", label: "Author Dashboard Portfolio" },
+      { href: "/author-dashboard", label: "Author dashboard" },
     ],
   },
   {
     heading: "Resources",
     links: [
       { href: "/contact", label: "Help & Support" },
-      { href: "/functions", label: "System Specifications" },
-      { href: "/governance", label: "Governance bylaws" },
+      { href: "/functions", label: "How it works" },
+      { href: "/governance", label: "Publishing policies" },
     ],
   },
   {
@@ -57,8 +57,8 @@ export function LandingFooter() {
             <Image src="/images/logo.png" alt="MYHitch Lens" width={200} height={113} />
           </Link>
           <p>
-            Trusted Knowledge, Verified Voices. An advanced article sharing, editorial review, and analytics platform
-            powered by AI.
+            Trusted Knowledge. Verified Voices. Publishing, editorial review and analytics for verified authors – with AI
+            that assists and editors who approve.
           </p>
         </div>
         {FOOTER_COLUMNS.map((column) => (

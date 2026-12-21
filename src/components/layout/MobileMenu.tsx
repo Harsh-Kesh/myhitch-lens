@@ -95,7 +95,7 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
       </nav>
       <div className="lx-mm-actions">
         <Link href="/auth/login?mode=signup" onClick={onClose} className="lx-btn lx-btn-ink">
-          Launch App
+          Start free
         </Link>
         <Link href="/auth/choose" onClick={onClose} className="lx-btn lx-btn-line">
           Sign in

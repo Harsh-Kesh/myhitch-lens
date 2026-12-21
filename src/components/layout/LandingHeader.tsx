@@ -13,7 +13,7 @@ export const LANDING_NAV = [
   { href: "/", label: "Home" },
   { href: "/features", label: "Features" },
   { href: "/workflow", label: "Workflow" },
-  { href: "/functions", label: "Specs & Functions" },
+  { href: "/functions", label: "How it works" },
   { href: "/academic", label: "Lens Academic" },
   { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
@@ -42,7 +42,7 @@ function useToday(): string {
 /**
  * The public header (brand portal design): a topbar with the date, the centred
  * logo and the sign-in actions, over a navigation bar. Once the page scrolls the
- * topbar slides away, a small logo and a "Launch App" button slide into the
+ * topbar slides away, a small logo and a "Start free" button slide into the
  * navigation bar, and a sky line along its bottom edge tracks reading progress.
  */
 export function LandingHeader() {
@@ -121,7 +121,7 @@ export function LandingHeader() {
               Sign in
             </Link>
             <Link href="/auth/login?mode=signup" className="lx-btn lx-btn-ink">
-              Launch App
+              Start free
             </Link>
           </div>
         </div>
@@ -144,7 +144,7 @@ export function LandingHeader() {
             </nav>
             <div className="lx-nb-cta" aria-hidden={!scrolled}>
               <Link href="/auth/login?mode=signup" className="lx-btn lx-btn-sky" tabIndex={scrolled ? 0 : -1}>
-                Launch App
+                Start free
               </Link>
             </div>
           </div>

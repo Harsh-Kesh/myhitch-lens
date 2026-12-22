@@ -65,6 +65,8 @@ interface NavLink {
   needsCompany?: boolean;
   /** For a company team member ("corporate"), only when the owner gave them the team analytics. */
   corporateNeedsAnalytics?: boolean;
+  /** For a company team member ("corporate"), only when they look after the Business magazine page. */
+  corporateNeedsMagazineStudio?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
   /** Only for Lens Academic accounts and people already on a paper (lib/research/studioAccess.ts). */
@@ -170,12 +172,15 @@ const NAV_LINKS: NavLink[] = [
     roles: ["author"],
     students: "hide",
   },
+  // Also where a company's Business magazine pages sent to MYHitch are tracked, so team members who look after the
+  // magazine page get it too.
   {
     href: "/submit-article",
     label: "Submit Article",
     icon: <PencilIcon className={navIcon} />,
     group: "Write",
-    roles: ["author"],
+    roles: ["author", "corporate"],
+    corporateNeedsMagazineStudio: true,
     students: "hide",
   },
   {
@@ -539,6 +544,7 @@ export function PortalShell({
           (!link.needsMagazineStudio || showMagazineStudio) &&
           (!link.needsCompany || showCompany) &&
           (!link.corporateNeedsAnalytics || role !== "corporate" || showTeamAnalytics) &&
+          (!link.corporateNeedsMagazineStudio || role !== "corporate" || showMagazineStudio) &&
           (!link.needsAcademic || showAcademic) &&
           (!link.needsStudio || showStudio) &&
           (link.students === "only" ? isStudent : link.students === "hide" ? !isStudent : true),

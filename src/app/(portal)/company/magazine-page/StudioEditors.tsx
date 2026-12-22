@@ -22,6 +22,8 @@ import {
 } from "@/lib/businessPageDesign";
 import { cn } from "@/lib/cn";
 
+import { AiImageText, AiRewrite } from "./AiRewrite";
+
 /**
  * The panels of the Magazine Page Studio: one editor per block type, the box (layout) editor every block shares,
  * the page style editor and the template picker. Plain controlled components: each hands its change back up.
@@ -45,8 +47,33 @@ export function TextInput({ value, onChange, placeholder, max }: { value: string
   return <input className={formControlSm} value={value} placeholder={placeholder} maxLength={max} onChange={(e) => onChange(e.target.value)} />;
 }
 
-export function TextArea({ value, onChange, rows = 4, max, placeholder }: { value: string; onChange: (v: string) => void; rows?: number; max?: number; placeholder?: string }) {
-  return <textarea className={cn(formControlSm, "resize-y font-body")} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
+export function TextArea({
+  value,
+  onChange,
+  rows = 4,
+  max,
+  placeholder,
+  ai = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  rows?: number;
+  max?: number;
+  placeholder?: string;
+  /** Offer "✨ AI" rewrites under the box. */
+  ai?: boolean;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const box = <textarea ref={ref} className={cn(formControlSm, "resize-y font-body")} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
+  if (!ai) return box;
+  return (
+    <div className="flex flex-col gap-1">
+      {box}
+      <div className="flex justify-end">
+        <AiRewrite value={value} onChange={onChange} max={max ?? 2000} textRef={ref} side="right" />
+      </div>
+    </div>
+  );
 }
 
 /** A text box with Bold, Italic and Link buttons; the page shows **bold**, *italic* and [text](https://…). */
@@ -84,6 +111,7 @@ export function RichTextArea({ value, onChange, rows = 5, max }: { value: string
         <button type="button" className={btn} title="Link: [words](https://…)" onClick={() => insert("[", "](https://)", "link words", true)}>
           Link
         </button>
+        <AiRewrite value={value} onChange={onChange} max={max} textRef={ref} />
         <span className="ml-auto text-[11px] text-text-muted tabular-nums">
           {value.length}/{max}
         </span>
@@ -383,11 +411,12 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (patc
           <Field label="Describe the photo (for screen readers)">
             <TextInput value={block.alt} max={120} onChange={(alt) => set({ alt })} />
           </Field>
+          <AiImageText url={block.url} onResult={({ alt }) => set({ alt })} />
           <Field label="Headline">
-            <TextArea rows={2} value={block.heading} max={LIMITS.heading} onChange={(heading) => set({ heading })} />
+            <TextArea ai rows={2} value={block.heading} max={LIMITS.heading} onChange={(heading) => set({ heading })} />
           </Field>
           <Field label="Line under it">
-            <TextArea rows={2} value={block.text} max={300} onChange={(text) => set({ text })} />
+            <TextArea ai rows={2} value={block.text} max={300} onChange={(text) => set({ text })} />
           </Field>
           <Field label="Height">
             <Choice value={block.height} options={[["md", "Medium"], ["lg", "Large"], ["xl", "Extra large"]] as const} onChange={(height) => set({ height })} />
@@ -413,6 +442,7 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (patc
           <Field label="Describe the image (for screen readers)">
             <TextInput value={block.alt} max={120} onChange={(alt) => set({ alt })} />
           </Field>
+          <AiImageText url={block.url} onResult={({ alt, caption }) => set(block.caption.trim() ? { alt } : { alt, caption })} />
           <Field label="Caption">
             <TextInput value={block.caption} max={200} onChange={(caption) => set({ caption })} />
           </Field>
@@ -447,6 +477,7 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (patc
           <Field label="Describe the image">
             <TextInput value={block.alt} max={120} onChange={(alt) => set({ alt })} />
           </Field>
+          <AiImageText url={block.url} onResult={({ alt }) => set({ alt })} />
           <Field label="Heading">
             <TextInput value={block.heading} max={LIMITS.heading} onChange={(heading) => set({ heading })} />
           </Field>
@@ -487,7 +518,7 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (patc
             render={(item, change) => (
               <div className={card}>
                 <TextInput value={item.title} max={80} placeholder="Title" onChange={(title) => change({ ...item, title })} />
-                <TextArea rows={2} value={item.text} max={400} placeholder="Text" onChange={(text) => change({ ...item, text })} />
+                <TextArea ai rows={2} value={item.text} max={400} placeholder="Text" onChange={(text) => change({ ...item, text })} />
                 <ImageUpload label="Picture (optional)" url={item.url} onChange={(url) => change({ ...item, url })} />
               </div>
             )}
@@ -558,7 +589,7 @@ export function BlockEditor({ block, onChange }: { block: Block; onChange: (patc
       return (
         <div className="flex flex-col gap-3">
           <Field label="Quote">
-            <TextArea rows={4} value={block.text} max={LIMITS.quote} onChange={(text) => set({ text })} />
+            <TextArea ai rows={4} value={block.text} max={LIMITS.quote} onChange={(text) => set({ text })} />
           </Field>
           <Field label="Who said it">
             <TextInput value={block.by} max={LIMITS.short} onChange={(by) => set({ by })} />

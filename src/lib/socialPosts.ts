@@ -58,14 +58,21 @@ function clipPost(value: unknown, max: number): string {
   return head.replace(/\s+\S*$/, "").replace(/[\s,;:—-]+$/, "");
 }
 
-export async function generateSocialPosts(title: string, excerpt: string, text: string): Promise<SocialPosts> {
+/**
+ * Posts for a company to share its own page in the Lens Business magazine: the same rules, in the company's voice
+ * ("we") instead of an author's.
+ */
+const COMPANY_VOICE = `You write social media posts for a company to promote its own page in the MYHitch Lens Business magazine.
+You receive the page's headline, its intro (may be empty) and its text. Write in the company's voice ("we", "our team"), inviting people to see the company's page in this month's MYHitch Lens Business magazine.`;
+
+export async function generateSocialPosts(title: string, excerpt: string, text: string, opts: { company?: boolean } = {}): Promise<SocialPosts> {
   const client = getAiClient();
   const body = text.length > MAX_BODY_CHARS ? text.slice(0, MAX_BODY_CHARS) : text;
 
   const response = await client.messages.create({
     model: AI_MODEL,
     max_tokens: 3000,
-    system: SYSTEM_PROMPT,
+    system: opts.company ? SYSTEM_PROMPT.replace(/^[\s\S]*?unless the article is clearly not personal\.\n/, `${COMPANY_VOICE}\n`) : SYSTEM_PROMPT,
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
     messages: [
       {

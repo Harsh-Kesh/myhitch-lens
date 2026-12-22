@@ -3,10 +3,12 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { EmptyState } from "@/components/ui/DashboardKit";
 import { ViewHeader } from "@/components/ui/ViewHeader";
+import { listSentMagazinePages } from "@/lib/businessMagazine";
 import { prisma } from "@/lib/prisma";
 
 import { isReviewStale } from "@/lib/reviewScoring";
 
+import { BusinessSubmissions } from "./BusinessSubmissions";
 import { SubmittedArticlesTable, type ArticleReviewView, type SubmittedArticle } from "./SubmittedArticlesTable";
 
 type ReviewRow = Omit<ArticleReviewView, "state"> & { state: ArticleReviewView["state"]; createdAt: Date };
@@ -23,6 +25,10 @@ function toReviewView(row: ReviewRow | undefined): ArticleReviewView | null {
 
 export default async function SubmitArticlePage() {
   const session = await auth();
+  // Lens Business: the company's magazine pages sent to MYHitch are tracked here too. A company team member (not an
+  // author) only has those.
+  const isAuthor = session!.user.role === "author";
+  const businessPages = await listSentMagazinePages(session!.user.id).catch(() => []);
 
   // Everything the author has sent in: drafts that were never submitted aren't listed.
   const rows = await prisma.article.findMany({
@@ -72,7 +78,14 @@ export default async function SubmitArticlePage() {
   return (
     <>
       <ViewHeader title="Submit Article" subtitle="Track your submissions, then publish what's been approved." />
-      {articles.length === 0 ? (
+      {businessPages.length > 0 && (
+        <div className="mb-8">
+          <BusinessSubmissions pages={businessPages} />
+        </div>
+      )}
+      {!isAuthor ? (
+        businessPages.length === 0 && <EmptyState text="Nothing has been sent to MYHitch yet. Pages you send from the Magazine Page Studio show up here." />
+      ) : articles.length === 0 ? (
         <EmptyState
           text="You haven't submitted any articles yet."
           cta={<Link href="/submit" className="text-[13px] font-semibold text-primary hover:underline">Write an article</Link>}

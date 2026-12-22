@@ -140,6 +140,53 @@ export async function getStudioState(userId: string): Promise<StudioState | null
   };
 }
 
+/** A company's pages for one issue as the Submit section lists them, once they have been sent to MYHitch. */
+export interface SentMagazinePage {
+  id: string;
+  month: string;
+  label: string;
+  orgName: string;
+  /** How many pages the company has in this issue. */
+  pageCount: number;
+  /**
+   * submitted: waiting for MYHitch. changes_requested: sent back with [reviewNote]. approved: in the issue when it is
+   * released ([released]). draft: sent before but changed since, so it has to be sent again.
+   */
+  status: BusinessPageStatus;
+  released: boolean;
+  sentAt: string | null;
+  reviewNote: string | null;
+  /** The open issue's pages can still be changed in the studio. */
+  editable: boolean;
+}
+
+/**
+ * Everything the user's company has sent to MYHitch for the Business magazine, newest issue first, for the people
+ * who look after the magazine page (the owner, and team members given it). Pages never sent aren't listed.
+ */
+export async function listSentMagazinePages(userId: string): Promise<SentMagazinePage[]> {
+  const access = await studioAccess(userId);
+  if (!access?.allowed) return [];
+  const rows = await prisma.businessMagazinePage.findMany({
+    where: { orgId: access.orgId, OR: [{ status: { not: "draft" } }, { submittedAt: { not: null } }] },
+    orderBy: { issue: { month: "desc" } },
+    take: 24,
+    select: { id: true, status: true, design: true, submittedAt: true, reviewNote: true, issue: { select: { month: true, releasedAt: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    month: r.issue.month,
+    label: monthLabel(r.issue.month),
+    orgName: access.orgName,
+    pageCount: readPages(r.design).length,
+    status: r.status,
+    released: !!r.issue.releasedAt,
+    sentAt: r.submittedAt?.toISOString() ?? null,
+    reviewNote: r.reviewNote,
+    editable: access.canEdit && !r.issue.releasedAt,
+  }));
+}
+
 /** What the company dashboard shows about the magazine page: the open issue and where the page is. */
 export async function studioSummary(userId: string): Promise<{ label: string; status: BusinessPageStatus | "new"; onBusiness: boolean; canEdit: boolean } | null> {
   const access = await studioAccess(userId);

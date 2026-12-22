@@ -27,9 +27,11 @@ import {
   type FreePos,
   type PageDesign,
 } from "@/lib/businessPageDesign";
+import { applyFix } from "@/lib/businessPageText";
 import { cn } from "@/lib/cn";
 
 import { saveMagazinePage, sendMagazinePage, withdrawMagazinePage } from "./actions";
+import { StudioAiPanel } from "./StudioAi";
 import { BlockEditor, BoxEditor, Choice, IconBtn, StyleEditor, TemplatePicker, WIDTH_OPTIONS } from "./StudioEditors";
 
 type Status = StudioState["page"]["status"];
@@ -166,7 +168,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
   const [saved, setSaved] = useState<string>(() => JSON.stringify(page.pages));
   const [status, setStatus] = useState<Status>(page.status);
   const [selected, setSelected] = useState<string | null>(page.pages[0]?.blocks[0]?.id ?? null);
-  const [tab, setTab] = useState<"blocks" | "style" | "templates">("blocks");
+  const [tab, setTab] = useState<"blocks" | "style" | "templates" | "ai">("blocks");
   const [blockTab, setBlockTab] = useState<"content" | "box">("content");
   const [showAdd, setShowAdd] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -330,6 +332,20 @@ export function MagazineStudio({ state }: { state: StudioState }) {
     setSelected(null);
     setTab("blocks");
     setShowAdd(true);
+  }
+  /** A page the AI made (written from a brief, or translated), added after the open one. */
+  function addMadePage(page: PageDesign) {
+    if (pages.length >= MAX_PAGES) return;
+    dispatch({ t: "pages", fn: (s) => ({ pages: [...s.pages.slice(0, s.cur + 1), page, ...s.pages.slice(s.cur + 1)], cur: s.cur + 1 }) });
+    setSelected(page.blocks[0]?.id ?? null);
+    setMessage(null);
+  }
+  /** A writing-check fix: the first page holding [original] gets [suggestion], and that page is opened. */
+  function fixWriting(original: string, suggestion: string): boolean {
+    const at = pages.findIndex((p) => applyFix(p, original, suggestion));
+    if (at < 0) return false;
+    dispatch({ t: "pages", fn: (s) => ({ pages: s.pages.map((p, i) => (i === at ? (applyFix(p, original, suggestion) ?? p) : p)), cur: at }) });
+    return true;
   }
   function duplicatePage() {
     if (pages.length >= MAX_PAGES) return;
@@ -507,6 +523,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
                   ["blocks", "Blocks"],
                   ["style", "Page style"],
                   ["templates", "Templates"],
+                  ["ai", "✨ AI"],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -671,6 +688,10 @@ export function MagazineStudio({ state }: { state: StudioState }) {
             )}
 
             {tab === "style" && <StyleEditor theme={design.theme} onChange={(patch) => update((d) => ({ ...d, theme: { ...d.theme, ...patch } }), `theme:${Object.keys(patch).join(",")}`)} />}
+
+            <div className={cn(tab !== "ai" && "hidden")}>
+              <StudioAiPanel pages={pages} cur={cur} onReplacePage={replaceDesign} onAddPage={addMadePage} onFix={fixWriting} />
+            </div>
 
             {tab === "templates" && (
               <>

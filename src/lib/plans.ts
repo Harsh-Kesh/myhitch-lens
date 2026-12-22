@@ -184,3 +184,8 @@ export function isPlanCode(value: unknown): value is PlanCode {
 export function formatAud(cents: number): string {
   return `AU$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 }
+
+/** The whole-percent saving of paying yearly instead of 12 monthly payments; 0 when either price is missing. */
+export function yearlySaving(month: number | null, year: number | null): number {
+  return month && year ? Math.max(0, Math.round((1 - year / (12 * month)) * 100)) : 0;
+}

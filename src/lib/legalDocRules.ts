@@ -137,6 +137,12 @@ export function liveFor<V extends Version>(rows: V[], type: string, now = Date.n
   return live.find((v) => v.platform === "lens") ?? live.find((v) => v.platform === "group") ?? null;
 }
 
+/** One live version per type (Lens's own before the group's), for the public /legal list. */
+export function liveByType<V extends Version>(rows: V[], now = Date.now()): V[] {
+  const types = new Set(documentsOf(rows, now).flatMap((d) => (d.live ? [d.live.type] : [])));
+  return [...types].flatMap((t) => liveFor(rows, t, now) ?? []);
+}
+
 /** Pages that still show legal text NexBoard did not send. Each leaves the list once NexBoard's version of it is live. */
 export function handTyped(liveTypes: Set<string>): { path: string; title: string }[] {
   return [

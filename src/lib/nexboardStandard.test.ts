@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { defaultRow, parseStandardChange, standardUpdate } from "./academicPlanRules";
-import { documentsOf, handTyped, liveFor, parseDocument, renderMarkdown, sha256, statusOf } from "./legalDocRules";
+import { documentsOf, handTyped, liveByType, liveFor, parseDocument, renderMarkdown, sha256, statusOf } from "./legalDocRules";
 import { matterItem, parseDecision, parseMatterId, parseMattersQuery, selectMatters } from "./legalMatterRules";
 import { eventRows, invoiceRows, ledgerRows, parsePaging, paymentRows, planCents, sinceSorted, subscriptionRows, type Tx } from "./nexboardRevenueRules";
 
@@ -70,6 +70,9 @@ test("the live version is the highest that has started; a later one is scheduled
   const group = { ...v(1, "2026-01-01T00:00:00Z", "group"), documentId: "g" };
   assert.equal(liveFor([group, ...rows], "terms_of_use", now)?.documentId, "d1"); // Lens's own before the group's
   assert.deepEqual(handTyped(new Set(["terms_of_use"])).map((p) => p.path), ["/privacy", "/submit"]);
+  const cookies = { ...v(1, "2026-01-01T00:00:00Z", "group"), documentId: "c", type: "cookie_policy" };
+  const mart = { ...v(1, "2026-01-01T00:00:00Z", "mart"), documentId: "m", type: "refund_policy" };
+  assert.deepEqual(liveByType([group, ...rows, cookies, mart], now).map((r) => r.documentId), ["d1", "c"]); // one per type, none from other platforms
 });
 
 test("Markdown is shown with raw HTML and script links switched off", () => {

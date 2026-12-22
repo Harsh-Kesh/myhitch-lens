@@ -63,28 +63,38 @@ test("a page written by the AI only gets the parts it filled in", () => {
     {
       label: "Architecture",
       heading: "Homes that use less",
-      intro: "Intro.",
       body: "Body.",
       highlights: [{ title: "Design", text: "Good design." }],
       stats: [{ value: "300+", label: "Homes" }],
-      points: ["Lower bills"],
       callout: { heading: "Talk to us", text: "Book a meeting.", buttonLabel: "Book now" },
     },
     DEFAULT_THEME,
   );
   assert.deepEqual(
     full.blocks.map((b) => b.type),
-    ["label", "heading", "text", "divider", "text", "stats", "cards", "list", "callout"],
+    ["label", "heading", "text", "stats", "cards", "callout"],
   );
   assert.equal(new Set(full.blocks.map((b) => b.id)).size, full.blocks.length);
 
-  const bare = pageFromCopy(
-    { label: "", heading: "H", intro: "", body: "B", highlights: [], stats: [], points: [], callout: { heading: "", text: "", buttonLabel: "" } },
-    DEFAULT_THEME,
-  );
+  const bare = pageFromCopy({ label: "", heading: "H", body: "B", highlights: [], stats: [], callout: { heading: "", text: "", buttonLabel: "" } }, DEFAULT_THEME);
   assert.deepEqual(
     bare.blocks.map((b) => b.type),
-    ["heading", "divider", "text"],
+    ["heading", "text"],
   );
   assert.notEqual(bare.theme, DEFAULT_THEME);
+
+  // Roomy spacing would push the page past the bottom, so the AI's page uses normal spacing.
+  const roomy = pageFromCopy({ label: "", heading: "H", body: "B", highlights: [], stats: [], callout: { heading: "", text: "", buttonLabel: "" } }, { ...DEFAULT_THEME, padding: "roomy", gap: "airy" });
+  assert.equal(roomy.theme.padding, "normal");
+  assert.equal(roomy.theme.gap, "normal");
+});
+
+test("the page's plain text keeps each key number's value with its label", () => {
+  const p: PageDesign = {
+    ...page(),
+    blocks: [{ ...newBlock("stats"), id: "s", items: [{ value: "2012", label: "Year founded" }, { value: "", label: "Clients" }] }],
+  };
+  const text = pagePlainText([p]);
+  assert.match(text, /2012 Year founded/);
+  assert.match(text, /(^|\n)Clients/);
 });

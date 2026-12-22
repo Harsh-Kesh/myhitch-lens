@@ -67,7 +67,6 @@ const COPY_SCHEMA = {
   properties: {
     label: { type: "string" },
     heading: { type: "string" },
-    intro: { type: "string" },
     body: { type: "string" },
     highlights: {
       type: "array",
@@ -77,7 +76,6 @@ const COPY_SCHEMA = {
       type: "array",
       items: { type: "object", properties: { value: { type: "string" }, label: { type: "string" } }, required: ["value", "label"], additionalProperties: false },
     },
-    points: { type: "array", items: { type: "string" } },
     callout: {
       type: "object",
       properties: { heading: { type: "string" }, text: { type: "string" }, buttonLabel: { type: "string" } },
@@ -85,21 +83,19 @@ const COPY_SCHEMA = {
       additionalProperties: false,
     },
   },
-  required: ["label", "heading", "intro", "body", "highlights", "stats", "points", "callout"],
+  required: ["label", "heading", "body", "highlights", "stats", "callout"],
   additionalProperties: false,
 };
 
 const COPY_SYSTEM = `You write the words for a company's own page in the MYHitch Lens Business magazine, a monthly magazine read by professionals in Australia. The company gives you a brief; you write the page's copy, which the company will then edit and design.
 
-Write:
+Everything must fit on one printed page, so keep to these lengths:
 - "label": a short kicker above the headline, 1-3 words (for example the industry or "Company profile").
-- "heading": a strong magazine headline about the company, at most 12 words. No clickbait.
-- "intro": one or two sentences that make a reader want to read on, at most 45 words.
-- "body": two or three short paragraphs about what the company does and why it matters to the reader, 90-170 words in total. Separate paragraphs with a blank line.
-- "highlights": 3 strengths or services, each with a title of at most 5 words and a sentence of at most 25 words.
-- "stats": up to 4 key numbers, ONLY numbers that appear in the brief's facts (value such as "25+" or "2009", label of at most 4 words). If the facts give no numbers, return an empty list.
-- "points": 3-5 short benefit points for readers, at most 10 words each. Return an empty list if the brief gives too little to say.
-- "callout": a closing call to action: a heading of at most 8 words, one sentence of text, and a button label of at most 4 words that matches the company's goal.
+- "heading": a strong magazine headline about the company, at most 9 words. No clickbait.
+- "body": two short paragraphs about what the company does and why it matters to the reader, 60-90 words in total. Open with a sentence that makes a reader want to read on. Separate the paragraphs with a blank line.
+- "highlights": 3 strengths or services, each with a title of at most 4 words and a sentence of at most 14 words.
+- "stats": up to 3 key numbers, ONLY numbers that appear in the brief's facts (value such as "25+" or "2009", label of at most 3 words). If the facts give no numbers, return an empty list.
+- "callout": a closing call to action: a heading of at most 6 words, one sentence of text of at most 18 words, and a button label of at most 4 words that matches the company's goal.
 
 Rules:
 - Use only what the brief says or clearly implies. Never invent facts, numbers, years, awards, clients, locations, prices, guarantees or quotes. Fewer, true words are better than impressive made-up ones.
@@ -130,17 +126,15 @@ export async function draftPageCopy(orgName: string, brief: PageBrief): Promise<
   const copy: PageCopy = {
     label: str(raw.label, 60),
     heading: str(raw.heading, 160),
-    intro: str(raw.intro, 400),
-    body: str(raw.body, 2000),
+    body: str(raw.body, 1200),
     highlights: list(raw.highlights)
-      .slice(0, 4)
+      .slice(0, 3)
       .map((h) => ({ title: str(h.title, 80), text: str(h.text, 400) }))
       .filter((h) => h.title || h.text),
     stats: list(raw.stats)
-      .slice(0, 4)
+      .slice(0, 3)
       .map((s) => ({ value: str(s.value, 24), label: str(s.label, 60) }))
       .filter((s) => s.value && s.label),
-    points: (Array.isArray(raw.points) ? raw.points : []).map((p) => str(p, 160)).filter(Boolean).slice(0, 6),
     callout: { heading: str(callout.heading, 160), text: str(callout.text, 600), buttonLabel: str(callout.buttonLabel, 60) },
   };
   if (!copy.heading || !copy.body) throw new Error("The AI couldn't write this page. Add a little more about your company and try again.");

@@ -36,8 +36,11 @@ export function AiRewrite({
   onChange: (v: string) => void;
   max: number;
   textRef?: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
-  /** Which edge of the button the panel lines up with, so it stays inside the studio's side panel. */
-  side?: "left" | "right";
+  /**
+   * Where the panel opens, so it stays inside the studio's side panel: under the button's left or right edge, or
+   * ("row") across the whole row the button sits in, which must then be position: relative.
+   */
+  side?: "left" | "right" | "row";
 }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
@@ -79,7 +82,7 @@ export function AiRewrite({
   }
 
   return (
-    <span className="relative inline-flex">
+    <span className={cn("inline-flex", side !== "row" && "relative")}>
       <button
         type="button"
         onClick={openMenu}
@@ -96,7 +99,10 @@ export function AiRewrite({
         // The studio's fields sit inside <label>s: without preventDefault a click on the panel would also "click" the
         // label's first control (the Bold button).
         <div
-          className={cn("absolute top-8 z-30 flex w-[290px] flex-col gap-2 rounded-lg border border-line bg-bg-primary p-3 shadow-lg", side === "left" ? "left-0" : "right-0")}
+          className={cn(
+            "absolute top-8 z-30 flex flex-col gap-2 rounded-lg border border-line bg-bg-primary p-3 shadow-lg",
+            side === "row" ? "inset-x-0" : cn("w-[290px]", side === "left" ? "left-0" : "right-0"),
+          )}
           onClick={(e) => e.preventDefault()}
         >
           <p className="text-[11.5px] text-text-muted">{target.partial ? "Rewrite the words you selected:" : "Rewrite this text:"}</p>

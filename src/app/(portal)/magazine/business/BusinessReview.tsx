@@ -22,7 +22,7 @@ const STATUS: Record<ReviewPage["status"], { label: string; tone: string }> = {
 };
 const ORDER: ReviewPage["status"][] = ["submitted", "approved", "changes_requested", "draft"];
 
-export function BusinessReview({ issue, months }: { issue: ReviewIssue; months: { month: string; label: string; released: boolean; waiting: number }[] }) {
+export function BusinessReview({ issue, months, gate }: { issue: ReviewIssue; months: { month: string; label: string; released: boolean; waiting: number }[]; gate: boolean }) {
   const router = useRouter();
   const [title, setTitle] = useState(issue.title ?? `MYHitch Lens Business · ${issue.label}`);
   const [confirmRelease, setConfirmRelease] = useState(false);
@@ -47,7 +47,11 @@ export function BusinessReview({ issue, months }: { issue: ReviewIssue; months: 
     <>
       <ViewHeader
         title="Business Magazine"
-        subtitle="Lens Business companies design up to 4 pages of their own for each monthly issue. Approve the pages, then release the issue."
+        subtitle={
+          gate
+            ? "Lens Business companies design up to 4 pages of their own for each monthly issue. MYHitch approves the pages in NexBoard; release the issue here."
+            : "Lens Business companies design up to 4 pages of their own for each monthly issue. Approve the pages, then release the issue."
+        }
         actions={
           <select className={cn(formControlSm, "w-auto")} value={issue.month} onChange={(e) => router.push(`/magazine/business?month=${e.target.value}`)}>
             {months.map((m) => (
@@ -92,7 +96,7 @@ export function BusinessReview({ issue, months }: { issue: ReviewIssue; months: 
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-6">
           {pages.map((p) => (
-            <PageCard key={p.id} page={p} released={released} />
+            <PageCard key={p.id} page={p} released={released} gate={gate} />
           ))}
         </div>
       )}
@@ -100,14 +104,14 @@ export function BusinessReview({ issue, months }: { issue: ReviewIssue; months: 
   );
 }
 
-function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
+function PageCard({ page, released, gate }: { page: ReviewPage; released: boolean; gate: boolean }) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [shown, setShown] = useState(0);
-  const canDecide = !released && page.status !== "draft";
+  const canDecide = !gate && !released && page.status !== "draft";
   const count = page.pages.length;
   const at = Math.min(shown, count - 1);
 
@@ -162,6 +166,7 @@ function PageCard({ page, released }: { page: ReviewPage; released: boolean }) {
       <p className="text-[11.5px] text-text-muted">
         {page.submittedAt ? `Sent ${new Date(page.submittedAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney" })}` : `Last saved ${new Date(page.updatedAt).toLocaleString("en-AU", { timeZone: "Australia/Sydney" })}`}
       </p>
+      {gate && !released && page.status === "submitted" && <p className="text-[12px] text-text-muted">Waiting for MYHitch&apos;s decision in NexBoard, usually within a minute.</p>}
       {canDecide && (
         <div className="flex flex-col gap-2">
           {asking ? (

@@ -29,9 +29,10 @@ export type StaffAction =
   | "nexboard.institution_update"
   | "nexboard.invoice_create"
   | "nexboard.exchange_review"
+  | "nexboard.business_page_review"
   | "nexboard.legal_decision";
 
-export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity";
+export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity" | "business_magazine_page";
 
 export interface StaffActor {
   id: string | null;

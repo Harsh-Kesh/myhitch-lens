@@ -420,3 +420,34 @@ How Lens applies them:
 
 The same `data` as the `POST` answered, with its current `status`. `404` when Lens does not know the terms for this
 account.
+
+## Lens Business magazine pages (NexBoard plan 13zz71)
+
+With `NEXBOARD_BUSINESS_GATE=on`, the pages a Lens Business company sends for the monthly Business magazine wait as
+`submitted` until NexBoard decides. Lens's editors no longer approve them; they still release the issue on
+/magazine/business. One entry is one company's pages (up to 4) in one issue.
+
+### `GET business-pages` (contract `lens_business_pages_v1`)
+
+`?status=submitted|changes_requested|approved` narrows the list; without it every page a company has sent is listed
+(never drafts). Newest first, at most 500. `meta.gate` says whether the switch is on. Each entry:
+
+- `id`, `status`, `fingerprint` (SHA-256 of the stored design), `submittedAt`, `reviewedAt`, `updatedAt`, `reviewNote`
+- `company`: `id`, `name`, `onBusiness` (the company's owner still holds Lens Business)
+- `issue`: `month` ("YYYY-MM"), `label`, `released`
+- `pages[]`: `number`, `blocks`, `words`, `text` (the words readers see, at most 6,000 characters), `images`, `links`
+  (web addresses on the page), `sampleTextLeft` (fields still holding a template's sample words)
+
+### `POST business-pages/{id}/review`
+
+Body `{ "status": "approved" | "rejected", "reasons": ["..."], "fingerprint": "..." }`: at most 10 reasons of at most
+300 characters; a rejection needs at least one. Rejected pages go back to the company as "changes requested" with the
+reasons, and the company's owner and editors are told in Lens. Answers `{ ok, id, status, notified }`; repeating the
+decision the pages already have answers 200 with `notified: false`. 404 when there is no such page. 409 when the issue
+is released, the company took the pages back to edit, the design changed since `fingerprint`, or (approving) the
+company is no longer on Lens Business.
+
+### Read-only view: `/business-preview/{id}?exp={unix seconds}&sig={hex}`
+
+`sig` is HMAC-SHA256 of `business-page:{id}:{exp}` with `NEXBOARD_API_KEY`; the link works until `exp`, at most a day
+ahead. It shows the pages as readers will see them, and is never indexed.

@@ -9,7 +9,7 @@ import { buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
 import type { OfferedPrices } from "@/lib/lensPrices";
-import { PLANS, PLAN_CODES, formatAud, type BillingInterval, type PlanCode } from "@/lib/plans";
+import { PLANS, PLAN_CODES, formatAud, yearlySaving, type BillingInterval, type PlanCode } from "@/lib/plans";
 
 /**
  * The four packages on the author's own dashboard, with the current one marked
@@ -62,6 +62,7 @@ export function PackagePicker({
   }
 
   const currentIndex = PLAN_CODES.indexOf(current);
+  const bestSaving = Math.max(...PLAN_CODES.map((code) => yearlySaving(prices[code].month, prices[code].year)));
 
   return (
     <div className="mt-6 border-t border-line pt-5">
@@ -78,7 +79,7 @@ export function PackagePicker({
                 interval === value ? "bg-primary text-text-inverse" : "text-text-muted hover:text-text-main",
               )}
             >
-              {value === "month" ? "Monthly" : "Yearly (save 17%)"}
+              {value === "month" ? "Monthly" : bestSaving ? `Yearly (save ${bestSaving}%)` : "Yearly"}
             </button>
           ))}
         </div>

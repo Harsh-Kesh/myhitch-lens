@@ -9,7 +9,7 @@ import { Container, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 import { cn } from "@/lib/cn";
 import type { OfferedPrices } from "@/lib/lensPrices";
-import { formatAud, type BillingInterval, type PlanCode } from "@/lib/plans";
+import { formatAud, yearlySaving as saving, type BillingInterval, type PlanCode } from "@/lib/plans";
 import { PRICING_TEXT } from "@/lib/pricingFeatures";
 
 import { PlanCta } from "./PlanCta";
@@ -90,9 +90,6 @@ const PLANS: Plan[] = [
 /** `.pricing-card` */
 const pricingCard =
   "relative flex flex-col rounded-2xl border p-7 pt-9 transition-all duration-300 hover:-translate-y-2 hover:border-line-hover hover:shadow-card";
-
-/** Whole percent saved by paying yearly instead of 12 months; 0 when nothing is saved. */
-const saving = (month: number | null, year: number | null) => (month && year ? Math.max(0, Math.round((1 - year / (12 * month)) * 100)) : 0);
 
 /** The pricing page; [prices] are the prices Lens offers now (page.tsx reads them). */
 export function PricingView({ prices }: { prices: OfferedPrices }) {

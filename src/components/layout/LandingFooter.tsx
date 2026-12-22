@@ -46,6 +46,7 @@ const FOOTER_COLUMNS: { heading: string; links: { href: string; label: string }[
 const LEGAL_LINKS = [
   { label: "Terms of Service", href: "/terms" },
   { label: "Privacy Policy", href: "/privacy" },
+  { label: "Legal", href: "/legal" },
 ];
 
 export function LandingFooter() {

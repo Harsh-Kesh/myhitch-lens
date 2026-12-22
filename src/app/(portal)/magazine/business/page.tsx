@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { getReviewIssue, isMonth, openIssueMonth, reviewMonths } from "@/lib/businessMagazine";
+import { businessGateOn } from "@/lib/nexboardBusiness";
 
 import { BusinessReview } from "./BusinessReview";
 
@@ -16,5 +17,5 @@ export default async function BusinessMagazineReviewPage({ searchParams }: { sea
   const { month: asked } = await searchParams;
   const month = isMonth(asked) ? asked : await openIssueMonth();
   const [issue, months] = await Promise.all([getReviewIssue(month), reviewMonths()]);
-  return <BusinessReview issue={issue} months={months} />;
+  return <BusinessReview issue={issue} months={months} gate={businessGateOn()} />;
 }

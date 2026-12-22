@@ -109,7 +109,7 @@ export interface StudioState {
   lastPages: PageDesign[] | null;
 }
 
-const readPages = (raw: unknown) => parsePages(raw, isOwnImage);
+export const readPages = (raw: unknown) => parsePages(raw, isOwnImage);
 
 export async function getStudioState(userId: string): Promise<StudioState | null> {
   const access = await studioAccess(userId);
@@ -385,7 +385,7 @@ async function businessByOrg(orgIds: string[]): Promise<Map<string, boolean>> {
 const PLAN_ENDED_NOTE = "Left out of this issue: the company's Lens Business plan had ended.";
 
 /** The company's owner and editors, who hear about MYHitch's decisions. */
-async function pageManagers(orgId: string): Promise<string[]> {
+export async function pageManagers(orgId: string): Promise<string[]> {
   const rows = await prisma.orgMembership.findMany({ where: { orgId, OR: [{ isAdmin: true }, { orgRole: { in: ["owner", "editor"] } }] }, select: { userId: true } });
   return [...new Set(rows.map((r) => r.userId))];
 }

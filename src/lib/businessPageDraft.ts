@@ -9,27 +9,31 @@ import { DESIGN_VERSION, newBlock, type Block, type PageDesign, type PageTheme }
 export interface PageCopy {
   label: string;
   heading: string;
-  intro: string;
   body: string;
   highlights: { title: string; text: string }[];
   stats: { value: string; label: string }[];
-  points: string[];
   callout: { heading: string; text: string; buttonLabel: string };
 }
 
-/** A page in [theme] laid out from [copy]: only the parts the AI filled in become blocks. */
+/**
+ * A page in [theme] laid out from [copy]: only the parts the AI filled in become blocks. The layout is kept to what
+ * fits on one page (it was measured on the studio's page), so roomy spacing is brought back to normal: the company
+ * adds a photo or more words afterwards and can choose the spacing again.
+ */
 export function pageFromCopy(copy: PageCopy, theme: PageTheme): PageDesign {
   const blocks: Block[] = [];
   if (copy.label) blocks.push({ ...newBlock("label"), text: copy.label });
-  blocks.push({ ...newBlock("heading"), text: copy.heading, size: "2xl" });
-  if (copy.intro) blocks.push({ ...newBlock("text"), text: copy.intro, size: "lg" });
-  blocks.push(newBlock("divider"));
+  blocks.push({ ...newBlock("heading"), text: copy.heading, size: "xl" });
   blocks.push({ ...newBlock("text"), text: copy.body, dropCap: true });
   if (copy.stats.length) blocks.push({ ...newBlock("stats"), items: copy.stats });
   if (copy.highlights.length) blocks.push({ ...newBlock("cards"), items: copy.highlights.map((h) => ({ ...h, url: null })), look: "filled" });
-  if (copy.points.length) blocks.push({ ...newBlock("list"), items: copy.points, look: "check" });
   if (copy.callout.heading || copy.callout.text) {
     blocks.push({ ...newBlock("callout"), heading: copy.callout.heading, text: copy.callout.text, buttonLabel: copy.callout.buttonLabel, buttonUrl: "" });
   }
-  return { version: DESIGN_VERSION, theme: structuredClone(theme), blocks };
+  const fitted: PageTheme = {
+    ...structuredClone(theme),
+    padding: theme.padding === "roomy" ? "normal" : theme.padding,
+    gap: theme.gap === "airy" ? "normal" : theme.gap,
+  };
+  return { version: DESIGN_VERSION, theme: fitted, blocks };
 }

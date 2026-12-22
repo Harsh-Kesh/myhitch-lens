@@ -177,11 +177,11 @@ function WritePage({ design, cur, room, onReplacePage, onAddPage }: { design: Pa
         <div className="flex flex-col gap-2 rounded-md border border-line bg-bg-secondary p-3">
           {copy.label && <span className="text-[10.5px] font-bold tracking-wider text-primary uppercase">{copy.label}</span>}
           <p className="font-heading text-[15px] leading-snug font-bold text-text-main">{copy.heading}</p>
-          {copy.intro && <p className="text-[12.5px] text-text-muted">{copy.intro}</p>}
+          <p className="line-clamp-3 text-[12.5px] text-text-muted">{copy.body}</p>
           <p className="text-[11.5px] text-text-muted">
-            Plus the story, {copy.highlights.length} highlight{copy.highlights.length === 1 ? "" : "s"}
-            {copy.stats.length ? `, ${copy.stats.length} key number${copy.stats.length === 1 ? "" : "s"}` : ""}
-            {copy.points.length ? `, ${copy.points.length} points` : ""} and a call to action. Add your photos and your link afterwards.
+            Plus {copy.highlights.length} highlight{copy.highlights.length === 1 ? "" : "s"}
+            {copy.stats.length ? `, ${copy.stats.length} key number${copy.stats.length === 1 ? "" : "s"}` : ""} and a call to action. Add your
+            link afterwards; if you add a photo, shorten the words so the page still fits.
           </p>
           <PlaceButtons page={pageFromCopy(copy, design.theme)} cur={cur} room={room} onReplacePage={onReplacePage} onAddPage={onAddPage} onDone={() => setCopy(null)} />
         </div>

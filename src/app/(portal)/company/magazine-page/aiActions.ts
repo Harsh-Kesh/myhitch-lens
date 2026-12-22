@@ -103,7 +103,7 @@ export async function aiCheckWriting(text: unknown): Promise<Fail | { result: Wr
   const limited = await slot(who.userId, "writing-check");
   if (limited) return limited;
   try {
-    return { result: await checkWriting(body) };
+    return { result: await checkWriting(body, { companyPage: true }) };
   } catch (err) {
     console.error("[aiCheckWriting]", err);
     return { error: aiErrorMessage(err, "Writing check failed. Please try again.", "business-ai") };

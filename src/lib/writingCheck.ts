@@ -98,7 +98,10 @@ export function articleJsonToText(json: string, opts: { skipBlockquotes?: boolea
   return blocks.join("\n").trim();
 }
 
-export async function checkWriting(text: string): Promise<WritingCheckResult> {
+/** Said before a company's magazine page, so the check doesn't treat its short designed lines as a broken article. */
+const COMPANY_PAGE_NOTE = `This is not an article: it is the words on a company's own designed page in the MYHitch Lens Business magazine, written as the company ("we"), one field per paragraph. Short lines such as a kicker, headline, key numbers ("2012 Year founded"), card titles and a button label are normal on a designed page; do not flag them as incomplete. In the summary say "your page", never "the article" or "the author".`;
+
+export async function checkWriting(text: string, opts: { companyPage?: boolean } = {}): Promise<WritingCheckResult> {
   const client = getAiClient();
 
   const truncated = text.length > MAX_CHECK_CHARS;
@@ -110,7 +113,7 @@ export async function checkWriting(text: string): Promise<WritingCheckResult> {
     system: SYSTEM_PROMPT,
     // Proofreading doesn't need deep reasoning; low effort keeps it fast and cheap.
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-    messages: [{ role: "user", content: `<article>\n${body}\n</article>` }],
+    messages: [{ role: "user", content: `${opts.companyPage ? `${COMPANY_PAGE_NOTE}\n\n` : ""}<article>\n${body}\n</article>` }],
   });
 
   if (response.stop_reason === "refusal") {

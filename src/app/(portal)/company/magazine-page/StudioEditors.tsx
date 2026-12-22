@@ -101,7 +101,7 @@ export function RichTextArea({ value, onChange, rows = 5, max }: { value: string
   const btn = "flex h-7 min-w-7 cursor-pointer items-center justify-center rounded border border-line bg-bg-primary px-2 text-[12px] text-text-main hover:border-primary hover:text-primary";
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
+      <div className="relative flex items-center gap-1">
         <button type="button" className={cn(btn, "font-bold")} title="Bold (wraps the selected words in **)" onClick={() => insert("**", "**", "bold words")}>
           B
         </button>
@@ -111,7 +111,7 @@ export function RichTextArea({ value, onChange, rows = 5, max }: { value: string
         <button type="button" className={btn} title="Link: [words](https://…)" onClick={() => insert("[", "](https://)", "link words", true)}>
           Link
         </button>
-        <AiRewrite value={value} onChange={onChange} max={max} textRef={ref} />
+        <AiRewrite value={value} onChange={onChange} max={max} textRef={ref} side="row" />
         <span className="ml-auto text-[11px] text-text-muted tabular-nums">
           {value.length}/{max}
         </span>

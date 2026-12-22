@@ -80,10 +80,19 @@ export function pageTextFields(page: PageDesign): TextField[] {
   return out;
 }
 
-/** The page's words as plain text, one field per paragraph, for the AI tools that read a whole page. */
+/**
+ * The page's words as plain text, one field per paragraph, for the AI tools that read a whole page. A key number is
+ * read with its value ("2012 Year founded"): the label alone looks like a number is missing.
+ */
 export function pagePlainText(pages: PageDesign[]): string {
   return pages
-    .flatMap((p) => pageTextFields(p).map((f) => f.text))
+    .flatMap((p) => {
+      const values = new Map<string, string>();
+      for (const b of p.blocks) {
+        if (b.type === "stats") b.items.forEach((item, i) => item.value && values.set(`${b.id}/items/${i}/label`, item.value));
+      }
+      return pageTextFields(p).map((f) => (values.has(f.key) ? `${values.get(f.key)} ${f.text}` : f.text));
+    })
     .join("\n\n")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\*(.+?)\*/g, "$1")

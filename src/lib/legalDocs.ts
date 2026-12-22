@@ -5,7 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { appBaseUrl } from "@/lib/stripe";
 import { AUTHOR_TERMS_SECTIONS, AUTHOR_TERMS_VERSION } from "@/lib/authorTerms";
-import { documentsOf, handTyped, liveFor, pagePath, placeOf, renderMarkdown, sha256, shownHere, statusOf, type DocRefusal, type DocRow, type Place } from "@/lib/legalDocRules";
+import { documentsOf, handTyped, liveByType, liveFor, pagePath, placeOf, renderMarkdown, sha256, shownHere, statusOf, type DocRefusal, type DocRow, type Place } from "@/lib/legalDocRules";
 
 /**
  * The legal documents NexBoard sends (LegalDocumentVersion) and who accepted them (LegalAcceptance). The rules are in
@@ -63,6 +63,12 @@ export async function listDocuments() {
     }),
     handTyped: handTyped(liveTypes),
   };
+}
+
+/** For the public /legal page: each live document without its text, and the pages still showing typed legal text. */
+export async function legalIndex() {
+  const live = liveByType(await allVersions()).sort((a, b) => a.title.localeCompare(b.title));
+  return { live, handTyped: handTyped(new Set(live.map((v) => v.type))) };
 }
 
 /** The live document of a type, with its text, for Lens's legal pages and the submit screen; null when none is live. */

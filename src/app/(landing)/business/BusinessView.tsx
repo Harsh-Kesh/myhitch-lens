@@ -18,7 +18,7 @@ import { BadgePill, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 import { cn } from "@/lib/cn";
 import type { OfferedPrices } from "@/lib/lensPrices";
-import { EXTRA_SEAT_MONTHLY_CENTS, formatAud, MAX_EXTRA_SEATS, PLANS, type BillingInterval } from "@/lib/plans";
+import { EXTRA_SEAT_MONTHLY_CENTS, formatAud, MAX_EXTRA_SEATS, PLANS, yearlySaving as saving, type BillingInterval } from "@/lib/plans";
 import { PRICING_TEXT } from "@/lib/pricingFeatures";
 import { photo, PHOTOS } from "@/lib/photos";
 
@@ -104,9 +104,6 @@ const STEPS = [
 ];
 
 const sectionHeading = "font-heading text-[28px] leading-[1.25] font-bold tracking-[-0.5px] text-text-main max-[640px]:text-[23px]";
-
-/** Whole percent saved by paying yearly instead of 12 months; 0 when nothing is saved. */
-const saving = (month: number | null, year: number | null) => (month && year ? Math.max(0, Math.round((1 - year / (12 * month)) * 100)) : 0);
 
 /** The Lens Business page; [prices] are the prices Lens offers now (page.tsx reads them). */
 export function BusinessView({ prices, onBusiness = false }: { prices: OfferedPrices; onBusiness?: boolean }) {

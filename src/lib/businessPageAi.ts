@@ -91,11 +91,11 @@ const COPY_SYSTEM = `You write the words for a company's own page in the MYHitch
 
 Everything must fit on one printed page, so keep to these lengths:
 - "label": a short kicker above the headline, 1-3 words (for example the industry or "Company profile").
-- "heading": a strong magazine headline about the company, at most 9 words. No clickbait.
-- "body": two short paragraphs about what the company does and why it matters to the reader, 60-90 words in total. Open with a sentence that makes a reader want to read on. Separate the paragraphs with a blank line.
+- "heading": a strong magazine headline about the company, at most 8 words. No clickbait.
+- "body": two short paragraphs about what the company does and why it matters to the reader, 55-75 words in total (count them: more will not fit). Open with a sentence that makes a reader want to read on. Separate the paragraphs with a blank line.
 - "highlights": 3 strengths or services, each with a title of at most 4 words and a sentence of at most 14 words.
 - "stats": up to 3 key numbers, ONLY numbers that appear in the brief's facts (value such as "25+" or "2009", label of at most 3 words). If the facts give no numbers, return an empty list.
-- "callout": a closing call to action: a heading of at most 6 words, one sentence of text of at most 18 words, and a button label of at most 4 words that matches the company's goal.
+- "callout": a closing call to action: a heading of at most 6 words, one sentence of text of at most 15 words, and a button label of at most 4 words that matches the company's goal.
 
 Rules:
 - Use only what the brief says or clearly implies. Never invent facts, numbers, years, awards, clients, locations, prices, guarantees or quotes. Fewer, true words are better than impressive made-up ones.

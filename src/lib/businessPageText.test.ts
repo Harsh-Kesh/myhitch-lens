@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { DEFAULT_THEME, newBlock, type PageDesign } from "./businessPageDesign";
-import { pageFromCopy } from "./businessPageDraft";
+import { keepSentences, pageFromCopy } from "./businessPageDraft";
 import { applyFix, applyTextChanges, pagePlainText, pageTextFields } from "./businessPageText";
 
 function page(): PageDesign {
@@ -87,6 +87,15 @@ test("a page written by the AI only gets the parts it filled in", () => {
   const roomy = pageFromCopy({ label: "", heading: "H", body: "B", highlights: [], stats: [], callout: { heading: "", text: "", buttonLabel: "" } }, { ...DEFAULT_THEME, padding: "roomy", gap: "airy" });
   assert.equal(roomy.theme.padding, "normal");
   assert.equal(roomy.theme.gap, "normal");
+});
+
+test("a story too long for the page is cut to whole sentences, keeping its paragraphs", () => {
+  const text = "One two three. Four five six.\n\nSeven eight. Nine ten eleven twelve.";
+  assert.equal(keepSentences(text, 100), "One two three. Four five six.\n\nSeven eight. Nine ten eleven twelve.");
+  assert.equal(keepSentences(text, 8), "One two three. Four five six.\n\nSeven eight.");
+  assert.equal(keepSentences(text, 5), "One two three.");
+  // The first sentence stays even when it is longer than the limit.
+  assert.equal(keepSentences(text, 1), "One two three.");
 });
 
 test("the page's plain text keeps each key number's value with its label", () => {

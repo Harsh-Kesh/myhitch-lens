@@ -5,7 +5,18 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { AD_CATALOG, AD_HOLD_DAYS, isAdFormat, spaceLeft } from "@/lib/adCatalog";
 import { freePlanSwitchEnabled } from "@/lib/billing";
+import { BillingError } from "@/lib/billingErrors";
 import { getPlanCode, startOfCurrentMonth } from "@/lib/entitlements";
+import { auth0IdFor } from "@/lib/portalBilling";
+import {
+  cancelPortalPlatformIntent,
+  createPortalPlatformIntent,
+  getPortalPlatformIntent,
+  platformPaymentOutcome,
+  portalPaymentsConfigured,
+  subscriptionsViaPortal,
+  type PortalPaymentsErrorCode,
+} from "@/lib/portalPayments";
 import { prisma } from "@/lib/prisma";
 import { mintProvenance } from "@/lib/provenance";
 import { TIER_LABEL, countByTier, isPublishTier, packageOptions, type PackageOption } from "@/lib/publishPackages";
@@ -18,17 +29,28 @@ import { appBaseUrl, getBillingStripe } from "@/lib/stripe";
  * taken from the browser; it is paid only on the payment provider's word (Stripe's webhook or a verified Checkout
  * Session), and fulfilling it twice does nothing the second time.
  *
- * Where the money goes: Lens's own Stripe account (STRIPE_SECRET_KEY) in payment mode. The Business Portal, which bills
- * Lens's plans on dev and live, takes no one-time payment to MYHitch yet; until it does (or Lens has a Stripe key), a
- * development deployment pays with the test button (the same switch as "change plan without paying") and anywhere else
- * the payment is refused, so nothing is published unpaid.
+ * Where the money goes, in this order:
+ *  1. The Business Portal, the same way the plans are billed (ordersViaPortal): a one-time "platform fee" on the
+ *     Portal's Stripe account, paid on Lens's own /pay/<order> page with Stripe's Payment Element. Lens holds no Stripe
+ *     key; the payment is confirmed by asking the Portal, never the browser.
+ *  2. Lens's own Stripe account (STRIPE_SECRET_KEY): Stripe Checkout in payment mode, confirmed by the webhook.
+ *  3. Neither: a development deployment pays with the test button (testPaymentsOn); anywhere else the payment is
+ *     refused, so nothing is published unpaid.
  */
 
 export { payPerArticleOn } from "@/lib/publishPackages";
 
+/**
+ * True when one-time payments go through the Portal: wherever plans are billed through it (SUBSCRIPTIONS_VIA_PORTAL)
+ * and it is configured. ORDERS_VIA_PORTAL=false turns just this off (rollback).
+ */
+export function ordersViaPortal(): boolean {
+  return process.env.ORDERS_VIA_PORTAL !== "false" && subscriptionsViaPortal() && portalPaymentsConfigured();
+}
+
 /** True when this deployment can take the payment by card. */
 export function cardPaymentsOn(): boolean {
-  return !!getBillingStripe();
+  return ordersViaPortal() || !!getBillingStripe();
 }
 
 /**
@@ -69,6 +91,11 @@ async function payOrder(order: OrderRow, back: { success: string; cancel: string
     await fulfilOrder(order.id, { provider: "stripe" });
     return { paid: true };
   }
+  if (ordersViaPortal()) {
+    // Paid already (the browser closed before coming back)? Then it's done; otherwise pay on Lens's own page.
+    if ((await settlePortalOrder(order)) === "paid") return { paid: true };
+    return { url: `/pay/${order.id}` };
+  }
   const stripe = getBillingStripe();
   if (stripe) {
     // A session already open for this order is reused, so two clicks can't take two payments.
@@ -108,7 +135,7 @@ async function payOrder(order: OrderRow, back: { success: string; cancel: string
  * Marks [orderId] paid and does what it was for (publishes the article, books the ad). Safe to call any number of
  * times: the order is claimed once, and publishing and booking only move things that are still waiting.
  */
-export async function fulfilOrder(orderId: string, by: { provider: "stripe" | "test"; sessionId?: string; paymentId?: string }): Promise<boolean> {
+export async function fulfilOrder(orderId: string, by: { provider: "stripe" | "portal" | "test"; sessionId?: string; paymentId?: string }): Promise<boolean> {
   await prisma.publicationOrder.updateMany({
     where: { id: orderId, status: "awaiting" },
     data: { status: "paid", paidAt: new Date(), provider: by.provider, ...(by.sessionId ? { stripeSessionId: by.sessionId } : {}), ...(by.paymentId ? { paymentRef: ref(by.paymentId) } : {}) },
@@ -143,6 +170,128 @@ export async function handleOrderCheckout(session: { id: string; mode: string | 
   const pi = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent as { id?: string } | null)?.id;
   await fulfilOrder(orderId, { provider: "stripe", sessionId: session.id, paymentId: pi ?? session.id });
   return true;
+}
+
+// --- Paying through the Portal (one-time "platform fee" to MYHitch) -----------------------------------------------
+// The order's current PaymentIntent id (pi_...) is kept in `stripeSessionId`: one payment at a time per order. A new
+// one is made only after the previous one is known to be unpaid and has been cancelled, so two tabs or two clicks
+// can never both be charged.
+
+/** Where the buyer lands after paying for [order]. */
+function returnPathFor(order: { articleId: string | null }): string {
+  return order.articleId ? "/submit-article/paid" : "/advertise/paid";
+}
+
+function portalRefusal(code: PortalPaymentsErrorCode): string {
+  switch (code) {
+    case "fee_too_high":
+      // The Portal's ceiling for Lens (payment_apps.platform_charge_max_cents) is below this amount, or still 0.
+      console.error("[orders] the Portal refused a one-time payment: Lens's platform charge ceiling is too low");
+      return "Card payments for this amount aren't switched on yet. MYHitch support can help.";
+    case "stripe_error":
+      return "The payment couldn't start. Please try again.";
+    default:
+      return "Payments are temporarily unavailable. Please try again in a few minutes.";
+  }
+}
+
+/**
+ * Brings [order] up to date with its current Portal payment: fulfils it when paid. "open" means a payment is still
+ * waiting for the buyer; "none" that there is none (or it was cancelled or failed).
+ */
+async function settlePortalOrder(order: { id: string; stripeSessionId: string | null }): Promise<"paid" | "processing" | "open" | "none"> {
+  const pi = order.stripeSessionId;
+  if (!pi?.startsWith("pi_")) return "none";
+  const res = await getPortalPlatformIntent(pi);
+  if (!res.ok) return res.code === "not_found" ? "none" : "open"; // can't tell: don't start a second payment
+  const outcome = platformPaymentOutcome(res.data.payment_intent.status);
+  if (outcome === "paid") {
+    await fulfilOrder(order.id, { provider: "portal", paymentId: pi });
+    return "paid";
+  }
+  return outcome === "dead" ? "none" : outcome;
+}
+
+/** Is the thing [order] pays for still waiting for its payment? */
+async function stillPayable(order: { articleId: string | null; adBookingId: string | null }): Promise<boolean> {
+  if (order.articleId) return (await prisma.article.findUnique({ where: { id: order.articleId }, select: { status: true } }))?.status === "approved";
+  if (order.adBookingId) return (await prisma.adBooking.findUnique({ where: { id: order.adBookingId }, select: { status: true } }))?.status === "approved";
+  return false;
+}
+
+export type PortalCheckout =
+  | { clientSecret: string; publishableKey: string; livemode: boolean; returnPath: string }
+  | { paid: true; returnPath: string }
+  | { error: string };
+
+/** The Payment Element's keys for [orderId], bought by [userId]. Starts a new Portal payment, or reports it paid. */
+export async function startPortalCheckout(userId: string, orderId: string): Promise<PortalCheckout> {
+  if (!ordersViaPortal()) return { error: "Card payments aren't switched on on this site yet." };
+  const order = await prisma.publicationOrder.findUnique({ where: { id: orderId } });
+  if (!order || order.userId !== userId) return { error: "Payment not found." };
+  const returnPath = returnPathFor(order);
+  if (order.status === "paid") return { paid: true, returnPath };
+  if (order.status !== "awaiting") return { error: "This payment was cancelled. Start again from the Pay button." };
+
+  const now = await settlePortalOrder(order);
+  if (now === "paid") return { paid: true, returnPath };
+  if (now === "processing") return { error: "Your payment is still being confirmed. Check again in a minute: nothing more will be charged." };
+  if (now === "open") {
+    const dropped = await cancelPortalPlatformIntent(order.stripeSessionId!);
+    if (!dropped.ok) {
+      // Taken in another tab a moment ago, or the Portal can't say: never start a second payment.
+      if ((await settlePortalOrder(order)) === "paid") return { paid: true, returnPath };
+      return { error: portalRefusal(dropped.code) };
+    }
+  }
+  if (!(await stillPayable(order))) return { error: "This is no longer waiting for payment. Check its status and try again." };
+
+  let auth0UserId: string;
+  try {
+    auth0UserId = await auth0IdFor(userId);
+  } catch (e) {
+    if (e instanceof BillingError) return { error: "Please sign in with your MYHitch account to pay." };
+    throw e;
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  const made = await createPortalPlatformIntent({
+    auth0_user_id: auth0UserId,
+    amount_cents: order.amountCents,
+    currency: "aud",
+    capture_method: "automatic",
+    ...(user?.email ? { receipt_email: user.email } : {}),
+    metadata: { purpose: order.articleId ? "lens_article" : "lens_ad", lensOrderId: order.id, sku: order.sku.slice(0, 100) },
+  });
+  if (!made.ok) return { error: portalRefusal(made.code) };
+  await prisma.publicationOrder.update({ where: { id: order.id }, data: { stripeSessionId: made.data.payment_intent_id } });
+  return { clientSecret: made.data.client_secret, publishableKey: made.data.publishable_key, livemode: made.data.livemode, returnPath };
+}
+
+/** After the Payment Element: ask the Portal (never the URL) whether [orderId] is paid, and fulfil it if so. */
+export async function confirmPortalReturn(orderId: string, userId: string): Promise<"paid" | "pending" | "invalid"> {
+  const order = await prisma.publicationOrder.findUnique({ where: { id: orderId }, select: { id: true, userId: true, status: true, stripeSessionId: true } });
+  if (!order || order.userId !== userId) return "invalid";
+  if (order.status === "paid") return "paid";
+  const now = await settlePortalOrder(order);
+  return now === "paid" ? "paid" : now === "none" ? "invalid" : "pending";
+}
+
+/**
+ * The Portal sends no callback for one-time payments, so a buyer who paid and closed the page before coming back is
+ * caught up here: [userId]'s open orders with a Portal payment from the last 8 days. Best effort, never throws.
+ */
+export async function settleOpenPortalOrders(userId: string): Promise<void> {
+  if (!ordersViaPortal()) return;
+  try {
+    const open = await prisma.publicationOrder.findMany({
+      where: { userId, status: "awaiting", stripeSessionId: { startsWith: "pi_" }, updatedAt: { gte: new Date(Date.now() - 8 * 86400_000) } },
+      select: { id: true, stripeSessionId: true },
+      take: 10,
+    });
+    for (const o of open) await settlePortalOrder(o);
+  } catch (e) {
+    console.error("[orders] catching up Portal payments failed", e instanceof Error ? e.message : e);
+  }
 }
 
 // --- Articles -----------------------------------------------------------------------------------------------------

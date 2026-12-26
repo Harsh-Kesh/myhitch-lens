@@ -3,6 +3,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { AD_CATALOG, AD_HOLD_DAYS, bookableIssues } from "@/lib/adCatalog";
 import { listMyAdBookings, spaceByFormat } from "@/lib/adBookings";
 import { getPlanCode } from "@/lib/entitlements";
+import { settleOpenPortalOrders } from "@/lib/publicationOrders";
 
 import { AdvertiseView } from "./AdvertiseView";
 
@@ -11,6 +12,8 @@ export default async function AdvertisePage({ searchParams }: { searchParams: Pr
   const session = await auth();
   const userId = session!.user.id;
   const issues = bookableIssues(new Date());
+  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and booked) here.
+  await settleOpenPortalOrders(userId);
   const [bookings, plan, spaces] = await Promise.all([
     listMyAdBookings(userId),
     getPlanCode(userId),

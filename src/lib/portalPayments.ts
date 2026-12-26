@@ -9,8 +9,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * module FAILS CLOSED: an unset token or URL, a timeout, a network error or an unreadable answer all come back as
  * `unavailable` (503). Nothing here ever falls back to another Stripe account.
  *
- * Lens only has one of the three kinds of money, recurring plans (the Subscriptions routes below). Contract: the
- * Portal repo's docs/PAYMENTS-API.md.
+ * Lens uses two of the three kinds of money: recurring plans (the Subscriptions routes below) and one-time payments to
+ * MYHitch itself, publishing an approved article or an approved ad (the Portal's "platform fees", platform-intents
+ * below). Contract: the Portal repo's docs/PAYMENTS-API.md.
  *
  * The Portal calls Lens back on /api/portal/payments/callback, signed with `X-Portal-Signature`: see
  * verifyPortalCallbackSignature.
@@ -252,6 +253,62 @@ export function createPortalPaymentSheet(
   opts?: PortalCallOptions,
 ): Promise<PortalResult<(PortalPaymentSheetKeys & { subscription_id: string }) | { resumed: true; subscription: PortalSubscription }>> {
   return call("/api/payments/billing/subscriptions/payment-sheet", input, opts);
+}
+
+// ── One-time payments to MYHitch (the Portal's "platform fees") ─────────────────────────────────
+// A charge on the Portal's own Stripe account: the money lands in MYHitch's balance. The browser confirms it with the
+// returned publishable key (Stripe's Payment Element); no webhook, Lens reads the state with `status`. The Portal
+// refuses a charge above the app's `payment_apps.platform_charge_max_cents` (0 by default) with `fee_too_high`.
+
+/** A one-time payment as the Portal reports it (never the client secret). `status` is Stripe's own. */
+export interface PortalPlatformPayment {
+  id: string;
+  status: string;
+  amount: number;
+  currency: string;
+  metadata: Record<string, string>;
+  refunded: boolean;
+  receipt_url: string | null;
+  created: number;
+}
+
+export function createPortalPlatformIntent(
+  input: {
+    auth0_user_id: string;
+    amount_cents: number;
+    currency: "aud";
+    capture_method: "automatic" | "manual";
+    receipt_email?: string;
+    /** `purpose` (^[a-z0-9_]{1,40}$) is required and becomes the Portal ledger's kind. */
+    metadata: Record<string, string> & { purpose: string };
+  },
+  opts?: PortalCallOptions,
+): Promise<PortalResult<{ payment_intent_id: string; client_secret: string; publishable_key: string; livemode: boolean }>> {
+  return call("/api/payments/platform-intents", input, opts);
+}
+
+export function getPortalPlatformIntent(paymentIntentId: string, opts?: PortalCallOptions): Promise<PortalResult<{ payment_intent: PortalPlatformPayment }>> {
+  return call("/api/payments/platform-intents/status", { payment_intent_id: paymentIntentId }, opts);
+}
+
+/** Drops an unpaid payment (nothing is charged). `invalid_state` when it was already taken. Idempotent. */
+export function cancelPortalPlatformIntent(paymentIntentId: string, opts?: PortalCallOptions): Promise<PortalResult<{ payment_intent: PortalPlatformPayment }>> {
+  return call("/api/payments/platform-intents/cancel", { payment_intent_id: paymentIntentId }, opts);
+}
+
+/** What a payment's Stripe status means for the order it pays for. */
+export function platformPaymentOutcome(status: string): "paid" | "processing" | "open" | "dead" {
+  switch (status) {
+    case "succeeded":
+      return "paid";
+    case "processing":
+    case "requires_capture":
+      return "processing";
+    case "canceled":
+      return "dead";
+    default:
+      return "open"; // requires_payment_method, requires_confirmation, requires_action
+  }
 }
 
 // ── Portal -> Lens callback signature ──────────────────────────────────────────────────────────

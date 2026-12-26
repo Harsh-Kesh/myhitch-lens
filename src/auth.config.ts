@@ -34,6 +34,7 @@ const PORTAL_PREFIXES = [
   "/student",
   "/research-print",
   "/advertise",
+  "/pay",
 ];
 
 /**
@@ -78,6 +79,8 @@ const ROLE_RULES: { prefix: string; roles: UserRole[] }[] = [
   // One-time advertising bookings (pay per publication): anyone with a Lens account, not staff (they review them at
   // /editorial/ads).
   { prefix: "/advertise", roles: ["reader", "author", "corporate"] },
+  // Paying for an approved article or ad through the Portal (the page checks the order is the user's own).
+  { prefix: "/pay", roles: ["reader", "author", "corporate"] },
 ];
 
 export const authConfig = {

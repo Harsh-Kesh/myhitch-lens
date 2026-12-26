@@ -42,6 +42,24 @@ Portal's answer to `/api/hub/billing/subscribe` and `/change`.
 | Upgrade / downgrade / switch interval in the app | `billing/subscriptions/change-plan` |
 | Card on file | `billing/subscriptions/status` |
 
+## One-time payments (publishing an article, an advertisement)
+
+Since pay per publication, Lens also takes one-time payments to MYHitch: an approved article in a paid package
+(Creator, Professional) and an approved ad. They go through the Portal's **platform fees** (`platform-intents`), on the
+same Stripe platform and with the same token as the plans: still no Stripe key in Lens.
+
+- On whenever plans are billed through the Portal (`SUBSCRIPTIONS_VIA_PORTAL=true` and the token set).
+  `ORDERS_VIA_PORTAL=false` turns only this off. Code: `src/lib/publicationOrders.ts` (Portal section).
+- "Pay" opens Lens's own page `/pay/<order>`, which asks the Portal for a PaymentIntent
+  (`metadata.purpose` = `lens_article` or `lens_ad`, `lensOrderId`) and shows Stripe's Payment Element with the
+  publishable key the Portal returns. The amount comes from the order (locked when it was made), never the browser.
+- Paid is decided by asking the Portal (`platform-intents/status`) on the return page, never by the URL. The Portal
+  sends no callback for these, so Submit Article and Advertise also check the user's open orders when they load.
+- One payment at a time per order (its id is kept in `PublicationOrder.stripeSessionId`): a new one is created only
+  after the previous one is known unpaid and has been cancelled, so two tabs can't both be charged.
+- **The Portal refuses every one until Lens's ceiling is raised** (default 0, answers `fee_too_high`). Run in the
+  Portal's Supabase (largest Lens price is A$199.99): `update payment_apps set platform_charge_max_cents = 25000 where id = 'lens';`
+
 ## The callback
 
 Headers `X-Portal-Timestamp` and `X-Portal-Signature` (`sha256=` + HMAC-SHA256 of `"<timestamp>.<raw body>"` with the

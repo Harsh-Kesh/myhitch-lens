@@ -31,9 +31,14 @@ export function cardPaymentsOn(): boolean {
   return !!getBillingStripe();
 }
 
-/** True when the dev-only "pay (test)" button may mark an order paid. Never with a live Stripe key or a live Portal. */
+/**
+ * True when a payment may be marked paid without taking money (development only): never while Lens can take cards, and
+ * only where the free plan switch is on (a development Portal) or LENS_TEST_PAYMENTS=true is set on that deployment.
+ * Never set LENS_TEST_PAYMENTS on a live deployment: articles and ads would go through unpaid.
+ */
 export function testPaymentsOn(): boolean {
-  return !cardPaymentsOn() && freePlanSwitchEnabled();
+  if (cardPaymentsOn()) return false;
+  return freePlanSwitchEnabled() || process.env.LENS_TEST_PAYMENTS === "true";
 }
 
 export type PayStart = { url: string } | { paid: true } | { error: string };

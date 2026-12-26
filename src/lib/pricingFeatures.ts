@@ -1,4 +1,5 @@
-import type { PlanCode } from "@/lib/plans";
+import { formatAud, type PlanCode } from "@/lib/plans";
+import { ARTICLE_FEE_CENTS, MONTHLY_CAP } from "@/lib/publishPackages";
 
 /**
  * What the public pricing page (/pricing) says each Lens plan includes: its short description and its feature list.
@@ -83,3 +84,34 @@ export function planFeatureList(code: PlanCode): string[] {
   const t = PRICING_TEXT[code];
   return t.lead ? [t.lead, ...t.features] : t.features;
 }
+
+/**
+ * Pay per publication (developer specification v1.0): Creator and Professional are publishing packages bought once per
+ * approved article, not monthly plans. What the pricing page says about them while LENS_PAY_PER_ARTICLE is on.
+ */
+export const PER_ARTICLE_TEXT: Record<"creator" | "professional", { desc: string; lead: string; features: string[] }> = {
+  creator: {
+    desc: "Pay once per article: for bloggers, students and emerging writers.",
+    lead: "For each approved article:",
+    features: [
+      `${formatAud(ARTICLE_FEE_CENTS.creator)} one-time, paid only after MYHitch approves it`,
+      "Magazine pages 57–120",
+      "Up to 2 magazine pages",
+      "Images, media and video in the article",
+      `Up to ${MONTHLY_CAP.creator} Creator articles a month`,
+      "No subscription: nothing renews",
+    ],
+  },
+  professional: {
+    desc: "Pay once per article: for journalists, researchers and industry experts.",
+    lead: "For each approved article:",
+    features: [
+      `${formatAud(ARTICLE_FEE_CENTS.professional)} one-time, paid only after MYHitch approves it`,
+      "Any magazine page from 9 to 120",
+      "Up to 3 magazine pages",
+      "Images, media and video in the article",
+      "Unlimited Professional articles",
+      "No subscription: nothing renews",
+    ],
+  },
+};

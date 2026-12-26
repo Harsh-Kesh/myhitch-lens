@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { formatAud } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { articleAwaitsPayment } from "@/lib/publicationOrders";
 import { announcePublished, isFutureSchedule } from "@/lib/scheduledPublishing";
 import { recordStaffAction, staffActor } from "@/lib/staffAudit";
 
@@ -26,7 +28,7 @@ async function requireEditor() {
 export async function approveAndPublish(articleId: string, scheduleISO?: string): Promise<ActionResult> {
   const editor = await requireEditor();
 
-  const existing = await prisma.article.findUnique({ where: { id: articleId }, select: { destination: true, title: true } });
+  const existing = await prisma.article.findUnique({ where: { id: articleId }, select: { destination: true, title: true, authorId: true, publishFeeCents: true } });
   if (!existing) return { error: "Article not found." };
   if (existing.destination === "exchange_hub") {
     return { error: "This article is destined for the Exchange Hub: resolve it from there instead of publishing directly." };
@@ -36,6 +38,27 @@ export async function approveAndPublish(articleId: string, scheduleISO?: string)
   if (Number.isNaN(when.getTime())) return { error: "That publication date isn't valid." };
   // A future date schedules it: not public and nobody notified until then (lib/scheduledPublishing.ts releases it).
   const later = isFutureSchedule(when);
+
+  // Pay per publication: an article in a paid package is approved but waits for its author to pay; paying publishes it
+  // (on the chosen date, if there is one). Nothing is public and nobody is told until then.
+  if (await articleAwaitsPayment({ id: articleId, publishFeeCents: existing.publishFeeCents })) {
+    const held = await prisma.article.updateMany({
+      where: { id: articleId, status: REVIEWABLE },
+      data: { status: "approved", verified: true, scheduledAt: later ? when : null, publishedAt: null },
+    });
+    if (held.count === 0) return { error: NOT_WAITING };
+    await prisma.notification.create({
+      data: {
+        userId: existing.authorId,
+        type: "publish",
+        text: `Your article "${existing.title}" was approved. Pay ${formatAud(existing.publishFeeCents ?? 0)} in Submit Article to publish it${later ? ` on ${when.toLocaleDateString("en-AU")}` : ""}.`,
+      },
+    });
+    await recordStaffAction(await staffActor(editor), "article.approve_awaiting_payment", { type: "article", id: articleId }, existing.title);
+    revalidatePath("/editorial");
+    revalidatePath("/submit-article");
+    return { ok: true };
+  }
 
   // Claim the article: only one that is still in review can be published, so a rejected, taken-down or draft
   // article can't be published by id, and two editors (or a double click) can't publish and notify twice.

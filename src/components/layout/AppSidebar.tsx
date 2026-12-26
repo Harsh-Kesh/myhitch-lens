@@ -184,6 +184,14 @@ const NAV_LINKS: NavLink[] = [
     students: "hide",
   },
   {
+    href: "/advertise",
+    label: "Advertise",
+    icon: <BriefcaseIcon className={navIcon} />,
+    group: "Write",
+    roles: ["reader", "author", "corporate"],
+    students: "hide",
+  },
+  {
     href: "/exchange",
     label: "Exchange Hub",
     icon: <BriefcaseIcon className={navIcon} />,
@@ -199,6 +207,13 @@ const NAV_LINKS: NavLink[] = [
     group: "Editorial",
     roles: ["editor", "admin"],
     showQueueCount: true,
+  },
+  {
+    href: "/editorial/ads",
+    label: "Ad Bookings",
+    icon: <BriefcaseIcon className={navIcon} />,
+    group: "Editorial",
+    roles: ["editor", "admin"],
   },
   {
     href: "/trust-safety",

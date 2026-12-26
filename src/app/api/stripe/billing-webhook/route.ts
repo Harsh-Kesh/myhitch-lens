@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 
 import { markSubscriptionEnded, recordChargeRefunds, recordInstitutionInvoiceCharge, recordSubscriptionPayment, syncSubscription } from "@/lib/billing";
 import { syncInstitutionInvoice } from "@/lib/institutionBilling";
+import { handleOrderCheckout } from "@/lib/publicationOrders";
 import { getBillingStripe } from "@/lib/stripe";
 
 /**
@@ -36,8 +37,14 @@ export async function POST(request: Request) {
 
   try {
     switch (event.type) {
+      // Pay per publication: a one-time Checkout for an article or an ad (lib/publicationOrders.ts).
+      case "checkout.session.async_payment_succeeded": {
+        await handleOrderCheckout(event.data.object as Stripe.Checkout.Session);
+        break;
+      }
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (await handleOrderCheckout(session)) break;
         if (session.mode === "subscription" && session.subscription) {
           const id = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
           await syncSubscription(await stripe.subscriptions.retrieve(id));

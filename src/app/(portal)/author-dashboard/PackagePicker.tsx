@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
 import type { OfferedPrices } from "@/lib/lensPrices";
 import { PLANS, PLAN_CODES, formatAud, yearlySaving, type BillingInterval, type PlanCode } from "@/lib/plans";
+import { ARTICLE_FEE_CENTS } from "@/lib/publishPackages";
 
 /**
  * The four packages on the author's own dashboard, with the current one marked
@@ -21,6 +22,7 @@ export function PackagePicker({
   hasOwnPaidPlan,
   freeSwitch,
   prices,
+  perArticle = false,
 }: {
   current: PlanCode;
   /** The user already has their own active paid subscription (change it in billing, don't buy a second). */
@@ -29,6 +31,8 @@ export function PackagePicker({
   freeSwitch: boolean;
   /** The prices Lens offers now (lensPrices.ts). */
   prices: OfferedPrices;
+  /** Pay per publication: Creator and Professional are bought once per article, when submitting, not as plans here. */
+  perArticle?: boolean;
 }) {
   const router = useRouter();
   const [interval, setInterval] = useState<BillingInterval>("month");
@@ -98,10 +102,17 @@ export function PackagePicker({
           const cents = interval === "year" ? prices[code].year : prices[code].month;
           const lower = index < currentIndex;
 
+          const perArticleCents = perArticle && (code === "creator" || code === "professional") ? ARTICLE_FEE_CENTS[code] : null;
           let action: React.ReactNode = null;
           if (isCurrent) {
             action = <span className="block rounded-lg bg-primary-glow py-2 text-center text-[12.5px] font-bold text-primary">Current plan</span>;
-          } else if (freeSwitch) {
+          } else if (perArticleCents !== null && !lower) {
+            action = (
+              <Link href="/submit" className={buttonClasses(code === "professional" ? "primary" : "secondary", "sm", "w-full")}>
+                Pick it when you submit
+              </Link>
+            );
+          } else if (freeSwitch && !(perArticle && code !== "free" && code !== "business")) {
             action = (
               <button
                 type="button"
@@ -143,9 +154,9 @@ export function PackagePicker({
             >
               <p className="font-heading text-[14px] font-bold text-text-main">{plan.name}</p>
               <p className="mt-1 font-heading text-[20px] font-extrabold text-text-main">
-                {cents ? formatAud(cents) : "AU$0"}
+                {perArticleCents !== null ? formatAud(perArticleCents) : cents ? formatAud(cents) : "AU$0"}
                 <span className="ml-1 text-[11.5px] font-medium text-text-muted">
-                  {cents ? (interval === "year" ? "/ year" : "/ month") : "forever"}
+                  {perArticleCents !== null ? "/ article" : cents ? (interval === "year" ? "/ year" : "/ month") : "forever"}
                 </span>
               </p>
               <ul className="my-3 flex flex-1 flex-col gap-1.5 text-[12px] text-text-muted">
@@ -164,9 +175,11 @@ export function PackagePicker({
       </p>
       {error && <p className="mt-3 text-[12.5px] text-danger">{error}</p>}
       <p className="mt-3 text-[11.5px] text-text-muted">
-        {freeSwitch
-          ? "Payment is switched off for now."
-          : "Paid plans renew automatically and you can cancel any time in Manage billing."}{" "}
+        {perArticle
+          ? "Creator and Professional are paid once per article, only after MYHitch approves it. Business is a monthly plan."
+          : freeSwitch
+            ? "Payment is switched off for now."
+            : "Paid plans renew automatically and you can cancel any time in Manage billing."}{" "}
         <Link href="/pricing" className="font-semibold text-primary hover:underline">
           Full comparison
         </Link>

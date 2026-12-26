@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { EmptyState } from "@/components/ui/DashboardKit";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { listSentMagazinePages } from "@/lib/businessMagazine";
+import { formatAud } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 
 import { isReviewStale } from "@/lib/reviewScoring";
@@ -42,6 +43,8 @@ export default async function SubmitArticlePage() {
       title: true,
       status: true,
       updatedAt: true,
+      publishFeeCents: true,
+      publicationOrders: { where: { status: "paid" }, select: { id: true }, take: 1 },
       articleReviews: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -71,13 +74,16 @@ export default async function SubmitArticlePage() {
           ? "not_approved"
           : "approved",
     isPublished: r.status === "published",
+    feeDue:
+      r.status === "approved" && (r.publishFeeCents ?? 0) > 0 && r.publicationOrders.length === 0 ? formatAud(r.publishFeeCents!) : null,
+
     canEdit: r.status === "changes_requested",
     review: toReviewView(r.articleReviews[0]),
   }));
 
   return (
     <>
-      <ViewHeader title="Submit Article" subtitle="Track your submissions, then publish what's been approved." />
+      <ViewHeader title="Submit Article" subtitle="Track your submissions, then publish what's been approved. Paid packages are paid once, after approval." />
       {businessPages.length > 0 && (
         <div className="mb-8">
           <BusinessSubmissions pages={businessPages} />

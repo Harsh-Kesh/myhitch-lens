@@ -25,6 +25,7 @@ import { ImportDocumentModal, type ImportApply } from "./ImportDocumentModal";
 import type { WritingCheckResult } from "@/lib/writingCheck";
 import type { TagSuggestionResult } from "@/lib/tagSuggestions";
 import type { ChecklistItem } from "@/lib/preSubmitCheck";
+import { feeLabel, smallestTierFor, TIER_LABEL, tierEntitlements, type PublishTier } from "@/lib/publishPackages";
 
 import {
   createDraft,
@@ -43,6 +44,7 @@ import {
   getLayoutHints,
   runPreSubmitChecklist,
   listCategories,
+  measureArticle,
   type MyPlanSummary,
 } from "./actions";
 
@@ -247,6 +249,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
     canEmbedMedia: false,
     allowance: { limit: null, used: 0, allowed: true },
     academic: null,
+    packages: null,
   });
   useEffect(() => {
     getMyProfileSummary().then(setProfile);
@@ -262,7 +265,29 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
 
   // A first submission uses up one of the plan's monthly submissions; a resubmission after
   // "changes requested" does not, so only block brand-new ones.
-  const outOfSubmissions = !profile.allowance.allowed && draftStatus !== "changes_requested";
+  // With packages (pay per publication) each package has its own monthly cap, checked on the package itself.
+  const outOfSubmissions = !profile.packages && !profile.allowance.allowed && draftStatus !== "changes_requested";
+
+  // Pay per publication: the package for this article. Opening the submit panel suggests the cheapest one that fits.
+  const [tier, setTier] = useState<PublishTier | null>(null);
+  const [measure, setMeasure] = useState<{ pages: number; hasMedia: boolean } | null>(null);
+  useEffect(() => {
+    if (!showSubmitPanel || !profile.packages || standalone) return;
+    let live = true;
+    measureArticle(content)
+      .then((m) => {
+        if (!live) return;
+        setMeasure(m);
+        setTier((t) => t ?? smallestTierFor(profile.packages ?? [], m.pages, m.hasMedia) ?? profile.packages?.find((o) => !o.unavailable)?.tier ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // measured once per opening of the panel, on the draft as it is then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSubmitPanel, profile.packages, standalone]);
+  const needsTier = !!profile.packages && !tier;
 
   // Load existing draft if editing — block editor render until loaded
   useEffect(() => {
@@ -485,6 +510,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
         tagCount: selectedTags.length,
         rightsAttested,
         ...(standalone ? { categoryId } : {}),
+        ...(tier ? { tier } : {}),
       });
       if ("error" in res) setChecklistError(res.error);
       else setChecklist(res.items);
@@ -596,6 +622,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
           keywords: seoKeywords.split(",").map((k) => k.trim()).filter(Boolean),
         },
         legal,
+        ...(profile.packages && tier ? { tier } : {}),
         academic: throughInstitution ? { departmentId: academicDept || profile.academic?.departmentId || null } : null,
       });
       if (result?.error) {
@@ -1486,6 +1513,59 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
               </p>
             </div>
 
+            {/* Pay per publication: the package for this article */}
+            {profile.packages && (
+              <div className="mb-5">
+                <label className={formLabel}>Publishing package</label>
+                <div className="flex flex-col gap-2">
+                  {profile.packages.map((o) => {
+                    const ent = tierEntitlements(o.tier);
+                    const tooLong = !standalone && measure !== null && measure.pages > ent.maxPagesPerArticle;
+                    const noMedia = measure?.hasMedia === true && !ent.videoEmbeds;
+                    return (
+                      <label
+                        key={o.tier}
+                        className={cn(
+                          "flex items-start gap-2 rounded-lg border p-3",
+                          o.unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                          tier === o.tier ? "border-primary bg-primary-glow" : "border-line bg-bg-primary",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="publishTier"
+                          checked={tier === o.tier}
+                          disabled={!!o.unavailable}
+                          onChange={() => setTier(o.tier)}
+                          className="mt-0.5 size-4 accent-primary"
+                        />
+                        <span className="flex-1 text-[12.5px] text-text-main">
+                          <span className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="font-semibold">{TIER_LABEL[o.tier]}</span>
+                            <span className="text-[12px] font-semibold text-primary">{feeLabel(o)}</span>
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-text-muted">
+                            Magazine pages {ent.magazineRange.from}–{ent.magazineRange.to} · up to {ent.maxPagesPerArticle} pages per article
+                            {ent.videoEmbeds ? " · video and audio" : ""}
+                            {o.cap !== null ? ` · ${o.used} of ${o.cap} used this month` : ""}
+                          </span>
+                          {o.unavailable && <span className="mt-0.5 block text-[11px] text-danger">{o.unavailable}</span>}
+                          {!o.unavailable && (tooLong || noMedia) && (
+                            <span className="mt-0.5 block text-[11px] text-warning">
+                              {tooLong ? `Your article runs to ${measure?.pages} pages.` : "Your article has video or audio, which this package doesn't include."}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11px] text-text-muted">
+                  You pay only after MYHitch approves the article; paying publishes it. Nothing is charged if it isn&apos;t approved.
+                </p>
+              </div>
+            )}
+
             {/* Destination */}
             <div className="mb-5">
               <label className={formLabel}>Where should this go once approved?</label>
@@ -1717,7 +1797,7 @@ export function SubmitEditor({ startFormat = "magazine" }: { startFormat?: Artic
               <Button
                 className="flex-1"
                 onClick={openLegalReview}
-                disabled={isSubmitting || legalOpening || outOfSubmissions || !title.trim() || selectedTags.length === 0 || !rightsAttested}
+                disabled={isSubmitting || legalOpening || outOfSubmissions || needsTier || !title.trim() || selectedTags.length === 0 || !rightsAttested}
               >
                 {isSubmitting ? "Submitting..." : legalOpening ? "Saving..." : draftStatus === "changes_requested" ? "Resubmit" : "Submit"}
               </Button>

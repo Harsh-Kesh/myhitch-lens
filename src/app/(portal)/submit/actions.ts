@@ -14,6 +14,8 @@ import { isLicenseCode } from "@/lib/licenses";
 import { isSuspended } from "@/lib/authGuards";
 import { articleHasVideoOrAudio } from "@/lib/articleMedia";
 import { getEntitlements, getSubmissionAllowance, upgradeMessage } from "@/lib/entitlements";
+import { packageOptionsFor, payPerArticleOn } from "@/lib/publicationOrders";
+import { choosePackage, TIER_LABEL, tierEntitlements, type PackageOption } from "@/lib/publishPackages";
 import { studentMembership } from "@/lib/research/studentDashboard";
 import { pagesNeeded } from "@/lib/magazinePagination";
 import { isEligibleToSubmit } from "@/lib/verification";
@@ -105,7 +107,7 @@ export async function createDraft(options?: {
   const format: ArticleFormat = options?.format === "standalone" ? "standalone" : "magazine";
   const picked = format === "standalone" && options?.template ? await pickableTemplate(options.template) : null;
   if (format === "standalone" && options?.template && !picked) return { error: "That template is not available any more. Pick another one." };
-  if (options?.content !== undefined && articleHasVideoOrAudio(options.content) && !(await getEntitlements(session.user.id)).videoEmbeds) {
+  if (options?.content !== undefined && articleHasVideoOrAudio(options.content) && !payPerArticleOn() && !(await getEntitlements(session.user.id)).videoEmbeds) {
     return { error: upgradeMessage("Video and audio embedding isn't included in your plan. Remove the video or audio clips to keep saving.") };
   }
   const content = options?.content ?? (picked ? documentContent(picked) : "{}");
@@ -195,8 +197,9 @@ export async function saveDraft(input: {
   }
   if (input.content !== undefined) {
     // Video and audio embeds belong to Creator and above. Refuse to store them for a plan
-    // without them, however they got into the editor (toolbar, paste, an older draft).
-    if (articleHasVideoOrAudio(input.content) && !(await getEntitlements(session.user.id)).videoEmbeds) {
+    // without them, however they got into the editor (toolbar, paste, an older draft). With pay per publication the
+    // package is chosen at submission, so a draft may hold them and submitting checks the package.
+    if (articleHasVideoOrAudio(input.content) && !payPerArticleOn() && !(await getEntitlements(session.user.id)).videoEmbeds) {
       return { error: upgradeMessage("Video and audio embedding isn't included in your plan. Remove the video or audio clips to keep saving.") };
     }
     data.content = input.content;
@@ -229,6 +232,8 @@ export async function submitForReview(input: {
   legal?: { termsAccepted: boolean; termsVersion: string };
   /** Lens Academic: publish through the author's institution, into this department. Leave out for a normal article. */
   academic?: { departmentId: string | null } | null;
+  /** Pay per publication: the package the author picked (lib/publishPackages.ts PUBLISH_TIERS). */
+  tier?: string;
 }): Promise<ActionResult> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
@@ -278,15 +283,30 @@ export async function submitForReview(input: {
   // Plan limits. Sponsored articles go through the Exchange Hub; and a first
   // submission counts against the monthly allowance (a resubmission after
   // "changes requested" does not count again).
-  const entitlements = await getEntitlements(session.user.id);
+  // Pay per publication: the package the author picked decides this one article's limits and what publishing it costs
+  // once approved. A university's students submit on the university's terms instead (below).
+  const student = await studentMembership(session.user.id);
+  let chosen: PackageOption | null = null;
+  if (payPerArticleOn() && !student) {
+    const options = await packageOptionsFor(session.user.id);
+    // a resubmission after "changes requested" is the same submission, so the monthly cap doesn't stop it
+    const pick = choosePackage(article.submittedAt === null ? options : options.map((o) => ({ ...o, unavailable: null })), input.tier);
+    if (!pick.ok) return { error: pick.error };
+    chosen = pick.option;
+  }
+  const entitlements = chosen ? tierEntitlements(chosen.tier) : await getEntitlements(session.user.id);
   if (!entitlements.videoEmbeds && articleHasVideoOrAudio(article.content)) {
-    return { error: upgradeMessage("This article has an embedded video or audio clip, which isn't included in your plan. Remove it to submit.") };
+    return {
+      error: chosen
+        ? `This article has a video or audio clip, which the ${TIER_LABEL[chosen.tier]} package doesn't include. Choose Creator or Professional, or remove the clip.`
+        : upgradeMessage("This article has an embedded video or audio clip, which isn't included in your plan. Remove it to submit."),
+    };
   }
   if (input.destination === "exchange_hub" && !entitlements.sponsoredArticles) {
     return { error: upgradeMessage("Sponsored articles through the Exchange Hub aren't included in your plan.") };
   }
   // A university's students submit on the university's allowance (checked with its plan below), not a personal plan's.
-  if (article.submittedAt === null && !(await studentMembership(session.user.id))) {
+  if (!chosen && article.submittedAt === null && !student) {
     const allowance = await getSubmissionAllowance(session.user.id);
     if (!allowance.allowed) {
       return {
@@ -325,6 +345,11 @@ export async function submitForReview(input: {
   // never goes into the magazine, so it has no page limit.
   const pages = pagesNeeded(contentText);
   if (!standalone && pages > entitlements.maxPagesPerArticle) {
+    if (chosen) {
+      return {
+        error: `This article runs to ${pages} magazine pages, but the ${TIER_LABEL[chosen.tier]} package allows up to ${entitlements.maxPagesPerArticle}. Choose a bigger package (Professional: up to 3 pages) or shorten it.`,
+      };
+    }
     return {
       error: upgradeMessage(
         `This article runs to ${pages} magazine pages, but your plan includes up to ${entitlements.maxPagesPerArticle} per article. Shorten it to submit.`,
@@ -389,6 +414,7 @@ export async function submitForReview(input: {
       status: academicPlan.institutionReview ? "institution_review" : "in_review",
       ...academicPlan.data,
       submittedAt: article.submittedAt ?? new Date(),
+      ...(chosen ? { publishTier: chosen.tier, publishFeeCents: chosen.feeCents } : {}),
       contentType: input.contentType,
       categoryId: bestCategory,
       license: input.license,
@@ -444,6 +470,8 @@ export interface MyPlanSummary {
   allowance: { limit: number | null; used: number; allowed: boolean };
   /** Lens Academic: the author's institution, when they can publish through one. */
   academic: AcademicChoice | null;
+  /** Pay per publication: the packages the author can choose for this article; null when packages are off (or a student). */
+  packages: PackageOption[] | null;
 }
 
 export async function getMyProfileSummary(): Promise<MyPlanSummary> {
@@ -457,14 +485,17 @@ export async function getMyProfileSummary(): Promise<MyPlanSummary> {
     getSubmissionAllowance(session.user.id),
     studentMembership(session.user.id),
   ]);
+  const packages = payPerArticleOn() && !student ? await packageOptionsFor(session.user.id) : null;
   return {
     name: user?.displayName ?? session.user.name ?? "Author",
     verified: user?.isVerified ?? false,
     canSponsor: entitlements.sponsoredArticles,
-    canEmbedMedia: entitlements.videoEmbeds,
+    // with packages, media may go in any draft: submitting checks that the chosen package includes it
+    canEmbedMedia: packages ? true : entitlements.videoEmbeds,
     // Students submit on their university's allowance, so their personal plan's limit doesn't apply.
     allowance: student ? { limit: null, used: allowance.used, allowed: true } : { limit: allowance.limit, used: allowance.used, allowed: allowance.allowed },
     academic: await academicChoiceFor(session.user.id).catch(() => null),
+    packages,
   };
 }
 
@@ -619,6 +650,8 @@ export async function runPreSubmitChecklist(input: {
   rightsAttested: boolean;
   /** Standalone articles: the category chosen in the submit panel. */
   categoryId?: string;
+  /** Pay per publication: the package picked in the submit panel. */
+  tier?: string;
 }): Promise<{ error: string } | { items: ChecklistItem[] }> {
   const session = await requireAuthorSession();
   const suspendedError = await checkNotSuspended(session.user.id);
@@ -700,7 +733,13 @@ export async function runPreSubmitChecklist(input: {
       : { id: "verified", status: "fail", label: "Get verified before submitting", detail: `Complete your profile: ${missing.join(", ")}.` },
   );
 
-  const entitlements = await getEntitlements(userId);
+  // Pay per publication: the chosen package sets this article's limits (students publish through their university).
+  const student = Boolean(await studentMembership(userId));
+  const packages = payPerArticleOn() && !student ? await packageOptionsFor(userId) : null;
+  const picked = packages ? choosePackage(packages, input.tier) : null;
+  if (picked && !picked.ok) items.push({ id: "package", status: "fail", label: "Choose a publishing package", detail: picked.error });
+  const limitOf = picked?.ok ? `the ${TIER_LABEL[picked.option.tier]} package` : "your plan";
+  const entitlements = picked?.ok ? tierEntitlements(picked.option.tier) : await getEntitlements(userId);
   const saved = input.articleId
     ? await prisma.article.findFirst({ where: { id: input.articleId, authorId: userId }, select: { format: true, template: true, templateVersion: true } })
     : null;
@@ -738,18 +777,18 @@ export async function runPreSubmitChecklist(input: {
         ? {
             id: "pages",
             status: "fail",
-            label: "Too long for your plan",
-            detail: `Runs to ${pages} magazine pages; your plan includes up to ${entitlements.maxPagesPerArticle}. Shorten it or upgrade.`,
+            label: `Too long for ${limitOf}`,
+            detail: `Runs to ${pages} magazine pages; ${limitOf} includes up to ${entitlements.maxPagesPerArticle}. Shorten it${packages ? " or choose a bigger package" : " or upgrade"}.`,
           }
-        : { id: "pages", status: "pass", label: `Fits your plan (${pages} of ${entitlements.maxPagesPerArticle} magazine pages)` },
+        : { id: "pages", status: "pass", label: `Fits ${limitOf} (${pages} of ${entitlements.maxPagesPerArticle} magazine pages)` },
     );
   }
   if (articleHasVideoOrAudio(input.content) && !entitlements.videoEmbeds) {
     items.push({
       id: "media",
       status: "fail",
-      label: "Video or audio isn't in your plan",
-      detail: "Remove the video or audio clips, or upgrade, to submit.",
+      label: `Video or audio isn't in ${limitOf}`,
+      detail: packages ? "Choose Creator or Professional, or remove the video or audio clips." : "Remove the video or audio clips, or upgrade, to submit.",
     });
   }
 
@@ -761,7 +800,7 @@ export async function runPreSubmitChecklist(input: {
     });
     alreadySubmitted = Boolean(article && article.authorId === userId && article.submittedAt !== null);
   }
-  if (!alreadySubmitted && !(await studentMembership(userId))) {
+  if (!alreadySubmitted && !student && !packages) {
     const allowance = await getSubmissionAllowance(userId);
     if (!allowance.allowed) {
       items.push({
@@ -1030,4 +1069,10 @@ export async function suggestArticleTitleAndExcerpt(
     console.error("[suggestArticleTitleAndExcerpt]", err);
     return { error: aiErrorMessage(err, "Suggestions failed. Please try again.") };
   }
+}
+
+/** Pay per publication: how many magazine pages the draft runs to and whether it has video or audio, to suggest a package. */
+export async function measureArticle(content: string): Promise<{ pages: number; hasMedia: boolean }> {
+  await requireAuthorSession();
+  return { pages: pagesNeeded(articleJsonToText(content)), hasMedia: articleHasVideoOrAudio(content) };
 }

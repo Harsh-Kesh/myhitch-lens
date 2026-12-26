@@ -548,6 +548,12 @@ model Article {
   nexboardReview        NexboardReview?
   researchContacts      ResearchContact[]
   researchPaper         ResearchPaper?
+  /// Pay per publication: the package this article is published under (Free, a one-time Creator/Professional
+  /// purchase, or included in Business / a legacy recurring plan), chosen at submission. Null: submitted before packages.
+  publishTier           PlanCode?
+  /// What publishing it costs once approved, in AUD cents (locked at submission); 0 or null = nothing to pay.
+  publishFeeCents       Int?
+  publicationOrders     PublicationOrder[]
 
   @@index([status, lane])
   @@index([format, status, publishedAt])
@@ -2130,4 +2136,87 @@ model BusinessMagazinePage {
 
   @@unique([orgId, issueId])
   @@index([issueId, status])
+}
+
+
+// ---------------------------------------------------------------------------
+// Pay per publication and one-time advertising (developer specification v1.0)
+// ---------------------------------------------------------------------------
+
+enum PublicationOrderStatus {
+  awaiting
+  paid
+  canceled
+  refunded
+}
+
+enum AdBookingStatus {
+  submitted
+  changes_requested
+  rejected
+  /// Approved and its space held until holdUntil; paid in time, it becomes booked.
+  approved
+  booked
+  /// Paid after its hold ran out and the space was gone: support offers another issue or a refund.
+  unallocated
+  withdrawn
+}
+
+/// One payment for one thing (an approved article or an approved ad). Immutable price; paid only on the provider's word.
+model PublicationOrder {
+  id              String                 @id @default(cuid())
+  /// The buyer (no foreign key: the order is a financial record and outlives the account).
+  userId          String
+  articleId       String?
+  article         Article?               @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  adBookingId     String?
+  adBooking       AdBooking?             @relation(fields: [adBookingId], references: [id], onDelete: SetNull)
+  /// "article:creator", "article:professional", "ad:full_page", ...
+  sku             String
+  description     String
+  amountCents     Int
+  currency        String                 @default("aud")
+  status          PublicationOrderStatus @default(awaiting)
+  /// "stripe", or "test" (paid with the dev-only test button).
+  provider        String?
+  stripeSessionId String?                @unique
+  /// Hashed provider payment id, as on the other payment rows.
+  paymentRef      String?
+  paidAt          DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([userId, status])
+  @@index([articleId])
+  @@index([adBookingId])
+}
+
+/// A one-time advertisement booked into one issue (or one month on the homepage).
+model AdBooking {
+  id             String             @id @default(cuid())
+  userId         String
+  /// lib/adCatalog.ts AD_FORMATS
+  format         String
+  /// "YYYY-MM"
+  issueMonth     String
+  brand          String
+  destinationUrl String
+  creativeUrl    String?
+  headline       String?
+  notes          String?
+  /// The catalogue price when it was booked, in AUD cents.
+  priceCents     Int
+  status         AdBookingStatus    @default(submitted)
+  holdUntil      DateTime?
+  reviewNote     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  submittedAt    DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  orders         PublicationOrder[]
+
+  @@index([issueMonth, format, status])
+  @@index([userId])
+  @@index([status])
 }

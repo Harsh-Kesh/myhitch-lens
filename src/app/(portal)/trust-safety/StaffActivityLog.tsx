@@ -5,6 +5,10 @@ import type { StaffAuditRow } from "@/lib/staffAudit";
 const ACTION_LABEL: Record<string, string> = {
   "article.publish": "Published",
   "article.schedule": "Scheduled",
+  "article.approve_awaiting_payment": "Approved (awaiting payment)",
+  "ad.approve": "Approved ad",
+  "ad.request_changes": "Asked for ad changes",
+  "ad.reject": "Rejected ad",
   "article.request_changes": "Asked for changes",
   "article.reject": "Rejected",
   "report.takedown": "Took down (copyright)",

@@ -12,6 +12,10 @@ import { prisma } from "@/lib/prisma";
 export type StaffAction =
   | "article.publish"
   | "article.schedule"
+  | "article.approve_awaiting_payment"
+  | "ad.approve"
+  | "ad.request_changes"
+  | "ad.reject"
   | "article.request_changes"
   | "article.reject"
   | "report.takedown"
@@ -32,7 +36,7 @@ export type StaffAction =
   | "nexboard.business_page_review"
   | "nexboard.legal_decision";
 
-export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity" | "business_magazine_page";
+export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity" | "business_magazine_page" | "ad_booking";
 
 export interface StaffActor {
   id: string | null;

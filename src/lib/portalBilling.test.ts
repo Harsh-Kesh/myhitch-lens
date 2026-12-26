@@ -10,8 +10,12 @@ import {
   type CallbackDeps,
 } from "@/lib/portalBilling";
 import {
+  cancelPortalPlatformIntent,
   changePortalPlan,
   createPortalCheckout,
+  createPortalPlatformIntent,
+  getPortalPlatformIntent,
+  platformPaymentOutcome,
   getPortalSubscription,
   portalIsTestEnvironment,
   signPortalCallback,
@@ -293,6 +297,35 @@ describe("the Portal client", () => {
     assert.deepEqual(refused, { ok: false, code: "invalid_state", status: 409, message: "already subscribed" });
     const odd = await changePortalPlan({ auth0_user_id: "a", from_plan_key: "creator_month", to_plan_key: "creator_year" }, { fetchImpl: reply(418, { error: { code: "teapot", message: "x" } }) });
     assert.deepEqual([odd.ok, !odd.ok && odd.code], [false, "invalid_request"]);
+  });
+  test("one-time payments to MYHitch go to platform-intents with a purpose; the ceiling refusal comes back as fee_too_high", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const made = await createPortalPlatformIntent(
+      { auth0_user_id: "auth0|u1", amount_cents: 999, currency: "aud", capture_method: "automatic", metadata: { purpose: "lens_article", lensOrderId: "o1" } },
+      { fetchImpl: reply(200, { payment_intent_id: "pi_1", client_secret: "pi_1_secret_x", publishable_key: "pk_test_x", livemode: false }, calls) },
+    );
+    assert.equal(calls[0].url, "https://portal.test/api/payments/platform-intents");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)).metadata, { purpose: "lens_article", lensOrderId: "o1" });
+    assert.equal(made.ok && made.data.payment_intent_id, "pi_1");
+
+    const capped = await createPortalPlatformIntent(
+      { auth0_user_id: "auth0|u1", amount_cents: 19999, currency: "aud", capture_method: "automatic", metadata: { purpose: "lens_ad" } },
+      { fetchImpl: reply(422, { error: { code: "fee_too_high", message: "This app may not take a platform charge of that size." } }) },
+    );
+    assert.deepEqual([capped.ok, !capped.ok && capped.code], [false, "fee_too_high"]);
+
+    const seen: { url: string; init: RequestInit }[] = [];
+    await getPortalPlatformIntent("pi_1", { fetchImpl: reply(200, { payment_intent: { id: "pi_1", status: "succeeded" } }, seen) });
+    await cancelPortalPlatformIntent("pi_1", { fetchImpl: reply(200, { payment_intent: { id: "pi_1", status: "canceled" } }, seen) });
+    assert.deepEqual(seen.map((c) => c.url), ["https://portal.test/api/payments/platform-intents/status", "https://portal.test/api/payments/platform-intents/cancel"]);
+    assert.deepEqual(JSON.parse(String(seen[1].init.body)), { payment_intent_id: "pi_1" });
+  });
+  test("a one-time payment's Stripe status: only succeeded is paid; a cancelled one can be replaced, an open one must be dropped first", () => {
+    assert.equal(platformPaymentOutcome("succeeded"), "paid");
+    assert.equal(platformPaymentOutcome("processing"), "processing");
+    assert.equal(platformPaymentOutcome("requires_capture"), "processing");
+    assert.equal(platformPaymentOutcome("canceled"), "dead");
+    for (const s of ["requires_payment_method", "requires_confirmation", "requires_action", "anything"]) assert.equal(platformPaymentOutcome(s), "open");
   });
   test("SUBSCRIPTIONS_VIA_PORTAL is on only when it says true", () => {
     for (const [value, expected] of [["true", true], ["1", false], ["TRUE", false], ["", false], [undefined, false]] as const) {

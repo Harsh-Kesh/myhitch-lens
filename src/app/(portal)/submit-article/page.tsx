@@ -6,6 +6,7 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { listSentMagazinePages } from "@/lib/businessMagazine";
 import { formatAud } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
+import { settleOpenPortalOrders } from "@/lib/publicationOrders";
 
 import { isReviewStale } from "@/lib/reviewScoring";
 
@@ -30,6 +31,8 @@ export default async function SubmitArticlePage() {
   // author) only has those.
   const isAuthor = session!.user.role === "author";
   const businessPages = await listSentMagazinePages(session!.user.id).catch(() => []);
+  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and published) here.
+  await settleOpenPortalOrders(session!.user.id);
 
   // Everything the author has sent in: drafts that were never submitted aren't listed.
   const rows = await prisma.article.findMany({

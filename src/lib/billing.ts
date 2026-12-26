@@ -20,6 +20,7 @@ import { defaultPlanKey, itemPlan, priceKey } from "@/lib/lensPriceRules";
 import { lensPrices } from "@/lib/lensPrices";
 import { appBaseUrl, getBillingStripe } from "@/lib/stripe";
 import { MAX_EXTRA_SEATS, PLANS, isPlanCode, type BillingInterval, type PlanCode } from "@/lib/plans";
+import { PER_ARTICLE_NOT_A_PLAN, soldPerArticle } from "@/lib/publishPackages";
 import { syncVerification } from "@/lib/verification";
 
 export { BillingError, BillingUnavailableError };
@@ -141,6 +142,7 @@ export function freePlanSwitchEnabled(): boolean {
 export async function switchPlanWithoutPayment(userId: string, plan: PlanCode): Promise<void> {
   if (!freePlanSwitchEnabled()) throw new BillingError("Switching plans without payment isn't enabled.");
   if (!isPlanCode(plan)) throw new BillingError("Choose a valid plan.");
+  if (soldPerArticle(plan)) throw new BillingError(PER_ARTICLE_NOT_A_PLAN);
 
   const current = await prisma.subscription.findUnique({
     where: { userId },
@@ -248,6 +250,7 @@ export async function startCheckoutFor(
   interval: unknown,
 ): Promise<{ url: string } | { error: string; status: number }> {
   if (!isPaidPlan(plan) || !isInterval(interval)) return { error: "Choose a valid plan.", status: 400 };
+  if (soldPerArticle(plan)) return { error: PER_ARTICLE_NOT_A_PLAN, status: 400 };
   try {
     if (await hasActivePaidPlan(userId)) {
       return { error: "You already have a paid plan. Use Manage billing to change or cancel it.", status: 409 };

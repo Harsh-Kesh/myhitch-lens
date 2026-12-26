@@ -1,4 +1,5 @@
 import { offeredPrices } from "@/lib/lensPrices";
+import { payPerArticleOn } from "@/lib/publishPackages";
 
 import { PricingView } from "./PricingView";
 
@@ -6,5 +7,5 @@ import { PricingView } from "./PricingView";
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {
-  return <PricingView prices={await offeredPrices()} />;
+  return <PricingView prices={await offeredPrices()} perArticle={payPerArticleOn()} />;
 }

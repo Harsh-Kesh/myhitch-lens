@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { LocalTime } from "@/components/ui/LocalTime";
 
-import { publishArticle, retryReview, unpublishArticle } from "./actions";
+import { payForArticle, publishArticle, retryReview, unpublishArticle } from "./actions";
 
 /**
  * Latest automated (Copyleaks) review of an article. Plagiarism and AI-written text are percentages, each
@@ -33,6 +33,8 @@ export interface SubmittedArticle {
   /** "approved" and "published" count as approved; "pending" is still with the editors. */
   approval: "approved" | "not_approved" | "pending";
   isPublished: boolean;
+  /** Approved in a paid package and not paid yet: paying publishes it. The label is the fee, e.g. "AU$9.99". */
+  feeDue: string | null;
   /** Only articles sent back for changes can be reopened in the editor. */
   canEdit: boolean;
   review: ArticleReviewView | null;
@@ -47,6 +49,17 @@ const APPROVAL_BADGE = {
 function RowAction({ article }: { article: SubmittedArticle }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  function pay() {
+    setError(null);
+    startTransition(async () => {
+      const result = await payForArticle(article.id);
+      if ("error" in result) setError(result.error);
+      else if ("url" in result) window.location.assign(result.url);
+      else router.refresh();
+    });
+  }
 
   function run(action: (id: string) => Promise<{ ok: true } | { error: string }>) {
     setError(null);
@@ -57,7 +70,13 @@ function RowAction({ article }: { article: SubmittedArticle }) {
   }
 
   let control: React.ReactNode = <span className="text-[12px] text-text-muted">—</span>;
-  if (article.approval === "approved") {
+  if (article.approval === "approved" && article.feeDue) {
+    control = (
+      <Button size="sm" disabled={pending} onClick={pay}>
+        {pending ? "Opening payment..." : `Pay ${article.feeDue} & publish`}
+      </Button>
+    );
+  } else if (article.approval === "approved") {
     control = article.isPublished ? (
       <Button size="sm" variant="secondary" disabled={pending} onClick={() => run(unpublishArticle)}>
         {pending ? "Unpublishing..." : "Unpublish"}

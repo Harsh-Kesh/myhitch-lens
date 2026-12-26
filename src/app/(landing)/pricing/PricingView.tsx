@@ -6,13 +6,15 @@ import { useState } from "react";
 import { HERO_REVEAL, LandingHero } from "@/components/layout/LandingHero";
 import { BriefcaseIcon } from "@/components/ui/icons";
 import { photo, PHOTOS } from "@/lib/photos";
-import { type ButtonVariant } from "@/components/ui/Button";
+import { buttonClasses, type ButtonVariant } from "@/components/ui/Button";
 import { Container, HeroAccent } from "@/components/ui/Primitives";
 import { useGsapReveal } from "@/hooks/useGsapReveal";
 import { cn } from "@/lib/cn";
 import type { OfferedPrices } from "@/lib/lensPrices";
 import { formatAud, yearlySaving as saving, type BillingInterval, type PlanCode } from "@/lib/plans";
-import { PRICING_TEXT } from "@/lib/pricingFeatures";
+import { AD_CATALOG } from "@/lib/adCatalog";
+import { PER_ARTICLE_TEXT, PRICING_TEXT } from "@/lib/pricingFeatures";
+import { ARTICLE_FEE_CENTS } from "@/lib/publishPackages";
 
 import { PlanCta } from "./PlanCta";
 
@@ -87,11 +89,30 @@ const PLANS: Plan[] = [
 const pricingCard =
   "relative flex flex-col rounded-2xl border p-7 pt-9 transition-all duration-300 hover:-translate-y-2 hover:border-line-hover hover:shadow-card";
 
-/** The pricing page; [prices] are the prices Lens offers now (page.tsx reads them). */
-export function PricingView({ prices }: { prices: OfferedPrices }) {
+/** Pay per publication: Creator and Professional are bought once per approved article (no subscription). */
+function perArticlePlans(): Plan[] {
+  return PLANS.map((p) =>
+    p.code === "creator" || p.code === "professional"
+      ? {
+          ...p,
+          ...PER_ARTICLE_TEXT[p.code],
+          price: formatAud(ARTICLE_FEE_CENTS[p.code]),
+          period: "per article",
+          excluded: undefined,
+          cta: "Publish an article",
+          href: "/submit",
+        }
+      : { ...p, excluded: undefined, desc: "Read, write and publish up to 2 articles a month at no cost." },
+  );
+}
+
+/** The pricing page; [prices] are the prices Lens offers now (page.tsx reads them). [perArticle]: pay per publication. */
+export function PricingView({ prices, perArticle = false }: { prices: OfferedPrices; perArticle?: boolean }) {
   const rootRef = useGsapReveal<HTMLDivElement>([HERO_REVEAL]);
   const [interval, setInterval] = useState<BillingInterval>("month");
+  const plans = perArticle ? perArticlePlans() : PLANS;
   const bestSaving = Math.max(...PLANS.map((p) => saving(prices[p.code].month, prices[p.code].year)));
+  const businessMonth = prices.business.month;
 
   return (
     <div ref={rootRef}>
@@ -103,11 +124,16 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
             Publishing plans <HeroAccent>for every writer and team</HeroAccent>
           </>
         }
-        subtitle="Start free, then upgrade when you need more articles and better tools. Prices are in Australian dollars."
+        subtitle={
+          perArticle
+            ? "Publish free, or pay once for an article only after MYHitch approves it. No subscription for writers. Prices are in Australian dollars."
+            : "Start free, then upgrade when you need more articles and better tools. Prices are in Australian dollars."
+        }
       />
 
       <main className="py-15">
         <Container>
+          {!perArticle && (
           <div className="mx-auto mt-10 flex w-fit items-center gap-1 rounded-full border border-line bg-bg-secondary p-1 text-[13px] font-semibold">
             {(["month", "year"] as const).map((value) => (
               <button
@@ -123,9 +149,10 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
               </button>
             ))}
           </div>
+          )}
 
           <div className="mx-auto mt-8 grid max-w-[1140px] grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3 max-md:max-w-[480px]">
-            {PLANS.map((plan) => (
+            {plans.map((plan) => (
               <div
                 key={plan.title}
                 className={cn(
@@ -150,31 +177,43 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
 
                 <div className="flex flex-wrap items-baseline gap-x-1.5 font-heading text-text-main">
                   <span className="text-[32px] leading-tight font-extrabold whitespace-nowrap">
-                    {interval === "year" && prices[plan.code].year
+                    {perArticle
+                      ? plan.price
+                      : interval === "year" && prices[plan.code].year
                       ? formatAud(prices[plan.code].year!)
                       : prices[plan.code].month
                         ? formatAud(prices[plan.code].month!)
                         : plan.price}
                   </span>
                   <span className="text-sm font-medium whitespace-nowrap text-text-muted">
-                    {interval === "year" && prices[plan.code].year ? "a year" : plan.period}
+                    {!perArticle && interval === "year" && prices[plan.code].year ? "a year" : plan.period}
                   </span>
                 </div>
                 <p className="mt-1 mb-6 min-h-[20px] text-[13px] text-text-muted">
-                  {interval === "year" && prices[plan.code].year
+                  {perArticle
+                    ? plan.code === "free"
+                      ? "Magazine pages 121–124"
+                      : "One-time payment, after approval"
+                    : interval === "year" && prices[plan.code].year
                     ? `That’s ${formatAud(Math.round(prices[plan.code].year! / 12))} a month, billed yearly`
                     : prices[plan.code].year
                       ? `or ${formatAud(prices[plan.code].year!)} a year${saving(prices[plan.code].month, prices[plan.code].year) ? ` (save ${saving(prices[plan.code].month, prices[plan.code].year)}%)` : ""}`
                       : null}
                 </p>
 
-                <PlanCta
-                  code={plan.code}
-                  interval={interval}
-                  label={plan.cta}
-                  variant={plan.variant}
-                  freeHref={plan.href}
-                />
+                {perArticle && plan.code !== "free" ? (
+                  <Link href={plan.href} className={buttonClasses(plan.variant, "md", "w-full")}>
+                    {plan.cta}
+                  </Link>
+                ) : (
+                  <PlanCta
+                    code={plan.code}
+                    interval={interval}
+                    label={plan.cta}
+                    variant={plan.variant}
+                    freeHref={plan.href}
+                  />
+                )}
 
                 <ul className="mt-6 flex flex-1 list-none flex-col gap-3 border-t border-line pt-6">
                   {plan.lead && <li className="text-[13.5px] leading-snug font-semibold text-text-main">{plan.lead}</li>}
@@ -207,10 +246,13 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
               <BriefcaseIcon className="size-6" />
             </span>
             <div className="flex-1">
-              <h2 className="font-heading text-lg font-bold text-text-main">Publishing as a company or team?</h2>
+              <h2 className="font-heading text-lg font-bold text-text-main">
+                Publishing as a company or team?{perArticle && businessMonth ? ` Lens Business is ${formatAud(businessMonth)} a month.` : ""}
+              </h2>
               <p className="mt-1 text-[14px] leading-[1.6] text-text-muted">
                 Lens Business gives your organisation its own dashboard: team accounts and roles, your own review
                 queue, team analytics and a branded company profile.
+                {perArticle ? " 5 users included (AU$5 per extra user a month), up to 4 pages per article, and your team publishes with no per-article fee." : ""}
               </p>
             </div>
             <Link href="/business" className="lx-btn lx-btn-sky shrink-0">
@@ -218,11 +260,40 @@ export function PricingView({ prices }: { prices: OfferedPrices }) {
             </Link>
           </div>
 
+          {perArticle && (
+            <section className="mx-auto mt-12 max-w-[1140px] rounded-2xl border border-line bg-bg-secondary p-6 max-md:max-w-[480px]">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-text-main">Advertise in MYHitch Lens</h2>
+                  <p className="mt-1 max-w-[640px] text-[14px] leading-[1.6] text-text-muted">
+                    One-time prices per placement, per issue. MYHitch reviews every ad first; once it&apos;s approved, the space is
+                    held for you while you pay.
+                  </p>
+                </div>
+                <Link href="/advertise" className="lx-btn lx-btn-sky shrink-0">
+                  Place an advertisement
+                </Link>
+              </div>
+              <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {Object.values(AD_CATALOG).map((ad) => (
+                  <li key={ad.format} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-bg-primary px-4 py-3 text-[13.5px]">
+                    <span className="text-text-main">
+                      {ad.label}
+                      {ad.businessOnly && <span className="ml-1 text-[11px] text-text-muted">(Business only)</span>}
+                    </span>
+                    <span className="font-semibold whitespace-nowrap text-text-main">{formatAud(ad.cents)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <div className="mx-auto mt-12 max-w-[640px] text-center">
             <h2 className="mb-2 font-heading text-lg font-bold text-text-main">What are magazine pages?</h2>
             <p className="text-[14.5px] leading-[1.7] text-text-muted">
-              Approved articles can appear in Lens magazine issues. Your plan sets which pages your article can appear on
-              and how many pages it can fill.
+              {perArticle
+                ? "Approved articles can appear in Lens magazine issues. The package you choose for an article sets which pages it can appear on and how many pages it can fill."
+                : "Approved articles can appear in Lens magazine issues. Your plan sets which pages your article can appear on and how many pages it can fill."}
             </p>
           </div>
         </Container>

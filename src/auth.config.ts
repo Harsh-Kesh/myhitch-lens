@@ -33,6 +33,7 @@ const PORTAL_PREFIXES = [
   "/research",
   "/student",
   "/research-print",
+  "/advertise",
 ];
 
 /**
@@ -74,6 +75,9 @@ const ROLE_RULES: { prefix: string; roles: UserRole[] }[] = [
   // or through the MYHitch hub. The pages and their actions check membership
   // (company/actions.ts, lib/businessMagazine.ts); staff have no company.
   { prefix: "/company", roles: ["corporate", "author", "reader"] },
+  // One-time advertising bookings (pay per publication): anyone with a Lens account, not staff (they review them at
+  // /editorial/ads).
+  { prefix: "/advertise", roles: ["reader", "author", "corporate"] },
 ];
 
 export const authConfig = {

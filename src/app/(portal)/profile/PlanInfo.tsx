@@ -8,6 +8,7 @@ import { getPlan, getSubmissionAllowance } from "@/lib/entitlements";
 import { PLAN_BENEFITS } from "@/lib/planBenefits";
 import { offeredPrices } from "@/lib/lensPrices";
 import { prisma } from "@/lib/prisma";
+import { payPerArticleOn } from "@/lib/publishPackages";
 import { studentMembership } from "@/lib/research/studentDashboard";
 
 /**
@@ -111,6 +112,7 @@ export async function PlanInfo({ userId }: { userId: string }) {
             hasOwnPaidPlan={ownsPaid}
             freeSwitch={freePlanSwitchEnabled()}
             prices={await offeredPrices()}
+            perArticle={payPerArticleOn()}
           />
         </div>
       )}

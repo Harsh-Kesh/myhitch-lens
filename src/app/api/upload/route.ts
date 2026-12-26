@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isSuspended } from "@/lib/authGuards";
+import { payPerArticleOn } from "@/lib/publicationOrders";
 import { getEntitlements } from "@/lib/entitlements";
 import { bytesMatchType } from "@/lib/fileSniff";
 import { StorageUploadError, storeUpload } from "@/lib/mediaUpload";
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
   // everyone. Staff editing on behalf of the platform are exempt.
   const isMotionOrSound = file.type.startsWith("video/") || file.type.startsWith("audio/");
   const isStaff = session.user.role === "editor" || session.user.role === "admin";
-  if (isMotionOrSound && !isStaff && !(await getEntitlements(session.user.id)).videoEmbeds) {
+  if (isMotionOrSound && !isStaff && !payPerArticleOn() && !(await getEntitlements(session.user.id)).videoEmbeds) {
     return NextResponse.json(
       { error: "Video and audio embedding isn't included in your plan. Upgrade to Lens Creator or above to add it." },
       { status: 403 },

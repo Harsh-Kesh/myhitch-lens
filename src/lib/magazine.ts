@@ -120,12 +120,14 @@ async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
       title: true,
       summary: true,
       authorId: true,
+      publishTier: true,
       magazineFeatured: true,
       magazineFeatureOrder: true,
       publishedAt: true,
       author: { select: { displayName: true } },
     },
   });
+  // Pay per publication: an article is placed by the package it was published in; older ones by the author's plan.
   const authorIds = [...new Set(rows.map((r) => r.authorId))];
   const plans = new Map(await Promise.all(authorIds.map(async (id) => [id, await getPlanCode(id)] as const)));
   return rows.map((r) => ({
@@ -133,7 +135,7 @@ async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
     title: r.title,
     summary: r.summary,
     author: r.author.displayName,
-    plan: plans.get(r.authorId) ?? "free",
+    plan: r.publishTier ?? plans.get(r.authorId) ?? "free",
     magazineFeatured: r.magazineFeatured,
     magazineFeatureOrder: r.magazineFeatureOrder,
     publishedAt: r.publishedAt as Date,
@@ -168,6 +170,7 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
       format: true,
       publishedAt: true,
       authorId: true,
+      publishTier: true,
       magazineFeatured: true,
       magazineFeatureOrder: true,
       title: true,
@@ -182,7 +185,7 @@ export async function getMagazinePlacement(articleId: string): Promise<MagazineP
   const effectiveDate = article.publishedAt ?? new Date();
   const issue = issueOf(effectiveDate);
   const rows = await articlesInIssue(issue);
-  const plan = await getPlanCode(article.authorId);
+  const plan = article.publishTier ?? (await getPlanCode(article.authorId));
 
   // An unpublished article is projected in as if it published right now, without persisting anything.
   const all = isPublished

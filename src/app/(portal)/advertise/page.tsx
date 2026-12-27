@@ -13,14 +13,17 @@ export default async function AdvertisePage({ searchParams }: { searchParams: Pr
   const session = await auth();
   const userId = session!.user.id;
   const issues = bookableIssues(new Date());
-  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and booked) here.
-  await settleOpenPortalOrders(userId);
-  const [products, bookings, plan, spaces] = await Promise.all([
+  const readSpaces = () => Promise.all(issues.map(async (i) => [i.id, await spaceByFormat(i.id)] as const));
+  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and booked) here. That asks the
+  // Portal, so the page reads its lists meanwhile and reads them again only when something was booked.
+  const [caughtUp, products, plan, ...first] = await Promise.all([
+    settleOpenPortalOrders(userId),
     adProducts(),
-    listMyAdBookings(userId),
     getPlanCode(userId),
-    Promise.all(issues.map(async (i) => [i.id, await spaceByFormat(i.id)] as const)),
+    listMyAdBookings(userId),
+    readSpaces(),
   ]);
+  const [bookings, spaces] = caughtUp ? await Promise.all([listMyAdBookings(userId), readSpaces()]) : first;
   const { paid } = await searchParams;
 
   return (

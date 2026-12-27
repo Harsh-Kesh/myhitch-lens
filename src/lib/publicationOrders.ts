@@ -245,16 +245,16 @@ export async function startPortalCheckout(userId: string, orderId: string): Prom
       return { error: portalRefusal(dropped.code) };
     }
   }
-  if (!(await stillPayable(order))) return { error: "This is no longer waiting for payment. Check its status and try again." };
-
-  let auth0UserId: string;
-  try {
-    auth0UserId = await auth0IdFor(userId);
-  } catch (e) {
-    if (e instanceof BillingError) return { error: "Please sign in with your MYHitch account to pay." };
-    throw e;
-  }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  const [payable, auth0UserId, user] = await Promise.all([
+    stillPayable(order),
+    auth0IdFor(userId).catch((e) => {
+      if (e instanceof BillingError) return null;
+      throw e;
+    }),
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+  ]);
+  if (!payable) return { error: "This is no longer waiting for payment. Check its status and try again." };
+  if (!auth0UserId) return { error: "Please sign in with your MYHitch account to pay." };
   const made = await createPortalPlatformIntent({
     auth0_user_id: auth0UserId,
     amount_cents: order.amountCents,
@@ -280,25 +280,30 @@ export async function confirmPortalReturn(orderId: string, userId: string): Prom
 /**
  * The Portal sends no callback for one-time payments, so a buyer who paid and closed the page before coming back is
  * caught up here: [userId]'s open orders with a Portal payment from the last 8 days. Best effort, never throws.
+ * True when something was delivered, so a page that read its lists at the same time reads them again.
  */
-export async function settleOpenPortalOrders(userId: string): Promise<void> {
-  if (!ordersViaPortal()) return;
+export async function settleOpenPortalOrders(userId: string): Promise<boolean> {
+  if (!ordersViaPortal()) return false;
   try {
-    const open = await prisma.publicationOrder.findMany({
-      where: { userId, status: "awaiting", stripeSessionId: { startsWith: "pi_" }, updatedAt: { gte: new Date(Date.now() - 8 * 86400_000) } },
-      select: { id: true, stripeSessionId: true },
-      take: 10,
-    });
-    for (const o of open) await settlePortalOrder(o);
-    // Paid, but something failed before the ad got its space: book it now (it is booked once, however often this runs).
-    const undelivered = await prisma.publicationOrder.findMany({
-      where: { userId, status: "paid", adBooking: { is: { status: "approved" } } },
-      select: { adBookingId: true },
-      take: 10,
-    });
+    const [open, undelivered] = await Promise.all([
+      prisma.publicationOrder.findMany({
+        where: { userId, status: "awaiting", stripeSessionId: { startsWith: "pi_" }, updatedAt: { gte: new Date(Date.now() - 8 * 86400_000) } },
+        select: { id: true, stripeSessionId: true },
+        take: 10,
+      }),
+      // Paid, but something failed before the ad got its space: book it now (it is booked once, however often this runs).
+      prisma.publicationOrder.findMany({
+        where: { userId, status: "paid", adBooking: { is: { status: "approved" } } },
+        select: { adBookingId: true },
+        take: 10,
+      }),
+    ]);
+    const settled = await Promise.all(open.map((o) => settlePortalOrder(o)));
     for (const o of undelivered) if (o.adBookingId) await bookPaidAd(o.adBookingId);
+    return undelivered.length > 0 || settled.includes("paid");
   } catch (e) {
     console.error("[orders] catching up Portal payments failed", e instanceof Error ? e.message : e);
+    return true; // part of it may have gone through
   }
 }
 

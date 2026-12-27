@@ -228,18 +228,23 @@ export async function listPendingStudents(institutionId: string): Promise<Pendin
   return rows.map((r) => ({ memberId: r.id, displayName: r.user.displayName, email: r.user.email, since: r.createdAt.toISOString() }));
 }
 
-async function pendingOf(actor: Membership, memberId: string) {
-  return prisma.institutionMember.findFirst({
+/**
+ * Decides one waiting student, once: the database changes the row only while it is still waiting, so when several
+ * staff press at the same moment one of them decides and the others get null (and the student gets one notification).
+ */
+async function decidePending(actor: Membership, memberId: string, data: { pendingApproval: false; removedAt?: Date }): Promise<{ userId: string } | null> {
+  const [decided] = await prisma.institutionMember.updateManyAndReturn({
     where: { id: memberId, institutionId: actor.institution.id, pendingApproval: true, removedAt: null },
-    select: { id: true, userId: true },
+    data,
+    select: { userId: true },
   });
+  return decided ?? null;
 }
 
 export async function approveStudent(actor: Membership, memberId: string): Promise<Result> {
   if (!can(actor, "manage_members")) return fail("Not allowed.", 403);
-  const target = await pendingOf(actor, memberId);
+  const target = await decidePending(actor, memberId, { pendingApproval: false });
   if (!target) return fail("That student isn't waiting for approval.", 404);
-  await prisma.institutionMember.update({ where: { id: target.id }, data: { pendingApproval: false } });
   await notify([target.userId], `${actor.institution.name} approved you. Your Student Dashboard is ready.`);
   return { ok: true };
 }
@@ -247,9 +252,8 @@ export async function approveStudent(actor: Membership, memberId: string): Promi
 /** Declining removes them: joining by the domain won't add them again (an invitation still can). */
 export async function declineStudent(actor: Membership, memberId: string): Promise<Result> {
   if (!can(actor, "manage_members")) return fail("Not allowed.", 403);
-  const target = await pendingOf(actor, memberId);
+  const target = await decidePending(actor, memberId, { pendingApproval: false, removedAt: new Date() });
   if (!target) return fail("That student isn't waiting for approval.", 404);
-  await prisma.institutionMember.update({ where: { id: target.id }, data: { pendingApproval: false, removedAt: new Date() } });
   await notify([target.userId], `${actor.institution.name} didn't approve your request to join as a student. Ask your university if you think this is wrong.`);
   return { ok: true };
 }

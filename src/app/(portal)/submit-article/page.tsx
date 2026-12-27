@@ -25,19 +25,11 @@ function toReviewView(row: ReviewRow | undefined): ArticleReviewView | null {
   return view;
 }
 
-export default async function SubmitArticlePage() {
-  const session = await auth();
-  // Lens Business: the company's magazine pages sent to MYHitch are tracked here too. A company team member (not an
-  // author) only has those.
-  const isAuthor = session!.user.role === "author";
-  const businessPages = await listSentMagazinePages(session!.user.id).catch(() => []);
-  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and published) here.
-  await settleOpenPortalOrders(session!.user.id);
-
-  // Everything the author has sent in: drafts that were never submitted aren't listed.
-  const rows = await prisma.article.findMany({
+/** Everything the author has sent in: drafts that were never submitted aren't listed. */
+function sentInBy(userId: string) {
+  return prisma.article.findMany({
     where: {
-      authorId: session!.user.id,
+      authorId: userId,
       status: { in: ["in_review", "changes_requested", "approved", "scheduled", "published", "rejected"] },
     },
     orderBy: { updatedAt: "desc" },
@@ -65,6 +57,21 @@ export default async function SubmitArticlePage() {
       },
     },
   });
+}
+
+export default async function SubmitArticlePage() {
+  const session = await auth();
+  // Lens Business: the company's magazine pages sent to MYHitch are tracked here too. A company team member (not an
+  // author) only has those.
+  const isAuthor = session!.user.role === "author";
+  // A payment taken through the Portal whose buyer never came back to Lens is caught up (and published) here. That asks
+  // the Portal, so the page reads its lists meanwhile and reads them again only when something was published.
+  const [businessPages, caughtUp, first] = await Promise.all([
+    listSentMagazinePages(session!.user.id).catch(() => []),
+    settleOpenPortalOrders(session!.user.id),
+    sentInBy(session!.user.id),
+  ]);
+  const rows = caughtUp ? await sentInBy(session!.user.id) : first;
 
   const articles: SubmittedArticle[] = rows.map((r) => ({
     id: r.id,

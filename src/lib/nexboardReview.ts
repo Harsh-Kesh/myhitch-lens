@@ -81,6 +81,9 @@ export const REVIEW_ITEM_SELECT = {
   template: true,
   templateVersion: true,
   language: true,
+  publishTier: true,
+  publishFeeCents: true,
+  publicationOrders: { where: { status: "paid" }, take: 1, select: { paidAt: true } },
   category: { select: { name: true } },
   _count: { select: { tags: true } },
   author: { select: { id: true, displayName: true, suspended: true, role: true } },
@@ -118,6 +121,8 @@ export function reviewItemOf(a: ReviewItemRow) {
     template: a.template,
     templateVersion: a.templateVersion,
     language: a.language,
+    // pay per publication: what its author paid to publish it; null for articles from before packages
+    package: a.publishTier ? { tier: a.publishTier, feeCents: a.publishFeeCents ?? 0, paid: a.publicationOrders.length > 0, paidAt: a.publicationOrders[0]?.paidAt?.toISOString() ?? null } : null,
     writer: { id: a.author.id, name: a.author.displayName, suspended: a.author.suspended, role: a.author.role },
     originality: review
       ? {

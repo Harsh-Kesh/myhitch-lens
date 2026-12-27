@@ -100,6 +100,26 @@ export function paymentRows(rows: PaymentIn[]): Tx[] {
   });
 }
 
+export type OrderIn = { id: string; sku: string; amountCents: number; currency: string; provider: string | null; articleId: string | null; adBookingId: string | null; paidAt: Date | null };
+
+/**
+ * One-time payments (PublicationOrder): publishing an article in a paid package, and advertisements. All of it is
+ * MYHitch's. An order marked paid with the development test button took no money, so it is never a sale.
+ */
+export function orderRows(rows: OrderIn[]): Tx[] {
+  return rows.flatMap((r) =>
+    r.paidAt && r.amountCents > 0 && r.provider !== "test"
+      ? [{
+          ...base, id: `order:${r.id}`, occurredAt: iso(r.paidAt), recordedAt: iso(r.paidAt), currency: r.currency.toUpperCase(),
+          // Stripe's fee is taken in the Portal's account, which does not report it to Lens
+          grossCents: r.amountCents, feeCents: r.amountCents, taxCents: 0, thirdPartyCents: 0, processingCents: null,
+          itemId: r.sku, amountCents: r.amountCents, rateBp: null, subscriptionId: null,
+          objectType: r.sku.startsWith("ad:") ? "ad_booking" : "article", objectId: r.sku.startsWith("ad:") ? r.adBookingId : r.articleId,
+        }]
+      : [],
+  );
+}
+
 export type RefundIn = { id: string; originalId: string; amountCents: number; currency: string; refundedAt: Date; recordedAt: Date };
 
 /**

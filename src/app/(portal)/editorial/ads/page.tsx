@@ -1,5 +1,6 @@
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { listAdBookingsForReview } from "@/lib/adBookings";
+import { publishingGateOn } from "@/lib/editorialDecisions";
 
 import { AdReviewQueue } from "./AdReviewQueue";
 
@@ -9,7 +10,7 @@ export default async function AdReviewPage() {
   return (
     <>
       <ViewHeader title="Ad bookings" subtitle="Review advertisements before their space is held. Approved ads are held for 7 days while the advertiser pays." />
-      <AdReviewQueue waiting={waiting} recent={recent} />
+      <AdReviewQueue waiting={waiting} recent={recent} gate={publishingGateOn()} />
     </>
   );
 }

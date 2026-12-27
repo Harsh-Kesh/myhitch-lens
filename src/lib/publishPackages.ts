@@ -30,8 +30,10 @@ export function soldPerArticle(plan: unknown): boolean {
 export const PUBLISH_TIERS = ["free", "creator", "professional", "business"] as const;
 export type PublishTier = (typeof PUBLISH_TIERS)[number];
 
-/** One-time fee to publish one approved article, in AUD cents (proposed prices, spec section 2). */
-export const ARTICLE_FEE_CENTS: Record<"creator" | "professional", number> = { creator: 999, professional: 1999 };
+/** What each paid package charges for one approved article, in AUD cents. */
+export type ArticleFees = Record<"creator" | "professional", number>;
+/** The fees until NexBoard changes them (proposed prices, spec section 2). The fees now: articleFees() in lensPrices.ts. */
+export const ARTICLE_FEE_CENTS: ArticleFees = { creator: 999, professional: 1999 };
 
 /** Articles of a package one author may submit per calendar month; null = unlimited (spec: caps retained for now). */
 export const MONTHLY_CAP: Record<PublishTier, number | null> = { free: 2, creator: 10, professional: null, business: null };
@@ -64,9 +66,10 @@ const RANK: Record<PublishTier, number> = { free: 0, creator: 1, professional: 2
 
 /**
  * The packages an author can choose for a new article. [plan] is the author's recurring plan as it stands (Free when
- * they have none; Business for a company's members); [used] counts this month's submissions by package.
+ * they have none; Business for a company's members); [used] counts this month's submissions by package;
+ * [fees] are the fees offered now.
  */
-export function packageOptions(plan: PlanCode, used: Partial<Record<PublishTier, number>>): PackageOption[] {
+export function packageOptions(plan: PlanCode, used: Partial<Record<PublishTier, number>>, fees: ArticleFees = ARTICLE_FEE_CENTS): PackageOption[] {
   const option = (tier: PublishTier, feeCents: number, included: boolean): PackageOption => {
     const cap = MONTHLY_CAP[tier];
     const n = used[tier] ?? 0;
@@ -76,8 +79,16 @@ export function packageOptions(plan: PlanCode, used: Partial<Record<PublishTier,
   return (["free", "creator", "professional"] as const).map((tier) => {
     if (tier === "free") return option("free", 0, false);
     const included = RANK[plan] >= RANK[tier];
-    return option(tier, included ? 0 : ARTICLE_FEE_CENTS[tier], included);
+    return option(tier, included ? 0 : fees[tier], included);
   });
+}
+
+/**
+ * What an article sent in [chosen]'s package costs. The fee is locked at the first submission: sent in again in the same
+ * package after "changes requested", it keeps the fee it had, even if the price has changed since.
+ */
+export function lockedFee(chosen: Pick<PackageOption, "tier" | "feeCents">, before: { publishTier: string | null; publishFeeCents: number | null }): number {
+  return chosen.feeCents > 0 && before.publishTier === chosen.tier && before.publishFeeCents ? before.publishFeeCents : chosen.feeCents;
 }
 
 /** The option for [tier], when the author may choose it now; otherwise why not. */

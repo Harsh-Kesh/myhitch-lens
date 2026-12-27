@@ -15,7 +15,9 @@
 import { createHash } from "node:crypto";
 
 import { ITEM_FIELDS, type Refusal, type StandardChange } from "@/lib/academicPlanRules";
+import { AD_CATALOG, type AdFormat } from "@/lib/adCatalog";
 import { PLANS, type BillingInterval, type PlanCode } from "@/lib/plans";
+import { ARTICLE_FEE_CENTS } from "@/lib/publishPackages";
 
 export type PaidPlan = Exclude<PlanCode, "free">;
 export const PAID_PLANS = ["creator", "professional", "business"] as const;
@@ -29,6 +31,24 @@ export function itemPlan(itemId: string): { plan: PaidPlan; interval: BillingInt
   for (const plan of PAID_PLANS) for (const interval of INTERVALS) if (planItem(plan, interval) === itemId) return { plan, interval };
   return null;
 }
+
+// --- One-time items: publishing one article in a paid package, and one advertisement ------------------------------
+// The plans_v1 item id is the order's SKU (PublicationOrder.sku), so NexBoard's revenue and price list use one id.
+
+export const articleItem = (tier: "creator" | "professional") => `article:${tier}`;
+export const adItem = (format: AdFormat) => `ad:${format}`;
+
+/** Every one-time item, with its price until NexBoard changes it. */
+export const ONE_TIME_DEFAULTS: ReadonlyMap<string, number> = new Map([
+  [articleItem("creator"), ARTICLE_FEE_CENTS.creator],
+  [articleItem("professional"), ARTICLE_FEE_CENTS.professional],
+  ...Object.values(AD_CATALOG).map((a) => [adItem(a.format), a.cents] as const),
+]);
+export const isOneTimeItem = (itemId: string) => ONE_TIME_DEFAULTS.has(itemId);
+/** Items whose price NexBoard can change by itself. */
+export const priceChangeable = (itemId: string) => itemPlan(itemId) !== null || isOneTimeItem(itemId);
+/** The Portal refuses a single Lens charge above this (payment_apps.platform_charge_max_cents). */
+export const MAX_ONE_TIME_CENTS = 25_000;
 
 export const defaultCents = (plan: PaidPlan, interval: BillingInterval) => (interval === "year" ? PLANS[plan].yearlyCents : PLANS[plan].monthlyCents) ?? 0;
 /** The plan_key a plan is billed under in the Portal before NexBoard changes its price. */
@@ -50,6 +70,8 @@ export interface Prices {
   offer(plan: PaidPlan, interval: BillingInterval): Offer;
   /** What a customer billed under [ref] pays; null ref (a plan switched on without payment): the price offered now. */
   amountFor(plan: PaidPlan, interval: BillingInterval, ref: PriceRef | null): number;
+  /** What a new submission or booking pays for a one-time item (articleItem, adItem). */
+  oneTime(itemId: string): number;
   /** Every plan_key Lens bills under in the Portal. */
   planKeys: string[];
   /** When the newest price took effect, by item; absent while an item has its plans.ts price. */
@@ -57,7 +79,7 @@ export interface Prices {
 }
 
 export function pricesFrom(rows: PriceRow[]): Prices {
-  const applied = rows.filter((r) => r.appliedAt && itemPlan(r.itemId)).sort((a, b) => a.appliedAt!.getTime() - b.appliedAt!.getTime());
+  const applied = rows.filter((r) => r.appliedAt && priceChangeable(r.itemId)).sort((a, b) => a.appliedAt!.getTime() - b.appliedAt!.getTime());
   const latest = new Map<string, PriceRow>();
   const latestKey = new Map<string, string>();
   const latestPrice = new Map<string, string>();
@@ -81,13 +103,14 @@ export function pricesFrom(rows: PriceRow[]): Prices {
       // billed under neither a changed plan_key nor a Stripe Price Lens created: the original price
       return own ? own.amountCents : defaultCents(plan, interval);
     },
+    oneTime: (itemId) => latest.get(itemId)?.amountCents ?? ONE_TIME_DEFAULTS.get(itemId) ?? 0,
     planKeys: [...new Set([...PAID_PLANS.flatMap((p) => INTERVALS.map((i) => defaultPlanKey(p, i))), ...byKey.keys()])],
     since: new Map([...latest].map(([item, r]) => [item, r.appliedAt!])),
   };
 }
 
 /** The new price an approved change sets on a Lens plan item, or why it is refused (plan_change_v1 refusal codes). */
-export function lensPriceUpdate(c: Pick<StandardChange, "action" | "changes">): { ok: true; amountCents: number } | { ok: false; refusal: Refusal } {
+export function lensPriceUpdate(c: Pick<StandardChange, "action" | "changes"> & { itemId?: string }): { ok: true; amountCents: number } | { ok: false; refusal: Refusal } {
   const no = (code: Refusal["code"], reason: string) => ({ ok: false as const, refusal: { code, reason } });
   if (c.action !== "update") return no("needs_development", "Adding or retiring a Lens plan needs development work.");
   for (const field of Object.keys(c.changes)) {
@@ -97,6 +120,7 @@ export function lensPriceUpdate(c: Pick<StandardChange, "action" | "changes">): 
   }
   const v = c.changes.amountCents;
   if (!(Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 100_000_000)) return no("invalid_value", "amountCents must be a whole number from 100 to 100000000.");
+  if (c.itemId && isOneTimeItem(c.itemId) && (v as number) > MAX_ONE_TIME_CENTS) return no("invalid_value", `amountCents can be at most ${MAX_ONE_TIME_CENTS}: the business login refuses a larger one-time charge for Lens.`);
   return { ok: true, amountCents: v as number };
 }
 

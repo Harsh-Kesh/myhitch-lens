@@ -15,7 +15,7 @@ import { isSuspended } from "@/lib/authGuards";
 import { articleHasVideoOrAudio } from "@/lib/articleMedia";
 import { getEntitlements, getSubmissionAllowance, upgradeMessage } from "@/lib/entitlements";
 import { packageOptionsFor, payPerArticleOn } from "@/lib/publicationOrders";
-import { choosePackage, TIER_LABEL, tierEntitlements, type PackageOption } from "@/lib/publishPackages";
+import { choosePackage, lockedFee, TIER_LABEL, tierEntitlements, type PackageOption } from "@/lib/publishPackages";
 import { studentMembership } from "@/lib/research/studentDashboard";
 import { pagesNeeded } from "@/lib/magazinePagination";
 import { isEligibleToSubmit } from "@/lib/verification";
@@ -259,7 +259,7 @@ export async function submitForReview(input: {
 
   const article = await prisma.article.findUnique({
     where: { id: input.articleId },
-    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true, format: true, template: true, templateVersion: true },
+    select: { authorId: true, status: true, title: true, content: true, submittedAt: true, aiScores: true, format: true, template: true, templateVersion: true, publishTier: true, publishFeeCents: true },
   });
   if (!article) return { error: "Article not found." };
   if (article.authorId !== session.user.id) return { error: "Not your article." };
@@ -414,7 +414,7 @@ export async function submitForReview(input: {
       status: academicPlan.institutionReview ? "institution_review" : "in_review",
       ...academicPlan.data,
       submittedAt: article.submittedAt ?? new Date(),
-      ...(chosen ? { publishTier: chosen.tier, publishFeeCents: chosen.feeCents } : {}),
+      ...(chosen ? { publishTier: chosen.tier, publishFeeCents: lockedFee(chosen, article) } : {}),
       contentType: input.contentType,
       categoryId: bestCategory,
       license: input.license,

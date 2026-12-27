@@ -3,8 +3,12 @@ import "server-only";
 import { Prisma, type LensPlanPrice } from "@/generated/prisma/client";
 
 import type { Refusal, StandardChange } from "@/lib/academicPlanRules";
+import { AD_CATALOG, type AdProduct } from "@/lib/adCatalog";
 import {
   changedPlanKey,
+  adItem,
+  articleItem,
+  isOneTimeItem,
   itemPlan,
   lensPriceUpdate,
   newStripePrice,
@@ -17,6 +21,7 @@ import {
 import type { PlanCode } from "@/lib/plans";
 import { getPortalSubscription, subscriptionsViaPortal } from "@/lib/portalPayments";
 import { prisma } from "@/lib/prisma";
+import type { ArticleFees } from "@/lib/publishPackages";
 import { getBillingStripe } from "@/lib/stripe";
 
 /**
@@ -49,6 +54,18 @@ export async function offeredPrices(): Promise<OfferedPrices> {
   const out = { free: { month: null, year: null } } as OfferedPrices;
   for (const plan of PAID_PLANS) out[plan] = { month: p.offer(plan, "month").amountCents, year: p.offer(plan, "year").amountCents };
   return out;
+}
+
+/** What publishing one approved article costs now, per paid package. */
+export async function articleFees(): Promise<ArticleFees> {
+  const p = await lensPrices();
+  return { creator: p.oneTime(articleItem("creator")), professional: p.oneTime(articleItem("professional")) };
+}
+
+/** The advertising rate card with the prices offered now. */
+export async function adProducts(): Promise<AdProduct[]> {
+  const p = await lensPrices();
+  return Object.values(AD_CATALOG).map((a) => ({ ...a, cents: p.oneTime(adItem(a.format)) }));
 }
 
 // --- plan_change_v1 on a Lens plan item ---------------------------------------------------------------------------
@@ -97,6 +114,14 @@ export async function storeLensPriceChange(c: StandardChange): Promise<LensChang
   const existing = await prisma.lensPlanPrice.findUnique({ where: { changeId: c.changeId } });
   if (existing) return sameness(existing.body as unknown as StandardChange) === sameness(c) ? lensChange(existing) : "conflict";
 
+  // A one-time item (an article's fee, an advertisement) has no Stripe Price and no Portal plan: Lens charges the amount
+  // it holds, so the new price is offered as soon as it is due. A price already locked on a submission or booking stays.
+  if (isOneTimeItem(c.itemId)) {
+    const r = lensPriceUpdate(c);
+    if (!r.ok) return { refused: r.refusal };
+    return save(c, { amountCents: r.amountCents, portalPlanKey: null, result: { affectedCustomers: 0, manualSteps: [], previousAmountCents: (await lensPrices()).oneTime(c.itemId) } });
+  }
+
   const target = itemPlan(c.itemId);
   if (!target) return { refused: { code: "unknown_item", reason: `Lens has no plan ${c.itemId} whose price it can change.` } };
   const r = lensPriceUpdate(c);
@@ -108,17 +133,20 @@ export async function storeLensPriceChange(c: StandardChange): Promise<LensChang
   const newKey = viaPortal ? changedPlanKey(target.plan, target.interval, c.changeId) : null;
   const affected = c.existingCustomers === "move_at_renewal" ? await prisma.subscription.count({ where: paidOn(target.plan, target.interval) }) : 0;
   const manualSteps = newKey ? portalSteps(target.plan, target.interval, r.amountCents, offer.portalPlanKey, newKey) : [];
+  return save(c, { amountCents: r.amountCents, portalPlanKey: newKey, result: { affectedCustomers: affected, manualSteps, previousAmountCents: offer.amountCents } });
+}
+
+/** Keeps the change and applies it if it is due. */
+async function save(c: StandardChange, data: { amountCents: number; portalPlanKey: string | null; result: object }): Promise<LensChange | "conflict"> {
   try {
     await prisma.lensPlanPrice.create({
       data: {
+        ...data,
         changeId: c.changeId,
         itemId: c.itemId,
-        amountCents: r.amountCents,
-        portalPlanKey: newKey,
         existingCustomers: c.existingCustomers,
         effectiveFrom: c.effectiveFrom ? new Date(c.effectiveFrom) : null,
         body: c as unknown as object,
-        result: { affectedCustomers: affected, manualSteps, previousAmountCents: offer.amountCents },
       },
     });
   } catch (e) {
@@ -165,9 +193,11 @@ export async function advancePriceChanges(only?: string, deps: PriceDeps = defau
   let applied = 0;
   for (const r of due) {
     const target = itemPlan(r.itemId);
-    if (!target) continue;
+    if (!target && !isOneTimeItem(r.itemId)) continue;
     try {
-      if (r.portalPlanKey) {
+      if (!target) {
+        // a one-time item: nothing to set up first
+      } else if (r.portalPlanKey) {
         if (!(await deps.portalKnows(r.portalPlanKey))) continue;
       } else if (!r.stripePriceId) {
         const stripe = deps.stripe();

@@ -451,3 +451,56 @@ company is no longer on Lens Business.
 
 `sig` is HMAC-SHA256 of `business-page:{id}:{exp}` with `NEXBOARD_API_KEY`; the link works until `exp`, at most a day
 ahead. It shows the pages as readers will see them, and is never indexed.
+
+## Articles before publication, and advertisements (NexBoard plan 13zz74)
+
+With `NEXBOARD_PUBLISHING_GATE=on`, submitted articles and advertisement bookings are decided only by NexBoard; Lens's
+`/editorial` and `/editorial/ads` show them but no longer decide. The rules are the same on both sides
+(`src/lib/editorialDecisions.ts`). `meta.gate` in both lists says whether the switch is on. Lists hold at most 200
+entries; `meta.total` counts them all.
+
+### `GET articles/approvals` (contract `lens_article_approvals_v1`)
+
+`?status=in_review` (the default) or `awaiting_payment` (approved, its author has not paid yet). Oldest first. A
+company's own articles are not listed: the company reviews those. Each entry: `id`, `title`, `summary`, `contentType`,
+`status`, `destination`, `submittedAt`, `publishAt`, `author` (`id`, `displayName`, `suspended`), `package` (`tier`,
+`feeCents`, `magazinePages`, `maxPages`; null for articles from before packages), `originality` (`state`,
+`plagiarismPercent`, `aiPercent`, `passed`; null before the scan), `url`, and `checks`: the same fields as an entry of
+`articles/review-queue`.
+
+### `POST articles/{id}/approval`
+
+Body `{ "decision": "approve" | "request_changes" | "reject", "reasons": ["..."], "publishAt": "..." }`: at most 10
+reasons of at most 300 characters; anything but an approval needs one. Answers `{ ok, id, status, awaitingPayment,
+notified }`. An article in a paid package becomes `approved` and waits for its author to pay; any other is `published`,
+or `scheduled` for `publishAt`. Repeating the decision it already has answers 200 with `notified: false`. 404: no such
+article. 409: no longer waiting, or destined for the Exchange Hub (approving).
+
+### Read-only view: `/article-preview/{id}?exp={unix seconds}&sig={hex}`
+
+`sig` is HMAC-SHA256 of `article:{id}:{exp}` with `NEXBOARD_API_KEY`; the link works until `exp`, at most a day ahead.
+
+### `GET ads` (contract `lens_ad_bookings_v1`)
+
+`?status=submitted|changes_requested|approved|booked|unallocated|rejected|withdrawn`; without it, the newest 200 of all.
+Oldest first. Each entry: `id`, `format`, `formatLabel`, `issueMonth`, `issueLabel`, `brand`, `headline`,
+`destinationUrl`, `creativeUrl`, `notes`, `priceCents`, `status`, `holdUntil`, `holdExpired`, `submittedAt`,
+`reviewedAt`, `reviewNote`, `advertiser` (`id`, `displayName`, `plan`), `spaceLeft` (in its issue), `order` (`status`,
+`amountCents`, `paidAt`; null before payment starts). `meta.issues[]` lists the issues open for booking with the space
+left per format.
+
+### `POST ads/{id}/review` and `POST ads/{id}/reallocate`
+
+`review` takes `{ "decision", "reasons" }` as above. Approving holds the space for 7 days; 409 when the issue is full or
+the booking no longer waits. `reallocate` takes `{ "issueMonth": "YYYY-MM" }` and moves a paid booking without a space
+(`unallocated`) to that issue; 409 when it is full. Both are safe to repeat.
+
+### Elsewhere
+
+- `articles/review-queue` entries carry `package` (`tier`, `feeCents`, `paid`, `paidAt`), null for older articles.
+- `transactions_v1` has one `sale` per paid order: `id` `order:{id}`, `itemId` the SKU (`article:creator`,
+  `ad:full_page`), `objectType` `article` or `ad_booking`.
+- `plans_v1` lists the article fees and advertisements as `one_time` items under the same ids. `plans/changes` accepts
+  `amountCents` from 100 to 25000 (the business login refuses more). A price already locked on a submission or booking
+  stays.
+- The audit list accepts `targetType=ad_booking` and `business_magazine_page`.

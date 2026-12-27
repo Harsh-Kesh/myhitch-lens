@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getPlanCode } from "@/lib/entitlements";
+import { getPlanCode, getPlanCodes } from "@/lib/entitlements";
 import { MAGAZINE_SECTIONS, sectionOfPage, type PageRange } from "@/lib/magazineLayout";
 import { PLANS, type PlanCode } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
@@ -128,8 +128,7 @@ async function articlesInIssue(issue: MagazineIssue): Promise<PlacementRow[]> {
     },
   });
   // Pay per publication: an article is placed by the package it was published in; older ones by the author's plan.
-  const authorIds = [...new Set(rows.map((r) => r.authorId))];
-  const plans = new Map(await Promise.all(authorIds.map(async (id) => [id, await getPlanCode(id)] as const)));
+  const plans = await getPlanCodes(rows.filter((r) => !r.publishTier).map((r) => r.authorId));
   return rows.map((r) => ({
     id: r.id,
     title: r.title,

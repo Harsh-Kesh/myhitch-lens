@@ -75,6 +75,36 @@ export const getPlanCode = cache(async (userId: string): Promise<PlanCode> => {
   return PLAN_CODES.indexOf(inherited) > PLAN_CODES.indexOf(own) ? inherited : own;
 });
 
+/**
+ * The plans of many users in two queries, however many there are (the magazine places every author of the month, on
+ * every dashboard view). Same rule as getPlanCode.
+ */
+export async function getPlanCodes(userIds: string[]): Promise<Map<string, PlanCode>> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return new Map();
+  const subSelect = { plan: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true } as const;
+  const [subs, memberships] = await Promise.all([
+    prisma.subscription.findMany({ where: { userId: { in: ids } }, select: { userId: true, ...subSelect } }),
+    prisma.orgMembership.findMany({
+      where: {
+        userId: { in: ids },
+        org: { members: { some: { isAdmin: true, user: { subscription: { plan: "business", status: { in: ["active", "past_due"] } } } } } },
+      },
+      select: {
+        userId: true,
+        org: { select: { members: { where: { isAdmin: true }, select: { user: { select: { subscription: { select: subSelect } } } } } } },
+      },
+    }),
+  ]);
+  const plans = new Map<string, PlanCode>(ids.map((id) => [id, "free"]));
+  for (const sub of subs) if (grantsAccess(sub) && isPlanCode(sub.plan)) plans.set(sub.userId, sub.plan);
+  for (const m of memberships) {
+    const business = m.org.members.some(({ user: { subscription: sub } }) => !!sub && sub.plan === "business" && grantsAccess(sub));
+    if (business) plans.set(m.userId, "business");
+  }
+  return plans;
+}
+
 export async function getPlan(userId: string): Promise<PlanDefinition> {
   return PLANS[await getPlanCode(userId)];
 }

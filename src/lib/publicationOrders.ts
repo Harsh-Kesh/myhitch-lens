@@ -290,6 +290,13 @@ export async function settleOpenPortalOrders(userId: string): Promise<void> {
       take: 10,
     });
     for (const o of open) await settlePortalOrder(o);
+    // Paid, but something failed before the ad got its space: book it now (it is booked once, however often this runs).
+    const undelivered = await prisma.publicationOrder.findMany({
+      where: { userId, status: "paid", adBooking: { is: { status: "approved" } } },
+      select: { adBookingId: true },
+      take: 10,
+    });
+    for (const o of undelivered) if (o.adBookingId) await bookPaidAd(o.adBookingId);
   } catch (e) {
     console.error("[orders] catching up Portal payments failed", e instanceof Error ? e.message : e);
   }
@@ -396,14 +403,12 @@ export async function startAdPayment(userId: string, bookingId: string, email?: 
 async function bookPaidAd(bookingId: string): Promise<void> {
   const b = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { issueMonth: true, format: true } });
   if (!b) return;
-  await withIssueLock(b.issueMonth, b.format, async (tx) => {
-    const now = await tx.adBooking.findUnique({ where: { id: bookingId }, select: { status: true, holdUntil: true } });
-    if (now?.status !== "approved") return;
-    const held = !!now.holdUntil && now.holdUntil.getTime() > Date.now();
-    const fits = held || (await spaceIn(tx, b.issueMonth, b.format, bookingId)) > 0;
-    await tx.adBooking.update({ where: { id: bookingId }, data: { status: fits ? "booked" : "unallocated" } });
-    if (!fits) console.error("[orders] an ad was paid after its hold ran out and the issue is full; support must offer another issue or a refund", { bookingId });
-  });
+  const capacity = isAdFormat(b.format) ? AD_CATALOG[b.format].perIssue : 0;
+  const [row] = await prisma.$queryRaw<{ result: "booked" | "unallocated" | "unchanged" }[]>`
+    SELECT lens_book_paid_ad(${bookingId}::text, ${b.issueMonth}::text, ${b.format}::text, ${capacity}::integer) AS result`;
+  if (row.result === "unallocated") {
+    console.error("[orders] an ad was paid after its hold ran out and the issue is full; support must offer another issue or a refund", { bookingId });
+  }
 }
 
 /**

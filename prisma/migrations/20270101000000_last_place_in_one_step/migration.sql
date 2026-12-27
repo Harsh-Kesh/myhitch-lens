@@ -53,13 +53,36 @@ BEGIN
   RETURN 'approved';
 END $$;
 
+-- A paid advertisement takes its space: at once while its hold lasts, otherwise only if space is still free.
+-- 'booked' | 'unallocated' | 'unchanged' (it was already dealt with). Safe to call again.
+CREATE OR REPLACE FUNCTION "lens_book_paid_ad"(p_booking text, p_month text, p_format text, p_capacity integer)
+RETURNS text LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  right_now timestamp := now() AT TIME ZONE 'utc';
+  hold timestamp;
+  taken integer;
+  result text := 'booked';
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('lens-ad:' || p_month || ':' || p_format));
+  SELECT "holdUntil" INTO hold FROM "AdBooking" WHERE "id" = p_booking AND "status" = 'approved';
+  IF NOT FOUND THEN RETURN 'unchanged'; END IF;
+  IF hold IS NULL OR hold <= right_now THEN
+    SELECT count(*) INTO taken FROM "AdBooking"
+    WHERE "issueMonth" = p_month AND "format" = p_format AND "id" <> p_booking
+      AND ("status" = 'booked' OR ("status" = 'approved' AND "holdUntil" > right_now));
+    IF taken >= p_capacity THEN result := 'unallocated'; END IF;
+  END IF;
+  UPDATE "AdBooking" SET "status" = result::"AdBookingStatus", "updatedAt" = right_now WHERE "id" = p_booking;
+  RETURN result;
+END $$;
+
 -- Only Lens's own connection may call them (Supabase lets its public API roles call new functions unless told not to).
 DO $$
 DECLARE
   fn text;
   api_role text;
 BEGIN
-  FOREACH fn IN ARRAY ARRAY['lens_take_member_place(text, text, text, integer, text, text, text, boolean, text)', 'lens_approve_ad(text, text, text, integer, integer, text)'] LOOP
+  FOREACH fn IN ARRAY ARRAY['lens_take_member_place(text, text, text, integer, text, text, text, boolean, text)', 'lens_approve_ad(text, text, text, integer, integer, text)', 'lens_book_paid_ad(text, text, text, integer)'] LOOP
     EXECUTE 'REVOKE ALL ON FUNCTION ' || fn || ' FROM PUBLIC';
     FOREACH api_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api_role) THEN

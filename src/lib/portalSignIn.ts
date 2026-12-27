@@ -7,6 +7,7 @@ import {
   loadPortalBusiness,
   loadPortalProfile,
   PortalDbError,
+  type PortalBusiness,
   type PortalProfile,
 } from "@/lib/portalDb";
 import { prisma } from "@/lib/prisma";
@@ -69,26 +70,8 @@ function resolveNewUserRole(): { role: UserRole; org?: { name: string; abn: stri
   return { role: "author" };
 }
 
-/**
- * Sign a portal-authenticated person into Lens: find, link or create the Lens
- * user for an Auth0 identity that has ALREADY been proven by a redeemed
- * ticket. Returns null (never throws) when sign-in must be refused; every
- * refusal is logged with an `[sso]` tag.
- *
- *  1. The portal profile must exist and its email must be verified.
- *  2. Already linked (PlatformIdentity.myhitchId)? → that user.
- *  3. A Lens user with the same verified email and NO identity yet? → link it,
- *     mark the email verified, and clear any password (pre-hijack defence: a
- *     squatter may have registered this email with a password they know).
- *     An email already linked to a DIFFERENT identity is refused, never
- *     overwritten.
- *  4. Otherwise create a new user (+ profile, wallet, rank, identity).
- *  5. A pending company invite for the verified email is activated (see
- *     `activatePendingInvite`) on every successful sign-in path.
- */
-async function findLinkOrCreate(
-  auth0UserId: string,
-): Promise<PortalSignedInUser | null> {
+/** Step 1 below: the portal profile, when it exists and its email is verified. Null (logged) refuses the sign-in. */
+async function verifiedPortalProfile(auth0UserId: string): Promise<PortalProfile | null> {
   let profile: PortalProfile | null;
   try {
     profile = await loadPortalProfile(auth0UserId);
@@ -107,6 +90,27 @@ async function findLinkOrCreate(
     console.error("[sso] refusing sign-in: portal email not verified");
     return null;
   }
+  return profile;
+}
+
+/**
+ * Sign a portal-authenticated person into Lens: find, link or create the Lens
+ * user for an Auth0 identity that has ALREADY been proven by a redeemed
+ * ticket. Returns null (never throws) when sign-in must be refused; every
+ * refusal is logged with an `[sso]` tag.
+ *
+ *  1. The portal profile must exist and its email must be verified.
+ *  2. Already linked (PlatformIdentity.myhitchId)? → that user.
+ *  3. A Lens user with the same verified email and NO identity yet? → link it,
+ *     mark the email verified, and clear any password (pre-hijack defence: a
+ *     squatter may have registered this email with a password they know).
+ *     An email already linked to a DIFFERENT identity is refused, never
+ *     overwritten.
+ *  4. Otherwise create a new user (+ profile, wallet, rank, identity).
+ *  5. A pending company invite for the verified email is activated (see
+ *     `activatePendingInvite`) on every successful sign-in path.
+ */
+async function findLinkOrCreate(auth0UserId: string, profile: PortalProfile): Promise<PortalSignedInUser | null> {
   const email = profile.email.trim().toLowerCase();
 
   // 2. Already linked.
@@ -289,11 +293,9 @@ const KNOWN_COUNTRIES = ["Australia", "New Zealand", "United Kingdom", "United S
  * the person has written in Lens is never overwritten. Best effort: if the
  * portal is unreachable or has nothing, sign-in carries on unchanged.
  */
-async function autofillFromPortal(user: PortalSignedInUser, auth0UserId: string): Promise<PortalSignedInUser> {
+async function autofillFromPortal(user: PortalSignedInUser, loading: Promise<PortalBusiness | null>): Promise<PortalSignedInUser> {
   try {
-    const portalProfile = await loadPortalProfile(auth0UserId);
-    if (!portalProfile) return user;
-    const business = await loadPortalBusiness(portalProfile.profileId);
+    const business = await loading;
     if (!business) return user;
 
     const [row, profile] = await Promise.all([
@@ -343,8 +345,13 @@ async function releaseOrphanCorporate(user: PortalSignedInUser): Promise<PortalS
 }
 
 export async function signInPortalUser(auth0UserId: string): Promise<PortalSignedInUser | null> {
-  const user = await findLinkOrCreate(auth0UserId);
+  const profile = await verifiedPortalProfile(auth0UserId);
+  if (!profile) return null;
+  // Read while the account is looked up; autofillFromPortal handles a failure (this only keeps it from being unhandled).
+  const business = loadPortalBusiness(profile.profileId);
+  business.catch(() => {});
+  const user = await findLinkOrCreate(auth0UserId, profile);
   if (!user) return null;
   const upgraded = await releaseOrphanCorporate(await upgradeLegacyReader(await activatePendingInvite(user)));
-  return autofillFromPortal(upgraded, auth0UserId);
+  return autofillFromPortal(upgraded, business);
 }

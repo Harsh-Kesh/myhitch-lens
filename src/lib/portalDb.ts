@@ -116,7 +116,8 @@ export async function loadPortalStripeAccount(auth0UserId: string): Promise<Port
   if (!profile) return null;
   const { data, error } = await db()
     .from("stripe_accounts")
-    .select("stripe_account_id, charges_enabled, payouts_enabled, details_submitted")
+    // Only columns that exist: the portal keeps no payouts flag, and asking for a missing column fails the whole query.
+    .select("stripe_account_id, charges_enabled, details_submitted")
     .eq("profile_id", profile.profileId)
     .maybeSingle();
   if (error) throw new PortalDbError(error.message);
@@ -124,7 +125,8 @@ export async function loadPortalStripeAccount(auth0UserId: string): Promise<Port
   return {
     accountId: data.stripe_account_id as string,
     chargesEnabled: data.charges_enabled === true,
-    payoutsEnabled: data.payouts_enabled === true,
+    // Stripe has everything it asked for and the account is open for business.
+    payoutsEnabled: data.charges_enabled === true && data.details_submitted === true,
     detailsSubmitted: data.details_submitted === true,
   };
 }

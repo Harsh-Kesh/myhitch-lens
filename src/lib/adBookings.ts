@@ -2,6 +2,8 @@ import "server-only";
 
 import { AD_CATALOG, bookableIssues, isAdFormat, issueLabel, spaceLeft, type AdFormat } from "@/lib/adCatalog";
 import { getPlanCode } from "@/lib/entitlements";
+import { adItem } from "@/lib/lensPriceRules";
+import { lensPrices } from "@/lib/lensPrices";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -99,17 +101,19 @@ export async function createAdBooking(userId: string, input: AdBookingInput): Pr
   if ((await spaceByFormat(v.data.issueMonth))[v.data.format] < 1) {
     return { error: `${AD_CATALOG[v.data.format].label} is fully booked for ${issueLabel(v.data.issueMonth)}. Choose another issue.` };
   }
-  await prisma.adBooking.create({ data: { ...v.data, userId, priceCents: AD_CATALOG[v.data.format].cents, status: "submitted", submittedAt: new Date() } });
+  await prisma.adBooking.create({ data: { ...v.data, userId, priceCents: (await lensPrices()).oneTime(adItem(v.data.format)), status: "submitted", submittedAt: new Date() } });
   return { ok: true };
 }
 
-/** The advertiser changes a booking MYHitch sent back, and sends it in again (at today's price for the placement). */
+/** The advertiser changes a booking MYHitch sent back, and sends it in again. Its price stays unless they pick another placement. */
 export async function resubmitAdBooking(userId: string, bookingId: string, input: AdBookingInput): Promise<AdResult> {
   const v = await validate(userId, input);
   if ("error" in v) return v;
+  const before = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { format: true, priceCents: true } });
+  const priceCents = before?.format === v.data.format ? before.priceCents : (await lensPrices()).oneTime(adItem(v.data.format));
   const updated = await prisma.adBooking.updateMany({
     where: { id: bookingId, userId, status: { in: ["changes_requested", "submitted"] } },
-    data: { ...v.data, priceCents: AD_CATALOG[v.data.format].cents, status: "submitted", submittedAt: new Date() },
+    data: { ...v.data, priceCents, status: "submitted", submittedAt: new Date() },
   });
   return updated.count ? { ok: true } : { error: "This booking can't be changed now." };
 }
@@ -177,8 +181,8 @@ export async function listAdBookingsForReview(): Promise<{ waiting: StaffAdBooki
 }
 
 /** MYHitch sends a booking back for changes, or rejects it. */
-export async function decideAdBooking(bookingId: string, staffId: string, decision: "changes_requested" | "rejected", note: string): Promise<AdResult & { userId?: string; brand?: string }> {
-  const text = note.trim().slice(0, MAX_NOTES);
+export async function decideAdBooking(bookingId: string, staffId: string | null, decision: "changes_requested" | "rejected", note: string): Promise<AdResult & { userId?: string; brand?: string }> {
+  const text = note.trim().slice(0, 4000);
   if (!text) return { error: "Tell the advertiser what to change, or why it was rejected." };
   const b = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { userId: true, brand: true } });
   if (!b) return { error: "Booking not found." };

@@ -16,6 +16,7 @@ export type StaffAction =
   | "ad.approve"
   | "ad.request_changes"
   | "ad.reject"
+  | "ad.reallocate"
   | "article.request_changes"
   | "article.reject"
   | "report.takedown"

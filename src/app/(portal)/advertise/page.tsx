@@ -1,8 +1,9 @@
 import { auth } from "@/auth";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { AD_CATALOG, AD_HOLD_DAYS, bookableIssues } from "@/lib/adCatalog";
+import { AD_HOLD_DAYS, bookableIssues } from "@/lib/adCatalog";
 import { listMyAdBookings, spaceByFormat } from "@/lib/adBookings";
 import { getPlanCode } from "@/lib/entitlements";
+import { adProducts } from "@/lib/lensPrices";
 import { settleOpenPortalOrders } from "@/lib/publicationOrders";
 
 import { AdvertiseView } from "./AdvertiseView";
@@ -14,7 +15,8 @@ export default async function AdvertisePage({ searchParams }: { searchParams: Pr
   const issues = bookableIssues(new Date());
   // A payment taken through the Portal whose buyer never came back to Lens is caught up (and booked) here.
   await settleOpenPortalOrders(userId);
-  const [bookings, plan, spaces] = await Promise.all([
+  const [products, bookings, plan, spaces] = await Promise.all([
+    adProducts(),
     listMyAdBookings(userId),
     getPlanCode(userId),
     Promise.all(issues.map(async (i) => [i.id, await spaceByFormat(i.id)] as const)),
@@ -29,7 +31,7 @@ export default async function AdvertisePage({ searchParams }: { searchParams: Pr
       />
       {paid === "1" && <p className="mb-4 rounded-lg bg-success/10 p-3 text-[13px] text-success">Payment received: your ad is booked.</p>}
       <AdvertiseView
-        products={Object.values(AD_CATALOG)}
+        products={products}
         issues={issues}
         spaces={Object.fromEntries(spaces)}
         isBusiness={plan === "business"}

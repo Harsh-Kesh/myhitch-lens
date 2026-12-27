@@ -18,11 +18,13 @@ import {
   type StandardChange,
 } from "@/lib/academicPlanRules";
 import { PLANS, PLAN_CODES, EXTRA_SEAT_MONTHLY_CENTS, EXTRA_SEAT_YEARLY_CENTS } from "@/lib/plans";
-import { planFeatureList, PRICING_TEXT } from "@/lib/pricingFeatures";
+import { perArticleText, planFeatureList, PRICING_TEXT } from "@/lib/pricingFeatures";
+import { payPerArticleOn, soldPerArticle, TIER_LABEL } from "@/lib/publishPackages";
 import { PLATFORM_FEES } from "@/lib/platformConfig";
 import { getBillingStripe } from "@/lib/stripe";
 import { subscriptionsViaPortal } from "@/lib/portalPayments";
-import { itemPlan, lookupKey, type Prices } from "@/lib/lensPriceRules";
+import { AD_CATALOG } from "@/lib/adCatalog";
+import { adItem, articleItem, lookupKey, priceChangeable, type Prices } from "@/lib/lensPriceRules";
 import { lensChangeById, lensPrices, storeLensPriceChange } from "@/lib/lensPrices";
 import { emailConfigured } from "@/lib/email/resend";
 
@@ -145,8 +147,8 @@ type Coupon = { name?: string | null; percent_off?: number | null; amount_off?: 
 const BASE = { country: "AU", rateBp: null, unit: null, minCents: null, maxCents: null, tax: "gst_included", trialDays: 0, termsUrl: null, storeProductIds: [] as string[] };
 
 /** A Lens plan, add-on or commission in plans_v1, with the older fields NexBoard's first Lens reader uses. */
-function lensItem(id: string, kind: string, name: string, f: { basis: string; description?: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; priceId?: string | null; effectiveFrom?: string | null; yearlyCents?: number | null; charge: string }) {
-  const changeable = itemPlan(id) !== null;
+function lensItem(id: string, kind: string, name: string, f: { basis: string; description?: string; interval: "month" | "year" | null; amountCents: number | null; rateBp?: number; unit?: string; features?: string[]; limits?: Record<string, unknown>; lookupKey?: string; priceId?: string | null; effectiveFrom?: string | null; yearlyCents?: number | null; charge: string; status?: "active" | "legacy" }) {
+  const changeable = priceChangeable(id);
   return {
     ...BASE,
     id,
@@ -162,7 +164,7 @@ function lensItem(id: string, kind: string, name: string, f: { basis: string; de
     features: f.features ?? [],
     limits: f.limits ?? {},
     effectiveFrom: f.effectiveFrom ?? null,
-    status: "active",
+    status: f.status ?? "active",
     soldVia: f.basis === "free" ? [] : ["stripe"],
     stripe: null as null | (StripePrice & { matches: boolean }),
     // how the live Stripe price is found: the price Lens created for a NexBoard change, else the lookup key
@@ -187,6 +189,7 @@ const aud = (c: number) => `A$${(c / 100).toFixed(2)}`;
  */
 function lensItems(prices: Prices) {
   const items: ReturnType<typeof lensItem>[] = [];
+  const since = (item: string) => prices.since.get(item)?.toISOString() ?? null;
   for (const code of PLAN_CODES) {
     const p = PLANS[code];
     const e = p.entitlements;
@@ -198,15 +201,26 @@ function lensItems(prices: Prices) {
       continue;
     }
     const [month, year] = [prices.offer(code, "month"), prices.offer(code, "year")];
-    const since = (item: string) => prices.since.get(item)?.toISOString() ?? null;
+    // sold per article now: kept only for the people who already pay for it
+    const status = soldPerArticle(code) ? ("legacy" as const) : ("active" as const);
     const charge = `${aud(month.amountCents)} a month or ${aud(year.amountCents)} a year`;
-    items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "period", interval: "month", amountCents: month.amountCents, yearlyCents: year.amountCents, lookupKey: lookupKey(code, "month"), priceId: month.stripePriceId, effectiveFrom: since(`lens:${code}`), charge }));
-    items.push(lensItem(`lens:${code}_year`, "plan", `${p.name} (yearly)`, { ...common, basis: "period", interval: "year", amountCents: year.amountCents, lookupKey: lookupKey(code, "year"), priceId: year.stripePriceId, effectiveFrom: since(`lens:${code}_year`), charge: `${aud(year.amountCents)} a year` }));
+    items.push(lensItem(`lens:${code}`, "plan", p.name, { ...common, basis: "period", interval: "month", amountCents: month.amountCents, yearlyCents: year.amountCents, lookupKey: lookupKey(code, "month"), priceId: month.stripePriceId, effectiveFrom: since(`lens:${code}`), charge, status }));
+    items.push(lensItem(`lens:${code}_year`, "plan", `${p.name} (yearly)`, { ...common, basis: "period", interval: "year", amountCents: year.amountCents, lookupKey: lookupKey(code, "year"), priceId: year.stripePriceId, effectiveFrom: since(`lens:${code}_year`), charge: `${aud(year.amountCents)} a year`, status }));
   }
   items.push(lensItem("lens:extra_seat", "add_on", "Extra team seat (Lens Business)", { basis: "period", interval: "month", amountCents: EXTRA_SEAT_MONTHLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_month", charge: `${aud(EXTRA_SEAT_MONTHLY_CENTS)} a month` }));
   items.push(lensItem("lens:extra_seat_year", "add_on", "Extra team seat (Lens Business, yearly)", { basis: "period", interval: "year", amountCents: EXTRA_SEAT_YEARLY_CENTS, unit: "user", lookupKey: "lens_business_extra_seat_year", charge: `${aud(EXTRA_SEAT_YEARLY_CENTS)} a year` }));
   const bp = Math.round(PLATFORM_FEES.sponsorship * 10_000);
   items.push(lensItem("lens:sponsorship_commission", "commission", "Exchange Hub sponsorship commission", { basis: "percent", interval: null, amountCents: null, rateBp: bp, unit: "sponsorship", charge: `${bp / 100}% of each sponsorship` }));
+  // One-time items: publishing one article in a paid package, and each advertisement (publishPackages.ts, adCatalog.ts)
+  const once = (id: string, name: string, description: string, unit: string, features: string[] = []) => {
+    const cents = prices.oneTime(id);
+    items.push(lensItem(id, "fee", name, { basis: "one_time", description, interval: null, amountCents: cents, unit, features, effectiveFrom: since(id), charge: `${aud(cents)} once` }));
+  };
+  if (payPerArticleOn()) {
+    const text = perArticleText({ creator: prices.oneTime(articleItem("creator")), professional: prices.oneTime(articleItem("professional")) });
+    for (const tier of ["creator", "professional"] as const) once(articleItem(tier), `Publish one article (${TIER_LABEL[tier]})`, text[tier].desc, "article", text[tier].features);
+  }
+  for (const a of Object.values(AD_CATALOG)) once(adItem(a.format), `Advertisement: ${a.label}`, a.note, "issue");
   return items;
 }
 
@@ -282,7 +296,7 @@ export async function plansCatalogue() {
     }
   }
   const promoCodes = prices ? await stripePromoCodes(productItems, lens.filter((i) => i.kind === "plan" && i.basis === "period").map((i) => i.id)) : null;
-  const switchable = Object.fromEntries(items.map((i) => [i.id, i.group === "lens_academic" ? ACADEMIC_SWITCHABLE : itemPlan(i.id) ? ["amountCents"] : []]));
+  const switchable = Object.fromEntries(items.map((i) => [i.id, i.group === "lens_academic" ? ACADEMIC_SWITCHABLE : priceChangeable(i.id) ? ["amountCents"] : []]));
   const changedAt = [last?.appliedAt ?? null, lastLens].filter((d): d is Date => d !== null).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
   return {
     data: {
@@ -354,8 +368,8 @@ export async function applyStandardChange(c: StandardChange): Promise<ChangeData
   const base = { changeId: c.changeId, itemId: c.itemId, action: c.action, effectiveFrom: c.effectiveFrom, existingCustomers: c.existingCustomers, appliedAt: null, affectedCustomers: 0, manualSteps: [] as string[] };
   const refuse = async (refusal: Refusal): Promise<ChangeData> => ({ ...base, status: "refused", refusal, catalogueVersion: (await heldCatalogue()).catalogueVersion });
 
-  // Lens's own plans (Creator, Professional, Business): their prices, in LensPlanPrice (lensPrices.ts)
-  if (itemPlan(c.itemId) || (await prisma.lensPlanPrice.count({ where: { changeId: c.changeId } }))) {
+  // Lens's own plans, article fees and advertisements: their prices, in LensPlanPrice (lensPrices.ts)
+  if (priceChangeable(c.itemId) || (await prisma.lensPlanPrice.count({ where: { changeId: c.changeId } }))) {
     const lens = await storeLensPriceChange(c);
     if (lens === "conflict") return lens;
     if ("refused" in lens) return refuse(lens.refused);

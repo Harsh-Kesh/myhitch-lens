@@ -113,14 +113,14 @@ export async function decideBusinessPageForNexboard(id: string, decision: "appro
 // A read-only view of the pages for NexBoard's reviewers, through a link NexBoard signs with the shared key.
 // ---------------------------------------------------------------------------
 
-const sign = (id: string, exp: number, key: string) => createHmac("sha256", key).update(`business-page:${id}:${exp}`).digest("hex");
+const sign = (what: string, id: string, exp: number, key: string) => createHmac("sha256", key).update(`${what}:${id}:${exp}`).digest("hex");
 
-/** True when the link was signed with NEXBOARD_API_KEY and has not expired (links last at most a day). */
-export function previewAllowed(id: string, exp: string | undefined, sig: string | undefined, now = Date.now()): boolean {
+/** True when the link to this one [what] was signed with NEXBOARD_API_KEY and has not expired (links last at most a day). */
+export function previewAllowed(id: string, exp: string | undefined, sig: string | undefined, now = Date.now(), what: "business-page" | "article" = "business-page"): boolean {
   const key = process.env.NEXBOARD_API_KEY;
   const at = Number(exp);
   if (!key || !sig || !Number.isFinite(at) || at * 1000 < now || at * 1000 > now + 86_400_000) return false;
-  const want = Buffer.from(sign(id, at, key));
+  const want = Buffer.from(sign(what, id, at, key));
   const got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }

@@ -57,8 +57,8 @@ const DEFAULT_SCHEDULE = "";
 const queueItem = "cursor-pointer rounded-lg border p-4 transition-all duration-200";
 const checkItem = "flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs";
 
-/** `queue` is the first page in queue order; `total` is how many wait in all. */
-export function EditorialBoard({ queue, total = queue.length }: { queue: ReviewQueueItem[]; total?: number }) {
+/** `queue` is the first page in queue order; `total` is how many wait in all; `gate`: MYHitch decides these in NexBoard. */
+export function EditorialBoard({ queue, total = queue.length, gate = false }: { queue: ReviewQueueItem[]; total?: number; gate?: boolean }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -299,8 +299,15 @@ export function EditorialBoard({ queue, total = queue.length }: { queue: ReviewQ
               )}
             </div>
 
+            {gate && (
+              <div className="rounded-xl border border-line bg-bg-secondary p-5 text-[13px] text-text-muted">
+                <h4 className="mb-1.5 font-heading text-[13.5px] font-bold text-text-main">Decided in NexBoard</h4>
+                MYHitch approves, returns or rejects this article in NexBoard, under Approvals &gt; Lens &gt; Before publication.
+              </div>
+            )}
+
             {/* Editor actions */}
-            <div className="rounded-xl border border-line bg-bg-secondary p-5">
+            <div className={cn("rounded-xl border border-line bg-bg-secondary p-5", gate && "hidden")}>
               <h4 className="mb-3 font-heading text-[13.5px] font-bold text-text-main">
                 Editor Actions
               </h4>

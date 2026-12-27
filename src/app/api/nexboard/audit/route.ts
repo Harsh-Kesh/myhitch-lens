@@ -3,7 +3,7 @@ import { listStaffActions } from "@/lib/staffAudit";
 
 export const dynamic = "force-dynamic";
 
-const TARGET_TYPES = ["article", "user", "ticket", "comment", "institution", "academic_request", "invoice", "exchange_opportunity"];
+const TARGET_TYPES = ["article", "user", "ticket", "comment", "institution", "academic_request", "invoice", "exchange_opportunity", "business_magazine_page", "ad_booking"];
 
 /**
  * The staff audit log for NexBoard, newest first: who published, rejected, took down or suspended what in Lens, and

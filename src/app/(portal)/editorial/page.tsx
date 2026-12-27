@@ -1,4 +1,5 @@
 import { listReviewQueue } from "@/lib/articles";
+import { publishingGateOn } from "@/lib/editorialDecisions";
 import { listOpenOpportunitiesForEditors } from "@/lib/exchange";
 import { EditorialBoard } from "./EditorialBoard";
 import { ExchangeOpportunityQueue } from "./ExchangeOpportunityQueue";
@@ -8,7 +9,7 @@ export default async function EditorialPage() {
   const [queue, opportunities] = await Promise.all([listReviewQueue(), listOpenOpportunitiesForEditors()]);
   return (
     <>
-      <EditorialBoard queue={queue.items} total={queue.total} />
+      <EditorialBoard queue={queue.items} total={queue.total} gate={publishingGateOn()} />
       <ExchangeOpportunityQueue opportunities={opportunities} />
     </>
   );

@@ -12,9 +12,9 @@ import { useGsapReveal } from "@/hooks/useGsapReveal";
 import { cn } from "@/lib/cn";
 import type { OfferedPrices } from "@/lib/lensPrices";
 import { formatAud, yearlySaving as saving, type BillingInterval, type PlanCode } from "@/lib/plans";
-import { AD_CATALOG } from "@/lib/adCatalog";
-import { PER_ARTICLE_TEXT, PRICING_TEXT } from "@/lib/pricingFeatures";
-import { ARTICLE_FEE_CENTS } from "@/lib/publishPackages";
+import type { AdProduct } from "@/lib/adCatalog";
+import { perArticleText, PRICING_TEXT } from "@/lib/pricingFeatures";
+import type { ArticleFees } from "@/lib/publishPackages";
 
 import { PlanCta } from "./PlanCta";
 
@@ -90,13 +90,14 @@ const pricingCard =
   "relative flex flex-col rounded-2xl border p-7 pt-9 transition-all duration-300 hover:-translate-y-2 hover:border-line-hover hover:shadow-card";
 
 /** Pay per publication: Creator and Professional are bought once per approved article (no subscription). */
-function perArticlePlans(): Plan[] {
+function perArticlePlans(fees: ArticleFees): Plan[] {
+  const text = perArticleText(fees);
   return PLANS.map((p) =>
     p.code === "creator" || p.code === "professional"
       ? {
           ...p,
-          ...PER_ARTICLE_TEXT[p.code],
-          price: formatAud(ARTICLE_FEE_CENTS[p.code]),
+          ...text[p.code],
+          price: formatAud(fees[p.code]),
           period: "per article",
           excluded: undefined,
           cta: "Publish an article",
@@ -106,11 +107,15 @@ function perArticlePlans(): Plan[] {
   );
 }
 
-/** The pricing page; [prices] are the prices Lens offers now (page.tsx reads them). [perArticle]: pay per publication. */
-export function PricingView({ prices, perArticle = false }: { prices: OfferedPrices; perArticle?: boolean }) {
+/**
+ * The pricing page; [prices], [fees] and [ads] are what Lens offers now (page.tsx reads them). [fees] is null while pay per
+ * publication is off.
+ */
+export function PricingView({ prices, fees, ads }: { prices: OfferedPrices; fees: ArticleFees | null; ads: AdProduct[] }) {
+  const perArticle = fees !== null;
   const rootRef = useGsapReveal<HTMLDivElement>([HERO_REVEAL]);
   const [interval, setInterval] = useState<BillingInterval>("month");
-  const plans = perArticle ? perArticlePlans() : PLANS;
+  const plans = fees ? perArticlePlans(fees) : PLANS;
   const bestSaving = Math.max(...PLANS.map((p) => saving(prices[p.code].month, prices[p.code].year)));
   const businessMonth = prices.business.month;
 
@@ -275,7 +280,7 @@ export function PricingView({ prices, perArticle = false }: { prices: OfferedPri
                 </Link>
               </div>
               <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {Object.values(AD_CATALOG).map((ad) => (
+                {ads.map((ad) => (
                   <li key={ad.format} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-bg-primary px-4 py-3 text-[13.5px]">
                     <span className="text-text-main">
                       {ad.label}

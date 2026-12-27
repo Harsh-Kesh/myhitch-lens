@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { PLAN_HIGHLIGHTS } from "@/lib/planBenefits";
 import type { OfferedPrices } from "@/lib/lensPrices";
 import { PLANS, PLAN_CODES, formatAud, yearlySaving, type BillingInterval, type PlanCode } from "@/lib/plans";
-import { ARTICLE_FEE_CENTS } from "@/lib/publishPackages";
+import type { ArticleFees } from "@/lib/publishPackages";
 
 /**
  * The four packages on the author's own dashboard, with the current one marked
@@ -22,7 +22,7 @@ export function PackagePicker({
   hasOwnPaidPlan,
   freeSwitch,
   prices,
-  perArticle = false,
+  fees,
 }: {
   current: PlanCode;
   /** The user already has their own active paid subscription (change it in billing, don't buy a second). */
@@ -31,9 +31,10 @@ export function PackagePicker({
   freeSwitch: boolean;
   /** The prices Lens offers now (lensPrices.ts). */
   prices: OfferedPrices;
-  /** Pay per publication: Creator and Professional are bought once per article, when submitting, not as plans here. */
-  perArticle?: boolean;
+  /** Pay per publication: Creator and Professional are bought once per article at these fees, when submitting, not as plans here. */
+  fees: ArticleFees | null;
 }) {
+  const perArticle = fees !== null;
   const router = useRouter();
   const [interval, setInterval] = useState<BillingInterval>("month");
   const [pending, startTransition] = useTransition();
@@ -102,7 +103,7 @@ export function PackagePicker({
           const cents = interval === "year" ? prices[code].year : prices[code].month;
           const lower = index < currentIndex;
 
-          const perArticleCents = perArticle && (code === "creator" || code === "professional") ? ARTICLE_FEE_CENTS[code] : null;
+          const perArticleCents = fees && (code === "creator" || code === "professional") ? fees[code] : null;
           let action: React.ReactNode = null;
           if (isCurrent) {
             action = <span className="block rounded-lg bg-primary-glow py-2 text-center text-[12.5px] font-bold text-primary">Current plan</span>;

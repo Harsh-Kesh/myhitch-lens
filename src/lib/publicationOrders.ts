@@ -3,10 +3,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
-import { AD_CATALOG, AD_HOLD_DAYS, isAdFormat, spaceLeft } from "@/lib/adCatalog";
+import { AD_CATALOG, AD_HOLD_DAYS, bookableIssues, isAdFormat, issueLabel, spaceLeft } from "@/lib/adCatalog";
 import { freePlanSwitchEnabled } from "@/lib/billing";
 import { BillingError } from "@/lib/billingErrors";
 import { getPlanCode, startOfCurrentMonth } from "@/lib/entitlements";
+import { articleFees } from "@/lib/lensPrices";
 import { auth0IdFor } from "@/lib/portalBilling";
 import {
   cancelPortalPlatformIntent,
@@ -300,7 +301,7 @@ export async function settleOpenPortalOrders(userId: string): Promise<void> {
 export async function packageOptionsFor(userId: string): Promise<PackageOption[]> {
   const plan = await getPlanCode(userId);
   const rows = await prisma.article.findMany({ where: { authorId: userId, submittedAt: { gte: startOfCurrentMonth() } }, select: { publishTier: true } });
-  return packageOptions(plan, countByTier(rows.map((r) => ({ publishTier: isPublishTier(r.publishTier) ? r.publishTier : null })), plan));
+  return packageOptions(plan, countByTier(rows.map((r) => ({ publishTier: isPublishTier(r.publishTier) ? r.publishTier : null })), plan), await articleFees());
 }
 
 /** True when [article] still has to be paid for before it can go live. */
@@ -356,7 +357,7 @@ async function spaceIn(tx: Prisma.TransactionClient, issueMonth: string, format:
 }
 
 /** MYHitch approves an ad: its space is held for AD_HOLD_DAYS while the advertiser pays. Refused when the issue is full. */
-export async function approveAdBooking(bookingId: string, staffId: string): Promise<{ ok: true } | { error: string }> {
+export async function approveAdBooking(bookingId: string, staffId: string | null): Promise<{ ok: true } | { error: string }> {
   const b = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { issueMonth: true, format: true, status: true } });
   if (!b) return { error: "Booking not found." };
   return withIssueLock(b.issueMonth, b.format, async (tx) => {
@@ -402,5 +403,25 @@ async function bookPaidAd(bookingId: string): Promise<void> {
     const fits = held || (await spaceIn(tx, b.issueMonth, b.format, bookingId)) > 0;
     await tx.adBooking.update({ where: { id: bookingId }, data: { status: fits ? "booked" : "unallocated" } });
     if (!fits) console.error("[orders] an ad was paid after its hold ran out and the issue is full; support must offer another issue or a refund", { bookingId });
+  });
+}
+
+/**
+ * Moves an ad that was paid for but has no space ("unallocated") into another issue that still has room, and books it
+ * there. The advertiser pays nothing more. Asking again for the issue it is already booked in changes nothing.
+ */
+export async function reallocateAd(bookingId: string, issueMonth: string): Promise<{ ok: true; moved: boolean; userId: string; brand: string } | { error: string; missing?: true }> {
+  const b = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { format: true, userId: true, brand: true } });
+  if (!b) return { error: "Booking not found.", missing: true };
+  if (!bookableIssues(new Date()).some((i) => i.id === issueMonth)) return { error: "That issue isn't open for booking." };
+  return withIssueLock(issueMonth, b.format, async (tx) => {
+    const now = await tx.adBooking.findUnique({ where: { id: bookingId }, select: { status: true, issueMonth: true } });
+    if (now?.status === "booked" && now.issueMonth === issueMonth) return { ok: true as const, moved: false, userId: b.userId, brand: b.brand };
+    if (now?.status !== "unallocated") return { error: "This booking isn't waiting for a new issue." };
+    if ((await spaceIn(tx, issueMonth, b.format, bookingId)) < 1) return { error: `The ${issueLabel(issueMonth)} issue has no space left for this placement. Choose another issue.` };
+    // claimed by its status, so two moves to different issues can't both book it
+    const claimed = await tx.adBooking.updateMany({ where: { id: bookingId, status: "unallocated" }, data: { status: "booked", issueMonth } });
+    if (!claimed.count) return { error: "This booking isn't waiting for a new issue." };
+    return { ok: true as const, moved: true, userId: b.userId, brand: b.brand };
   });
 }

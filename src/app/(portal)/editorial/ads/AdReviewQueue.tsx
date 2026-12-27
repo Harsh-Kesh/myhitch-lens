@@ -50,7 +50,7 @@ function Details({ b }: { b: StaffAdBookingView }) {
   );
 }
 
-function WaitingRow({ b }: { b: StaffAdBookingView }) {
+function WaitingRow({ b, gate }: { b: StaffAdBookingView; gate: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState("");
@@ -65,6 +65,13 @@ function WaitingRow({ b }: { b: StaffAdBookingView }) {
     });
   }
 
+  if (gate) {
+    return (
+      <li className="py-4">
+        <Details b={b} />
+      </li>
+    );
+  }
   return (
     <li className="flex flex-col gap-3 py-4">
       <Details b={b} />
@@ -91,17 +98,19 @@ function WaitingRow({ b }: { b: StaffAdBookingView }) {
   );
 }
 
-export function AdReviewQueue({ waiting, recent }: { waiting: StaffAdBookingView[]; recent: StaffAdBookingView[] }) {
+/** `gate`: MYHitch decides these in NexBoard, so they are only shown here. */
+export function AdReviewQueue({ waiting, recent, gate = false }: { waiting: StaffAdBookingView[]; recent: StaffAdBookingView[]; gate?: boolean }) {
   return (
     <div className="flex flex-col gap-6">
       <section className={dashCard}>
         <h3 className={dashHeading}>Waiting for review ({waiting.length})</h3>
+        {gate && <p className="mb-2 text-[12.5px] text-text-muted">MYHitch decides these in NexBoard, under Approvals &gt; Lens &gt; Advertisements.</p>}
         {waiting.length === 0 ? (
           <EmptyState text="No ad bookings are waiting." />
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {waiting.map((b) => (
-              <WaitingRow key={b.id} b={b} />
+              <WaitingRow key={b.id} b={b} gate={gate} />
             ))}
           </ul>
         )}

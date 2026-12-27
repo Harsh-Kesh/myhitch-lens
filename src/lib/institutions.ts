@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { resolveTxt } from "node:dns/promises";
 
 import { Prisma, type InstitutionRole } from "@/generated/prisma/client";
@@ -269,6 +269,26 @@ export async function findMembership(userId: string): Promise<Membership | null>
 }
 
 /**
+ * Takes one of the institution's member places. The database locks, counts and adds in one step
+ * (migration last_place_in_one_step), so people joining at the same moment never get more places than the plan has.
+ */
+async function takeMemberPlace(p: {
+  institutionId: string;
+  userId: string;
+  limit: number | null;
+  role: InstitutionRole;
+  departmentId: string | null;
+  joinedVia: "invite" | "domain";
+  pendingApproval: boolean;
+  inviteId: string | null;
+}): Promise<"joined" | "full" | "exists"> {
+  const [row] = await prisma.$queryRaw<{ result: "joined" | "full" | "exists" }[]>`
+    SELECT lens_take_member_place(${randomUUID()}::text, ${p.institutionId}::text, ${p.userId}::text, ${p.limit}::integer, ${p.role}::text,
+      ${p.departmentId}::text, ${p.joinedVia}::text, ${p.pendingApproval}::boolean, ${p.inviteId}::text) AS result`;
+  return row.result;
+}
+
+/**
  * Step 7: a student who signs in with an email on a verified student domain of an active institution joins it as a
  * student. Not when they were removed from it, or when the plan has no member places left.
  *
@@ -302,22 +322,21 @@ export async function autoJoin(userId: string, email: string): Promise<Membershi
   });
   if (invited) return null;
 
-  const limit = PLAN_LIMITS[match.institution.plan].members;
-  if (limit !== null && (await prisma.institutionMember.count({ where: { institutionId: match.institutionId, removedAt: null } })) >= limit) {
-    return null;
-  }
-
   // A student domain of an institution that approves new students: they wait, with no access, until an owner or admin
   // approves them in Console > Students.
   const waits = match.studentDomain && match.institution.studentsJoinNeedApproval;
-  try {
-    await prisma.institutionMember.create({
-      data: { institutionId: match.institutionId, userId, role: match.studentDomain ? "student" : "staff", joinedVia: "domain", pendingApproval: waits },
-    });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-    return findMembership(userId);
-  }
+  const place = await takeMemberPlace({
+    institutionId: match.institutionId,
+    userId,
+    limit: PLAN_LIMITS[match.institution.plan].members,
+    role: match.studentDomain ? "student" : "staff",
+    departmentId: null,
+    joinedVia: "domain",
+    pendingApproval: waits,
+    inviteId: null,
+  });
+  if (place === "full") return null;
+  if (place === "exists") return findMembership(userId);
   if (waits) {
     const who = (await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } }))?.displayName ?? "A student";
     await notify(await institutionManagers(match.institutionId), `${who} asked to join ${match.institution.name} as a student. Approve them in Console > Students.`);
@@ -403,20 +422,25 @@ export async function acceptInvite(userId: string, inviteId: string): Promise<Re
   });
   if (current) return fail("You already belong to another institution on Lens Academic.", 409);
 
-  const existing = await prisma.institutionMember.findUnique({
-    where: { institutionId_userId: { institutionId: inst.id, userId } },
-    select: { id: true, removedAt: true },
-  });
-  if (!existing || existing.removedAt) {
-    const limit = PLAN_LIMITS[inst.plan].members;
-    const count = await prisma.institutionMember.count({ where: { institutionId: inst.id, removedAt: null } });
-    if (invite.role !== "owner" && limit !== null && count >= limit) {
-      return fail(`${inst.name} has no member places left on its plan. Ask its admins to free one.`, 409);
-    }
+  if (invite.role !== "owner") {
+    const place = await takeMemberPlace({
+      institutionId: inst.id,
+      userId,
+      limit: PLAN_LIMITS[inst.plan].members,
+      role: invite.role,
+      departmentId: invite.departmentId,
+      joinedVia: "invite",
+      pendingApproval: false,
+      inviteId: invite.id,
+    });
+    if (place === "full") return fail(`${inst.name} has no member places left on its plan. Ask its admins to free one.`, 409);
+    return { ok: true, institutionId: inst.id };
   }
 
+  // The owner's place is always theirs, whatever the plan.
+
   const now = new Date();
-  const activating = invite.role === "owner" && inst.status === "pending_owner";
+  const activating = inst.status === "pending_owner";
   const domains = activating
     ? await prisma.institutionDomain.findMany({ where: { institutionId: inst.id, verifiedAt: null }, select: { id: true, domain: true } })
     : [];
@@ -425,7 +449,7 @@ export async function acceptInvite(userId: string, inviteId: string): Promise<Re
   await prisma.$transaction([
     prisma.institutionMember.upsert({
       where: { institutionId_userId: { institutionId: inst.id, userId } },
-      create: { institutionId: inst.id, userId, role: invite.role, departmentId: invite.departmentId, joinedVia: invite.role === "owner" ? "owner_invite" : "invite" },
+      create: { institutionId: inst.id, userId, role: invite.role, departmentId: invite.departmentId, joinedVia: "owner_invite" },
       update: { role: invite.role, removedAt: null, pendingApproval: false, ...(invite.departmentId ? { departmentId: invite.departmentId } : {}) },
     }),
     prisma.institutionInvite.update({ where: { id: invite.id }, data: { acceptedAt: now } }),

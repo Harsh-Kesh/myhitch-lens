@@ -360,15 +360,15 @@ async function spaceIn(tx: Prisma.TransactionClient, issueMonth: string, format:
 export async function approveAdBooking(bookingId: string, staffId: string | null): Promise<{ ok: true } | { error: string }> {
   const b = await prisma.adBooking.findUnique({ where: { id: bookingId }, select: { issueMonth: true, format: true, status: true } });
   if (!b) return { error: "Booking not found." };
-  return withIssueLock(b.issueMonth, b.format, async (tx) => {
-    const now = await tx.adBooking.findUnique({ where: { id: bookingId }, select: { status: true } });
-    if (now?.status !== "submitted") return { error: "This booking isn't waiting for review." };
-    if ((await spaceIn(tx, b.issueMonth, b.format, bookingId)) < 1) {
-      return { error: `There's no ${isAdFormat(b.format) ? AD_CATALOG[b.format].label.toLowerCase() : "space"} left in that issue. Ask the advertiser to choose another issue.` };
-    }
-    await tx.adBooking.update({ where: { id: bookingId }, data: { status: "approved", holdUntil: new Date(Date.now() + AD_HOLD_DAYS * 86400_000), reviewedById: staffId, reviewedAt: new Date(), reviewNote: null } });
-    return { ok: true as const };
-  });
+  // The database locks the issue's space, counts and approves in one step (migration last_place_in_one_step).
+  const capacity = isAdFormat(b.format) ? AD_CATALOG[b.format].perIssue : 0;
+  const [row] = await prisma.$queryRaw<{ result: "approved" | "full" | "not_waiting" }[]>`
+    SELECT lens_approve_ad(${bookingId}::text, ${b.issueMonth}::text, ${b.format}::text, ${capacity}::integer, ${AD_HOLD_DAYS}::integer, ${staffId}::text) AS result`;
+  if (row.result === "not_waiting") return { error: "This booking isn't waiting for review." };
+  if (row.result === "full") {
+    return { error: `There's no ${isAdFormat(b.format) ? AD_CATALOG[b.format].label.toLowerCase() : "space"} left in that issue. Ask the advertiser to choose another issue.` };
+  }
+  return { ok: true };
 }
 
 /** The advertiser pays for their approved ad. */

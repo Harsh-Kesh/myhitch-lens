@@ -19,6 +19,9 @@ function isLocalHost(host: string): boolean {
   return LOCAL_HOSTS.has(host) || host.endsWith(".localhost");
 }
 
+const POOLER_CONNECTIONS = 80;
+const POOLER_IDLE_MS = 5 * 60_000;
+
 /**
  * Pool settings for a connection URL.
  * - TLS, keeping what the same URL meant under Prisma 6:
@@ -28,6 +31,10 @@ function isLocalHost(host: string): boolean {
  *     certificate isn't from a public CA). Set DATABASE_CA_CERT to the CA in PEM form (Supabase: Database
  *     settings > SSL) to check it as well. The local Docker database has no TLS, so none is used there.
  *   - an `ssl` parameter is left to pg as written.
+ * - Size: hosted databases are reached through Supabase's transaction pooler, which shares its few real connections
+ *   between many clients, so Lens may hold more than pg's default of 10. Each trip to the database takes far longer than
+ *   the query itself, and 10 at a time made people queue for a connection.
+ * - Keeping them: pg closes a connection after 10 s without use, and opening one again costs several trips.
  * - Waiting: give up after 10 s instead of waiting forever for a connection (pg's default), like Prisma 6 did.
  */
 export function poolConfig(url: string, caCert?: string): PoolConfig {
@@ -38,6 +45,7 @@ export function poolConfig(url: string, caCert?: string): PoolConfig {
   } catch {
     return base;
   }
+  if (parsed.port === "6543") Object.assign(base, { max: POOLER_CONNECTIONS, idleTimeoutMillis: POOLER_IDLE_MS, keepAlive: true });
   const params = parsed.searchParams;
   if (params.has("ssl")) return base;
   if (params.has("sslmode")) {

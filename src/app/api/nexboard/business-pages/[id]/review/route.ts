@@ -6,7 +6,7 @@ const MAX_REASONS = 10;
 const MAX_REASON = 300;
 
 /**
- * MYHitch NexBoard's decision on one company's Business magazine pages (NexBoard plan 13zz71).
+ * MYHitch NexBoard's decision on one issue of a company's magazine (NexBoard plan 13zz71).
  * Body { "status": "approved" | "rejected", "reasons": ["..."], "fingerprint": "..." }: at most 10 reasons of at most
  * 300 characters, and a rejection needs at least one. Rejecting sends the pages back to the company as changes
  * requested, with the reasons. fingerprint (optional) is the design's fingerprint from the list; a decision on an

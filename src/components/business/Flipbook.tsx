@@ -8,8 +8,8 @@ import { cn } from "@/lib/cn";
 
 /**
  * Reads a magazine as a flipbook: two pages side by side on wide screens (the cover on its own, like a printed
- * magazine), one at a time on phones; arrows, keys and swipes. The shared Business magazine and companies' own
- * magazines both open in it; they only differ in what each page draws.
+ * magazine), one at a time on phones; arrows, keys and swipes. Companies' own
+ * magazines open in it.
  */
 
 const BTN = "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-white/85 transition hover:bg-white/10 hover:text-white disabled:opacity-30";

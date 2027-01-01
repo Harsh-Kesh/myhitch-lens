@@ -1,5 +1,5 @@
 /**
- * The design of a company's page in the MYHitch Lens Business magazine, as the Edit Studio builds it and the
+ * The design of a page in a company's own magazine, as the Magazine Studio builds it and the
  * magazine shows it: a page theme (colours, fonts, background) and an ordered list of blocks laid out on a
  * 12-column grid, each with its own box style.
  *
@@ -393,7 +393,7 @@ export const TEMPLATES: { key: string; label: string; description: string; build
       version: DESIGN_VERSION,
       theme: { ...DEFAULT_THEME, background: "#0f1b3d", text: "#ffffff", accent: "#ffb020", headingFont: "montserrat" },
       blocks: [
-        with_("label", { text: "MYHitch Lens Business", align: "center" }),
+        with_("label", { align: "center" }),
         with_("heading", { text: name, size: "2xl", align: "center", uppercase: true }),
         with_("text", { align: "center", size: "lg" }),
         newBlock("divider"),
@@ -841,27 +841,21 @@ export function submitProblems(design: PageDesign): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// A company's pages in one issue (up to MAX_PAGES). Stored as { pages: [...] }; a page saved before companies could
+// A company's pages in one issue. Stored as { pages: [...] }; a page saved before companies could
 // have more than one is a single design, read as one page.
 // ---------------------------------------------------------------------------
 
-/** Pages one company may have in each issue. */
-export const MAX_PAGES = 4;
-
 /**
  * A company's pages in one issue. Stored as { pages: [...] }; a page saved before companies could have several is a
- * single design, and the studio sends a plain list. Always at least one page and at most [max] (a company's own
- * magazine allows more, lib/companyMagazineRules.ts).
+ * single design, and the studio sends a plain list. Always at least one page and at most [max]
+ * (lib/companyMagazineRules.ts).
  */
-export function parsePages(raw: unknown, isOwnImage: ImageCheck, max = MAX_PAGES): PageDesign[] {
+export function parsePages(raw: unknown, isOwnImage: ImageCheck, max: number): PageDesign[] {
   const list = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.pages) ? raw.pages : null;
   if (!list) return [parseDesign(raw, isOwnImage)];
   const pages = list.slice(0, max).map((p) => parseDesign(p, isOwnImage));
   return pages.length ? pages : [parseDesign({}, isOwnImage)];
 }
-
-/** What is stored for a company's pages. */
-export const storedPages = (pages: PageDesign[]) => ({ pages: pages.slice(0, MAX_PAGES) });
 
 /** Problems that stop the pages being sent to MYHitch; with more than one page, each says which page. */
 export function pagesProblems(pages: PageDesign[]): string[] {

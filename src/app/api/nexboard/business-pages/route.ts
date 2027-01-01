@@ -4,9 +4,9 @@ import { BUSINESS_PAGE_STATUSES, businessGateOn, businessPagesForNexboard } from
 export const dynamic = "force-dynamic";
 
 /**
- * Lens Business magazine pages for MYHitch NexBoard to approve (contract lens_business_pages_v1, NexBoard plan 13zz71),
- * newest first, at most 500. One entry is one company's pages in one issue. ?status= narrows the list to one status
- * (submitted, changes_requested or approved); leave it out for every page a company has sent. Drafts are never listed.
+ * Lens Business companies' magazines for MYHitch NexBoard to approve (contract lens_business_pages_v1, NexBoard plan 13zz71),
+ * newest first, at most 500. One entry is one issue of a company's magazine. ?status= narrows the list to one status
+ * (submitted, changes_requested or approved); leave it out for every issue a company has sent. Drafts are never listed.
  */
 export async function GET(request: Request) {
   return nexboardGet(request, "business pages", async (params) => {

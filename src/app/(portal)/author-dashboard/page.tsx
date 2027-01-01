@@ -16,7 +16,7 @@ import { RemovedArticles } from "./RemovedArticles";
 import { DeleteDraftButton } from "./DeleteDraftButton";
 import { LockedFeature } from "@/components/ui/LockedFeature";
 import { getEntitlements, getSubmissionAllowance } from "@/lib/entitlements";
-import { authorMagazineCard } from "@/lib/businessMagazine";
+import { magazineCard } from "@/lib/companyMagazine";
 import { BusinessMagazineCard } from "@/components/business/BusinessMagazineCard";
 import { MonetizationPanel } from "./MonetizationPanel";
 import { getConnectStatus, getPayoutHistory } from "./payoutActions";
@@ -45,7 +45,7 @@ export default async function AuthorDashboardPage() {
     getEntitlements(userId),
     getSubmissionAllowance(userId),
     // a failed check only hides the card; it never takes the dashboard down
-    authorMagazineCard(userId).catch(() => null),
+    magazineCard(userId).catch(() => null),
   ]);
   if (userId && student) redirect("/student");
   const name = session?.user?.name ?? "Author";

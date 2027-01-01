@@ -11,6 +11,7 @@ import { ManageBusinessLink } from "@/components/ui/ManageBusinessLink";
 import { Modal } from "@/components/ui/Modal";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { cn } from "@/lib/cn";
+import type { MagazineSummary } from "@/lib/companyMagazine";
 
 import {
   approveCompanyArticle,
@@ -30,6 +31,7 @@ import {
   type CompanyOverview,
   type CompanyReviewItem,
 } from "./actions";
+import { ISSUE_STATE } from "./magazine/status";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" });
@@ -43,32 +45,16 @@ const STATUS_LABEL: Record<string, string> = {
   rejected: "Rejected",
 };
 
-/** The company's page in the Business magazine, as page.tsx reads it (lib/businessMagazine.ts studioSummary). */
-export interface MagazineSummary {
-  label: string;
-  status: "new" | "draft" | "submitted" | "changes_requested" | "approved";
-  onBusiness: boolean;
-  canEdit: boolean;
-}
-
 /** The pages an owner turns on for each team member (lib/companyArticles.ts CompanyAccess). */
 type Access = { canWrite: boolean; canReview: boolean; canMagazine: boolean; canAnalytics: boolean };
 const ACCESS_OPTIONS: { key: keyof Access; label: string; hint: string }[] = [
   { key: "canWrite", label: "Write articles", hint: "Write and submit company articles" },
   { key: "canReview", label: "Review & publish", hint: "Approve or reject the team's articles" },
-  { key: "canMagazine", label: "Magazine page", hint: "Edit the company's page in the Business magazine" },
+  { key: "canMagazine", label: "Magazine", hint: "Make and publish the company's magazine" },
   { key: "canAnalytics", label: "Analytics", hint: "Reads and engagement of the company's articles" },
 ];
 const accessOf = (a: Access): Access => ({ canWrite: a.canWrite, canReview: a.canReview, canMagazine: a.canMagazine, canAnalytics: a.canAnalytics });
 const accessSummary = (a: Access) => ACCESS_OPTIONS.filter((o) => a[o.key]).map((o) => o.label).join(" · ") || "No pages yet";
-
-const MAGAZINE_STATUS: Record<MagazineSummary["status"], string> = {
-  new: "Not started",
-  draft: "Draft, not sent yet",
-  submitted: "With MYHitch for review",
-  changes_requested: "MYHitch asked for changes",
-  approved: "Approved for the issue",
-};
 
 export function CompanyDashboard({
   overview,
@@ -125,37 +111,37 @@ export function CompanyDashboard({
 }
 
 // ---------------------------------------------------------------------------
-// Business magazine page (Lens Business)
+// The company's own magazine (Lens Business)
 // ---------------------------------------------------------------------------
 
 function MagazinePanel({ magazine }: { magazine: MagazineSummary }) {
   return (
     <div className={cn(dashCard, "mb-6 flex flex-wrap items-center justify-between gap-4")}>
       <div className="min-w-0">
-        <h3 className={cn(dashHeading, "mb-1")}>Your magazine page</h3>
+        <h3 className={cn(dashHeading, "mb-1")}>{magazine.name ?? "Your own magazine"}</h3>
         <p className="text-[13px] text-text-muted">
-          {magazine.onBusiness ? (
+          {magazine.latest ? (
             <>
-              Up to 4 fully designed pages of your own in the {magazine.label} MYHitch Lens Business magazine:{" "}
-              <span className="font-semibold text-text-main">{MAGAZINE_STATUS[magazine.status]}</span>.
+              {magazine.latest.label} issue: <span className="font-semibold text-text-main">{ISSUE_STATE[magazine.latest.state].label}</span>.
             </>
+          ) : magazine.onBusiness ? (
+            "Make your company's own monthly magazine: a cover and as many pages as you like."
           ) : (
-            "With Lens Business your company gets up to 4 pages of its own in the monthly Business magazine, designed in the Edit Studio."
+            "With Lens Business your company makes its own monthly magazine, with as many pages as you like."
           )}
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
-        {magazine.onBusiness && (
-          <Link href="/company/magazine" className={buttonClasses("secondary", "sm")}>
-            My own magazine
+        {!magazine.onBusiness && (
+          <Link href="/business" className={buttonClasses("secondary", "sm")}>
+            See Lens Business
           </Link>
         )}
-        <Link
-          href={magazine.onBusiness ? "/company/magazine-page" : "/business"}
-          className={buttonClasses(magazine.onBusiness ? "primary" : "secondary", "sm", "shrink-0")}
-        >
-          {!magazine.onBusiness ? "See Lens Business" : magazine.canEdit ? "Open Edit Studio" : "View the page"}
-        </Link>
+        {(magazine.onBusiness || magazine.latest) && (
+          <Link href="/company/magazine" className={buttonClasses("primary", "sm")}>
+            {magazine.canEdit ? "Open the Magazine Studio" : "View the magazine"}
+          </Link>
+        )}
       </div>
     </div>
   );

@@ -59,11 +59,11 @@ function clipPost(value: unknown, max: number): string {
 }
 
 /**
- * Posts for a company to share its own page in the Lens Business magazine: the same rules, in the company's voice
+ * Posts for a company to share a page of its own magazine: the same rules, in the company's voice
  * ("we") instead of an author's.
  */
-const COMPANY_VOICE = `You write social media posts for a company to promote its own page in the MYHitch Lens Business magazine.
-You receive the page's headline, its intro (may be empty) and its text. Write in the company's voice ("we", "our team"), inviting people to see the company's page in this month's MYHitch Lens Business magazine.`;
+const COMPANY_VOICE = `You write social media posts for a company to promote a page of its own monthly magazine, published on MYHitch Lens.
+You receive the page's headline, its intro (may be empty) and its text. Write in the company's voice ("we", "our team"), inviting people to read the company's magazine on MYHitch Lens.`;
 
 export async function generateSocialPosts(title: string, excerpt: string, text: string, opts: { company?: boolean } = {}): Promise<SocialPosts> {
   const client = getAiClient();

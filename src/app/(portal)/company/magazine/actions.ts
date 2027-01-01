@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
 import { isSuspended } from "@/lib/authGuards";
+import { setUpBusiness } from "@/lib/businessMagazine";
 import { deleteDraftIssue, publishIssue, saveMagazineName, startIssue, withdrawIssue } from "@/lib/companyMagazine";
 
 /** The company's own magazine. Who may do what is checked in lib/companyMagazine.ts; saving an issue is a route (api/company/magazine). */
@@ -21,7 +22,16 @@ async function member(): Promise<{ id: string } | { error: string }> {
 function refresh() {
   revalidatePath("/company/magazine", "layout");
   revalidatePath("/issues/companies", "layout");
-  revalidatePath("/magazine/business", "layout");
+  revalidatePath("/magazine/business/companies", "layout");
+}
+
+/** A Lens Business subscriber without a company sets one up, so their magazine has a home. */
+export async function setUpMagazineBusiness(name: string): Promise<Answer> {
+  const who = await member();
+  if ("error" in who) return who;
+  const result = await setUpBusiness(who.id, typeof name === "string" ? name : "");
+  if ("ok" in result) revalidatePath("/", "layout");
+  return result;
 }
 
 export async function nameMagazine(name: string): Promise<Answer> {

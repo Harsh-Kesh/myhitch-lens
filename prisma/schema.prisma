@@ -326,7 +326,7 @@ model Organization {
   members       OrgMembership[]
   invites       OrgInvite[]
   articles      Article[]
-  /// Its pages in the MYHitch Lens Business magazine, one per issue (Lens Business only).
+  /// No longer used: its pages in the magazine all companies shared, kept as they were.
   magazinePages BusinessMagazinePage[]
   /// Its own monthly magazine (Lens Business only).
   ownMagazine   CompanyMagazine?
@@ -2103,6 +2103,8 @@ enum BusinessPageStatus {
   approved
 }
 
+/// No longer used (the magazine all Lens Business companies shared, taken out in January 2027; companies now make their
+/// own, CompanyMagazine). Kept with what was in it.
 /// One issue of the MYHitch Lens Business magazine: a calendar month ("2027-01"). Lens builds it from the pages that
 /// Lens Business companies design in their Edit Studio; MYHitch staff approve each page and then release the issue.
 model BusinessIssue {
@@ -2117,6 +2119,7 @@ model BusinessIssue {
   pages        BusinessMagazinePage[]
 }
 
+/// No longer used, see BusinessIssue.
 /// A company's own, fully designed page in one Business magazine issue. The design is the Edit Studio's JSON
 /// (lib/businessPageDesign.ts), checked on the server before it is saved.
 model BusinessMagazinePage {

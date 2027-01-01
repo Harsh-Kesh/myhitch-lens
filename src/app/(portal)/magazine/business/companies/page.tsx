@@ -27,11 +27,6 @@ export default async function CompanyMagazinesStaffPage() {
             ? "Magazines that Lens Business companies make themselves. MYHitch approves each issue in NexBoard, then the company publishes it. You can take a published issue down here."
             : "Magazines that Lens Business companies make themselves. Approve each issue or send it back; the company publishes it."
         }
-        actions={
-          <Link href="/magazine/business" className="text-[13px] font-semibold text-primary hover:underline">
-            ← Business Magazine
-          </Link>
-        }
       />
       {!rows.length ? (
         <EmptyState text="No company has sent an issue of its own magazine yet." />

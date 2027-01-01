@@ -5,7 +5,7 @@ import { getOwnStudio } from "@/lib/companyMagazine";
 
 import { OwnMagazineStudio } from "./OwnMagazineStudio";
 
-export const metadata = { title: "My Magazine studio | MYHitch Lens" };
+export const metadata = { title: "Magazine Studio | MYHitch Lens" };
 
 /** One issue of the company's own magazine, in the studio. */
 export default async function OwnMagazineIssuePage({ params }: { params: Promise<{ month: string }> }) {

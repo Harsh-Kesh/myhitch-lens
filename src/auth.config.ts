@@ -71,7 +71,7 @@ const ROLE_RULES: { prefix: string; roles: UserRole[] }[] = [
   // not something company editors touch.
   { prefix: "/exchange", roles: ["author", "admin"] },
   // Company accounts: the company dashboard (team, seats, review) and the Lens
-  // Business magazine page studio. Sub-accounts are "corporate", but an author
+  // Business Magazine Studio. Sub-accounts are "corporate", but an author
   // or reader can own a company too, set up from their own Lens Business plan
   // or through the MYHitch hub. The pages and their actions check membership
   // (company/actions.ts, lib/businessMagazine.ts); staff have no company.

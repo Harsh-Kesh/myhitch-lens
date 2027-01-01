@@ -59,13 +59,13 @@ interface NavLink {
   showQueueCount?: boolean;
   /** Only shown when the plan includes the Exchange Hub (sponsored articles). */
   needsExchange?: boolean;
-  /** Only shown to company members and Lens Business subscribers (lib/businessMagazine.ts showsMagazineStudio). */
+  /** Only shown to company members and Lens Business subscribers (lib/businessMagazine.ts businessNavFor). */
   needsMagazineStudio?: boolean;
   /** Only shown to company members (an author or reader can own a company too). */
   needsCompany?: boolean;
   /** For a company team member ("corporate"), only when the owner gave them the team analytics. */
   corporateNeedsAnalytics?: boolean;
-  /** For a company team member ("corporate"), only when they look after the Business magazine page. */
+  /** For a company team member ("corporate"), only when they look after the company's magazine. */
   corporateNeedsMagazineStudio?: boolean;
   /** Only shown when MYHitch NexBoard has turned Lens Academic on for the account. */
   needsAcademic?: boolean;
@@ -110,19 +110,10 @@ const NAV_LINKS: NavLink[] = [
     roles: ["corporate", "author", "reader"],
     needsCompany: true,
   },
-  // Lens Business: the company's own page in the monthly Business magazine (lib/businessMagazine.ts)
-  {
-    href: "/company/magazine-page",
-    label: "Magazine Page Studio",
-    icon: <PencilIcon className={navIcon} />,
-    group: "Dashboard",
-    roles: ["corporate", "author", "reader"],
-    needsMagazineStudio: true,
-  },
   // Lens Business: the company's own monthly magazine (lib/companyMagazine.ts)
   {
     href: "/company/magazine",
-    label: "My Magazine",
+    label: "Magazine Studio",
     icon: <BookIcon className={navIcon} />,
     group: "Dashboard",
     roles: ["corporate", "author", "reader"],
@@ -181,8 +172,8 @@ const NAV_LINKS: NavLink[] = [
     roles: ["author"],
     students: "hide",
   },
-  // Also where a company's Business magazine pages sent to MYHitch are tracked, so team members who look after the
-  // magazine page get it too.
+  // Also where a company's magazine issues sent to MYHitch are tracked, so team members who look after the magazine
+  // get it too.
   {
     href: "/submit-article",
     label: "Submit Article",
@@ -235,13 +226,6 @@ const NAV_LINKS: NavLink[] = [
     href: "/magazine",
     label: "Magazine Curation",
     icon: <BookIcon className={navIcon} />,
-    group: "Editorial",
-    roles: ["editor", "admin"],
-  },
-  {
-    href: "/magazine/business",
-    label: "Business Magazine",
-    icon: <BriefcaseIcon className={navIcon} />,
     group: "Editorial",
     roles: ["editor", "admin"],
   },
@@ -451,7 +435,7 @@ export function PortalShell({
   role: UserRole;
   /** False when the user's plan has no Exchange Hub (sponsored articles). */
   showExchange?: boolean;
-  /** True for company members and Lens Business subscribers: the Business magazine page studio. */
+  /** True for company members and Lens Business subscribers: the Magazine Studio. */
   showMagazineStudio?: boolean;
   /** True for company members: the Company Dashboard (team, seats and the company's review queue). */
   showCompany?: boolean;

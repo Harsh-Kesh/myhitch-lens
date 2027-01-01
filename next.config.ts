@@ -23,6 +23,14 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Reads Word files with Node APIs; keep it out of the bundle.
   serverExternalPackages: ["mammoth"],
+  // The Business magazine all companies shared is gone; its old addresses lead to companies' own magazines.
+  async redirects() {
+    return [
+      { source: "/company/magazine-page", destination: "/company/magazine", permanent: false },
+      { source: "/magazine/business", destination: "/magazine/business/companies", permanent: false },
+      { source: "/issues/business/:path*", destination: "/issues/companies", permanent: false },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

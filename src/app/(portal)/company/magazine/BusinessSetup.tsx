@@ -11,7 +11,7 @@ import { setUpMagazineBusiness } from "./actions";
 
 /**
  * One step for a Lens Business subscriber who has no company yet (they bought Business from their own dashboard):
- * name the business their magazine page belongs to, then go on to the Edit Studio.
+ * name the business their magazine belongs to, then go on to the Magazine Studio.
  */
 export function BusinessSetup({ suggestedName, compact = false }: { suggestedName: string; compact?: boolean }) {
   const router = useRouter();
@@ -25,7 +25,7 @@ export function BusinessSetup({ suggestedName, compact = false }: { suggestedNam
     startTransition(async () => {
       const res = await setUpMagazineBusiness(name);
       if ("error" in res) return setError(res.error);
-      router.push("/company/magazine-page");
+      router.push("/company/magazine");
       router.refresh();
     });
   }
@@ -33,12 +33,12 @@ export function BusinessSetup({ suggestedName, compact = false }: { suggestedNam
   return (
     <form onSubmit={submit} className={cn("flex flex-col gap-2", !compact && "mx-auto max-w-[460px]")}>
       <label className="flex flex-col gap-1 text-left">
-        <span className="text-[11px] font-semibold text-text-muted uppercase">Your business&apos;s name (shown on your page)</span>
+        <span className="text-[11px] font-semibold text-text-muted uppercase">Your business&apos;s name (shown in your magazine)</span>
         <input className={formControlSm} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Harbour Logistics" required />
       </label>
       {error && <span className="text-[12px] text-danger">{error}</span>}
       <Button type="submit" size="sm" disabled={isPending || name.trim().length < 2} className="self-start">
-        {isPending ? "Setting up…" : "Set up my magazine page"}
+        {isPending ? "Setting up…" : "Set up my magazine"}
       </Button>
       <span className="text-[11.5px] text-text-muted">Your author account, articles and earnings stay exactly as they are.</span>
     </form>

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 
@@ -10,19 +9,16 @@ import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { formLabel } from "@/components/ui/Form";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import type { BusinessPageStatus } from "@/generated/prisma/client";
-import type { StudioState } from "@/lib/businessMagazine";
 import {
   BLOCK_GROUPS,
   BLOCK_LABELS,
   copyPage,
   FREE_TYPES,
   MAX_BLOCKS,
-  MAX_PAGES,
   newBlock,
   newBlockId,
   newFreeBlock,
   PAGE_WIDTH,
-  pagesProblems,
   TEMPLATES,
   type Block,
   type BlockType,
@@ -32,7 +28,6 @@ import {
 import { applyFix } from "@/lib/businessPageText";
 import { cn } from "@/lib/cn";
 
-import { saveMagazinePage, sendMagazinePage, withdrawMagazinePage } from "./actions";
 import { StudioAiPanel } from "./StudioAi";
 import { BlockEditor, BoxEditor, Choice, IconBtn, StyleEditor, TemplatePicker, WIDTH_OPTIONS } from "./StudioEditors";
 
@@ -41,10 +36,7 @@ type Status = BusinessPageStatus | "new";
 /** What saving or sending answers; `updatedAt` only where the caller keeps track of it. */
 export type StudioAnswer = { error: string } | { ok: true; pages?: PageDesign[]; status?: Status; notice?: string | null };
 
-/**
- * What the studio is editing. The same studio designs a company's pages in the shared Business magazine
- * (MagazineStudio below) and the issues of a company's own magazine (company/magazine/[month]/OwnMagazineStudio.tsx).
- */
+/** What the studio is editing: an issue of a company's own magazine ([month]/OwnMagazineStudio.tsx). */
 export interface StudioKit {
   title: string;
   subtitle: string;
@@ -55,7 +47,7 @@ export interface StudioKit {
   canEdit: boolean;
   lockedNote: string;
   page: { pages: PageDesign[]; status: Status; reviewNote: string | null; updatedAt: string | null };
-  /** Words for a status, where they differ from the shared magazine's. */
+  /** Words for a status, where they differ from the studio's own. */
   statusText?: Partial<Record<Status, { label?: string; help?: string }>>;
   save: (pages: PageDesign[]) => Promise<StudioAnswer>;
   send: (pages: PageDesign[]) => Promise<StudioAnswer>;
@@ -203,59 +195,6 @@ function measureOnPage(id: string, type: BlockType): FreePos | null {
 }
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-
-/** A company's own pages in the shared monthly Business magazine. */
-export function MagazineStudio({ state }: { state: StudioState }) {
-  const { access, page, history, lastPages } = state;
-  return (
-    <PageStudio
-      kit={{
-        title: "Magazine Page Studio",
-        subtitle: `Your own pages in the ${page.label} MYHitch Lens Business magazine: up to ${MAX_PAGES}, designed any way you like. MYHitch approves them before the issue is released.`,
-        orgName: access.orgName,
-        maxPages: MAX_PAGES,
-        backupKey: `lens-business-page:${access.orgId}:${page.month}`,
-        canEdit: access.canEdit,
-        lockedNote: "You can see your company's pages here. They can be changed while your company is on Lens Business.",
-        page,
-        save: saveMagazinePage,
-        send: sendMagazinePage,
-        withdraw: withdrawMagazinePage,
-        sentMessage: (n) => (n === 1 ? "Sent to MYHitch for review." : `Your ${n} pages were sent to MYHitch for review.`),
-        problems: pagesProblems,
-        templates: () => TEMPLATES,
-        top: access.onBusiness && (
-          <p className="mb-4 rounded-lg border border-line bg-bg-secondary px-4 py-3 text-[13px] text-text-muted">
-            These pages go in the magazine all companies share, so each company has up to {MAX_PAGES}. Want more?{" "}
-            <Link href="/company/magazine" className="font-semibold text-primary hover:underline">
-              Make your own magazine, with no page limit →
-            </Link>
-          </p>
-        ),
-        last: lastPages ? { pages: lastPages, label: history[0]?.label ?? "your last issue" } : null,
-        below: history.length > 0 && (
-          <div className={cn(dashCard, "mt-2 p-4 max-[480px]:p-4")}>
-            <p className={dashHeading}>Your earlier issues</p>
-            <ul className="flex flex-col gap-1.5">
-              {history.map((h) => (
-                <li key={h.month} className="flex items-center justify-between gap-3">
-                  <span className="text-text-main">{h.label}</span>
-                  {h.released && h.status === "approved" ? (
-                    <Link href={`/issues/business/${h.month}`} className="font-semibold text-primary hover:underline">
-                      Read the issue
-                    </Link>
-                  ) : (
-                    <span className="text-text-muted">{h.released ? "Not in the issue" : STATUS[h.status].label}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
-      }}
-    />
-  );
-}
 
 export function PageStudio({ kit }: { kit: StudioKit }) {
   const router = useRouter();

@@ -19,7 +19,7 @@ import { ISSUE_STATE } from "./status";
 const STEPS = [
   ["Design", "Make the cover and your pages here, or upload a design you already have (PDF or pictures)."],
   ["Save", "Save whenever you like and come back to it later."],
-  ["Send to MYHitch", "MYHitch checks the issue, the same way as your pages in the Business magazine."],
+  ["Send to MYHitch", "MYHitch checks the issue and approves it, or tells you what to change."],
   ["Publish", "Once it's approved, you publish it. Change it later and the new version is checked again first."],
 ];
 
@@ -77,7 +77,7 @@ export function MagazineHome({ state, subtitle }: { state: OwnMagazineState; sub
   return (
     <>
       <ViewHeader
-        title={magazine?.name ?? "My Magazine"}
+        title={magazine?.name ?? "Magazine Studio"}
         subtitle={subtitle}
         actions={
           magazine && access.canEdit && !renaming ? (

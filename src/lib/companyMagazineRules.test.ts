@@ -6,12 +6,12 @@ import { copyIssue, issueProblems, issueState, magazineFooter, MAX_OWN_PAGES, mo
 
 const own = (u: string) => u.startsWith("/uploads/");
 
-test("an issue can have far more than the shared magazine's four pages, and they survive saving", () => {
+test("an issue can have many pages, and they survive saving", () => {
   const pages = Array.from({ length: 120 }, (_, i) => uploadedPage(`/uploads/p${i}.jpg`, `Page ${i}`));
   const parsed = parsePages(JSON.parse(JSON.stringify(pages)), own, MAX_OWN_PAGES);
   assert.equal(parsed.length, 120);
   assert.deepEqual(parsed, pages);
-  assert.equal(parsePages(pages, own).length, 4);
+  assert.equal(parsePages(pages, own, 4).length, 4);
 });
 
 test("an uploaded page fills the sheet, and only then does the footer strip go", () => {
@@ -65,7 +65,7 @@ test("what stops an issue being sent names the page", () => {
 test("starters and copies", () => {
   const start = starterIssue("ABC Monthly");
   assert.equal(start.length, 2);
-  for (const t of COVER_TEMPLATES) assert.equal(parsePages([t.build("ABC")], own)[0].blocks.length, t.build("ABC").blocks.length);
+  for (const t of COVER_TEMPLATES) assert.equal(parsePages([t.build("ABC")], own, 1)[0].blocks.length, t.build("ABC").blocks.length);
   const copy = copyIssue(start);
   assert.notEqual(copy[0].blocks[0].id, start[0].blocks[0].id);
 });

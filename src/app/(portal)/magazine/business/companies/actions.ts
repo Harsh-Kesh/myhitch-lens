@@ -15,7 +15,7 @@ async function staff() {
 }
 
 function refresh() {
-  revalidatePath("/magazine/business", "layout");
+  revalidatePath("/magazine/business/companies", "layout");
   revalidatePath("/company/magazine", "layout");
   revalidatePath("/issues/companies", "layout");
 }

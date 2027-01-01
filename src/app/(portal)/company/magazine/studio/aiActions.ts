@@ -21,8 +21,8 @@ import { generateSocialPosts, type SocialPosts } from "@/lib/socialPosts";
 import { checkWriting, MIN_CHECK_WORDS, type WritingCheckResult } from "@/lib/writingCheck";
 
 /**
- * The Magazine Page Studio's AI tools, for the people who can edit the company's page (the owner, and team members
- * the owner gave the magazine page) while the company is on Lens Business. They use the same Anthropic account and
+ * The Magazine Studio's AI tools, for the people who can edit the company's magazine (the owner, and team members
+ * the owner gave the magazine) while the company is on Lens Business. They use the same Anthropic account and
  * the same per-person daily limits as the authors' AI tools. Every result is a suggestion: nothing is saved here.
  */
 
@@ -31,12 +31,12 @@ type Fail = { error: string };
 async function editor(): Promise<{ userId: string; orgName: string } | Fail> {
   const session = await auth();
   if (!session?.user) return { error: "Please sign in again." };
-  if (session.user.role === "editor" || session.user.role === "admin") return { error: "Lens staff accounts don't have a company page." };
+  if (session.user.role === "editor" || session.user.role === "admin") return { error: "Lens staff accounts don't have a company magazine." };
   if (await isSuspended(session.user.id)) return { error: "Your account is suspended." };
   const access = await studioAccess(session.user.id);
   if (!access) return { error: "You're not part of a company." };
-  if (!access.onBusiness) return { error: "The AI tools for your magazine page are part of Lens Business." };
-  if (!access.canEdit) return { error: "Your company's owner hasn't given you the magazine page." };
+  if (!access.onBusiness) return { error: "The AI tools for your magazine are part of Lens Business." };
+  if (!access.canEdit) return { error: "Your company's owner hasn't given you the magazine." };
   return { userId: session.user.id, orgName: access.orgName };
 }
 

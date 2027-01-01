@@ -210,28 +210,27 @@ test("a free block keeps a position on the page, kept within sensible bounds", (
 
 // ---- Several pages in one issue ----
 
-import { copyPage, MAX_PAGES, pagesProblems, parsePages, storedPages } from "./businessPageDesign";
+import { copyPage, pagesProblems, parsePages } from "./businessPageDesign";
 
 test("a page saved before several pages were allowed reads as one page", () => {
   const old = starterDesign("Acme");
-  const pages = parsePages(old, own);
+  const pages = parsePages(old, own, 10);
   assert.equal(pages.length, 1);
   assert.deepEqual(pages[0], parseDesign(old, own));
 });
 
-test("pages come stored as { pages } or sent as a list, and there are at most MAX_PAGES", () => {
+test("pages come stored as { pages } or sent as a list, and there are at most as many as allowed", () => {
   const one = starterDesign("Acme");
   const six = Array.from({ length: 6 }, () => one);
-  assert.equal(parsePages(six, own).length, MAX_PAGES);
-  assert.equal(parsePages({ pages: six }, own).length, MAX_PAGES);
-  assert.equal(parsePages(storedPages(parsePages([one, one], own)), own).length, 2);
-  assert.equal(storedPages(parsePages(six, own)).pages.length, MAX_PAGES);
+  assert.equal(parsePages(six, own, 4).length, 4);
+  assert.equal(parsePages({ pages: six }, own, 4).length, 4);
+  assert.equal(parsePages({ pages: parsePages([one, one], own, 4) }, own, 4).length, 2);
 });
 
 test("an empty list still gives one page, and junk pages become blank ones", () => {
-  assert.equal(parsePages([], own).length, 1);
-  assert.equal(parsePages({ pages: [] }, own).length, 1);
-  const pages = parsePages([42, null], own);
+  assert.equal(parsePages([], own, 10).length, 1);
+  assert.equal(parsePages({ pages: [] }, own, 10).length, 1);
+  const pages = parsePages([42, null], own, 10);
   assert.equal(pages.length, 2);
   assert.deepEqual(pages[1].blocks, []);
 });

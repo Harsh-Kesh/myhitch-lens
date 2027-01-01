@@ -64,8 +64,7 @@ export const PRICING_TEXT: Record<PlanCode, { desc: string; lead?: string; featu
     desc: "For companies, organisations and media publishers.",
     lead: "Everything in Professional, plus:",
     features: [
-      "Up to 4 pages of your own in the monthly Business magazine, designed by you in the Edit Studio",
-      "Your own monthly magazine: a cover and as many pages as you like, published after MYHitch's check",
+      "Your own monthly magazine, designed by you in the Magazine Studio: a cover and as many pages as you like",
       "Up to 4 magazine pages per article",
       "Branded company or organisation profile",
       "5 user accounts included, then AU$5 per extra user a month",

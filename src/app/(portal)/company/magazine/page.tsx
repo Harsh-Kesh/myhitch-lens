@@ -7,15 +7,15 @@ import { ViewHeader } from "@/components/ui/ViewHeader";
 import { businessSetupFor } from "@/lib/businessMagazine";
 import { getOwnMagazine } from "@/lib/companyMagazine";
 
-import { BusinessSetup } from "../magazine-page/BusinessSetup";
+import { BusinessSetup } from "./BusinessSetup";
 import { MagazineHome } from "./MagazineHome";
 
-export const metadata = { title: "My Magazine | MYHitch Lens" };
+export const metadata = { title: "Magazine Studio | MYHitch Lens" };
 
 const SUBTITLE = "Your company's own magazine: one issue a month, with as many pages as you like.";
 
 /** A Lens Business company's own magazine: its name, and every issue with where it is. */
-export default async function MyMagazinePage() {
+export default async function MagazineStudioPage() {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
   const state = await getOwnMagazine(session.user.id);
@@ -25,7 +25,7 @@ export default async function MyMagazinePage() {
     if (!setup) redirect("/author-dashboard");
     return (
       <>
-        <ViewHeader title="My Magazine" subtitle={SUBTITLE} />
+        <ViewHeader title="Magazine Studio" subtitle={SUBTITLE} />
         <div className="rounded-xl border border-line bg-bg-secondary p-8 text-center max-[480px]:p-5">
           <p className="font-heading text-[17px] font-bold text-text-main">Set up your business first</p>
           <p className="mx-auto mt-2 mb-5 max-w-[540px] text-[13.5px] text-text-muted">Your magazine belongs to your business. Tell us its name, then you can start the first issue.</p>
@@ -40,7 +40,7 @@ export default async function MyMagazinePage() {
   if (!state.access.onBusiness && !state.issues.length) {
     return (
       <>
-        <ViewHeader title="My Magazine" subtitle={SUBTITLE} />
+        <ViewHeader title="Magazine Studio" subtitle={SUBTITLE} />
         <div className="rounded-xl border border-dashed border-line bg-bg-secondary p-10 text-center">
           <p className="font-heading text-[17px] font-bold text-text-main">Part of Lens Business</p>
           <p className="mx-auto mt-2 max-w-[520px] text-[13.5px] text-text-muted">

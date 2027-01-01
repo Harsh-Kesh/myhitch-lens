@@ -18,7 +18,7 @@ import {
 } from "@/lib/businessPageDesign";
 
 /**
- * One page of the MYHitch Lens Business magazine, drawn from its design. It is laid out on an A4 sheet
+ * One page of a company's own magazine, drawn from its design. It is laid out on an A4 sheet
  * (PAGE_WIDTH x PAGE_HEIGHT) on a 12-column grid and scaled to the width it is given, so the studio preview,
  * MYHitch's review and the reader all show exactly the same page.
  *
@@ -69,7 +69,7 @@ interface CanvasProps {
   /** Shown in the page's footer strip. */
   orgName: string;
   pageNumber?: number;
-  /** The strip at the foot of the page: the shared magazine's by default, other words, or none (null). */
+  /** The strip at the foot of the page: Lens's own by default, other words, or none (null). */
   footer?: { left: string; right: string } | null;
   editing?: boolean;
   selectedId?: string | null;

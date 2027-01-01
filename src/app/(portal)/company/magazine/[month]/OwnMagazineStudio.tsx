@@ -12,11 +12,11 @@ import { cn } from "@/lib/cn";
 import type { OwnStudioState, SavedIssue } from "@/lib/companyMagazine";
 import { issueProblems, magazineFooter, MAX_OWN_PAGES, MAX_TITLE, pageName } from "@/lib/companyMagazineRules";
 
-import { PageStudio, type StudioAnswer } from "../../magazine-page/MagazineStudio";
+import { PageStudio, type StudioAnswer } from "../studio/PageStudio";
 import { publishMagazineIssue, withdrawMagazineIssue } from "../actions";
 import { UploadPages } from "./UploadPages";
 
-/** The studio for one issue of the company's own magazine: the same page editor as the shared magazine's, plus a cover, a title, uploads and publishing. */
+/** The studio for one issue of the company's own magazine: the page editor, plus a cover, a title, uploads and publishing. */
 export function OwnMagazineStudio({ state }: { state: OwnStudioState }) {
   const router = useRouter();
   const { access, magazine, issue, last } = state;

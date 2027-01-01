@@ -7,7 +7,7 @@ import type { PageCopy } from "@/lib/businessPageDraft";
 import { languageLabel } from "@/lib/translationLanguages";
 
 /**
- * AI helpers for a company's page in the Lens Business magazine (the Magazine Page Studio). Everything here only
+ * AI helpers for a page of a company's own magazine (the Magazine Studio). Everything here only
  * suggests: the studio shows the result and the company chooses to use it, and nothing is saved until they save.
  * Rewrites, the writing check, image descriptions and social posts reuse the article tools (lib/rewrite.ts,
  * lib/writingCheck.ts, lib/imageText.ts, lib/socialPosts.ts).
@@ -87,7 +87,7 @@ const COPY_SCHEMA = {
   additionalProperties: false,
 };
 
-const COPY_SYSTEM = `You write the words for a company's own page in the MYHitch Lens Business magazine, a monthly magazine read by professionals in Australia. The company gives you a brief; you write the page's copy, which the company will then edit and design.
+const COPY_SYSTEM = `You write the words for a page in a company's own monthly magazine, published on MYHitch Lens and read by professionals in Australia. The company gives you a brief; you write the page's copy, which the company will then edit and design.
 
 Everything must fit on one printed page, so keep to these lengths:
 - "label": a short kicker above the headline, 1-3 words (for example the industry or "Company profile").
@@ -223,7 +223,7 @@ const CHECK_SCHEMA = {
   additionalProperties: false,
 };
 
-const CHECK_SYSTEM = `You check a company's page for the MYHitch Lens Business magazine before the company sends it to MYHitch's editors. It is a paid company page, so promoting the company is expected and fine. You give the company a heads-up; MYHitch's editors make the decision.
+const CHECK_SYSTEM = `You check a page of a company's own magazine, published on MYHitch Lens, before the company sends it to MYHitch's editors. It is a paid company page, so promoting the company is expected and fine. You give the company a heads-up; MYHitch's editors make the decision.
 
 Flag only real problems of these kinds:
 - unsupported_claim: claims that need proof the page doesn't give: "the best", "number one", "Australia's leading", guaranteed results, statistics or awards with no source.

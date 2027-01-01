@@ -394,7 +394,7 @@ function SharePosts({ pages }: { pages: PageDesign[] }) {
             <p className="text-[12px] whitespace-pre-line text-text-main">{posts[key]}</p>
           </div>
         ))}
-      {posts && <p className="text-[11px] text-text-muted">Add the link to the magazine once your page is released.</p>}
+      {posts && <p className="text-[11px] text-text-muted">Add the link to your magazine once the issue is published.</p>}
     </>
   );
 }

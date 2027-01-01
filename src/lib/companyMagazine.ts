@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { Prisma, type BusinessPageStatus } from "@/generated/prisma/client";
 
-import { isMonth, isOwnImage, monthLabel, pageManagers, studioAccess, type Result, type StudioAccess } from "@/lib/businessMagazine";
+import { businessSetupFor, isMonth, isOwnImage, monthLabel, pageManagers, studioAccess, type Result, type StudioAccess } from "@/lib/businessMagazine";
 import { parsePages, type PageDesign } from "@/lib/businessPageDesign";
 import { pagePlainText } from "@/lib/businessPageText";
 import {
@@ -31,12 +31,11 @@ import { scanImages, storedReadings } from "@/lib/magazineImageScan";
 import { prisma } from "@/lib/prisma";
 
 /**
- * A Lens Business company's own magazine, apart from its pages in the shared Business magazine
- * (lib/businessMagazine.ts). One issue a month, as many pages as the company wants:
- *  - the people who look after the magazine page design the cover and the pages, or upload a design made elsewhere, and
+ * A Lens Business company's own magazine. One issue a month, as many pages as the company wants:
+ *  - the people who look after the magazine design the cover and the pages, or upload a design made elsewhere, and
  *    save as they go (/company/magazine);
- *  - they send the issue to MYHitch, which approves it or sends it back with a note, in the same place and the same way
- *    as the shared magazine's pages (NexBoard, lib/nexboardBusiness.ts, or Lens's editors when its switch is off);
+ *  - they send the issue to MYHitch, which approves it or sends it back with a note (NexBoard,
+ *    lib/nexboardBusiness.ts, or Lens's editors when its switch is off);
  *  - once it is approved they publish it, and readers find it at /issues/companies.
  * A published issue can be edited again: readers keep the approved version until the new one is approved and published.
  */
@@ -129,6 +128,43 @@ export async function getOwnMagazine(userId: string): Promise<OwnMagazineState |
     issues,
     startable: monthsToStart(thisMonth(), issues.map((i) => i.month)).map((month) => ({ month, label: monthLabel(month) })),
   };
+}
+
+export interface MagazineSummary {
+  onBusiness: boolean;
+  canEdit: boolean;
+  /** The magazine's name, once the company has started it. */
+  name: string | null;
+  /** Its newest issue and where that is. */
+  latest: { label: string; state: OwnIssueRow["state"] } | null;
+}
+
+/** What the dashboards show about the company's magazine; null for someone who doesn't look after it. */
+export async function magazineSummary(userId: string): Promise<MagazineSummary | null> {
+  const access = await studioAccess(userId);
+  if (!access?.allowed) return null;
+  const magazine = await prisma.companyMagazine.findUnique({
+    where: { orgId: access.orgId },
+    select: { name: true, issues: { orderBy: { month: "desc" }, take: 1, select: { month: true, status: true, reviewedAt: true, liveAt: true, takenDownAt: true } } },
+  });
+  const last = magazine?.issues[0];
+  return {
+    onBusiness: access.onBusiness,
+    canEdit: access.canEdit,
+    name: magazine?.name ?? null,
+    latest: last ? { label: monthLabel(last.month), state: issueState(last).state } : null,
+  };
+}
+
+/** The magazine card on the author dashboard and billing page: the magazine, the one-step company setup, or nothing. */
+export type MagazineCard = ({ kind: "magazine" } & MagazineSummary) | { kind: "setup"; suggestedName: string } | null;
+
+export async function magazineCard(userId: string): Promise<MagazineCard> {
+  const summary = await magazineSummary(userId);
+  if (summary) return summary.onBusiness ? { kind: "magazine", ...summary } : null;
+  // Null for someone already in a company.
+  const setup = await businessSetupFor(userId);
+  return setup ? { kind: "setup", suggestedName: setup.suggestedName } : null;
 }
 
 /** Starts the company's magazine, or renames it. Readers see a new name from the next issue MYHitch approves. */
@@ -378,7 +414,7 @@ export async function reviewIssue(staffId: string, id: string, decision: "approv
   const what = `the ${monthLabel(issue.month)} issue of ${issue.magazine.name}`;
   await tell(
     issue.magazine.orgId,
-    decision === "approve" ? `MYHitch approved ${what}. You can publish it now from My Magazine.` : `MYHitch asked for changes to ${what}${offline ? " and took it off the site" : ""}: ${text}`,
+    decision === "approve" ? `MYHitch approved ${what}. You can publish it now in the Magazine Studio.` : `MYHitch asked for changes to ${what}${offline ? " and took it off the site" : ""}: ${text}`,
   );
   return { ok: true };
 }

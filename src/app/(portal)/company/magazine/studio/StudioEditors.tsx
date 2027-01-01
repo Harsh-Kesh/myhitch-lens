@@ -25,7 +25,7 @@ import { cn } from "@/lib/cn";
 import { AiImageText, AiRewrite } from "./AiRewrite";
 
 /**
- * The panels of the Magazine Page Studio: one editor per block type, the box (layout) editor every block shares,
+ * The panels of the Magazine Studio: one editor per block type, the box (layout) editor every block shares,
  * the page style editor and the template picker. Plain controlled components: each hands its change back up.
  */
 

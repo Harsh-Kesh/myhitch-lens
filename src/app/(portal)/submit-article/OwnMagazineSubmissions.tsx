@@ -12,12 +12,12 @@ export function OwnMagazineSubmissions({ issues }: { issues: OwnIssueRow[] }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="own-magazine-submissions" className="font-heading text-[17px] font-bold text-text-main">
-            Your own magazine
+            Your magazine
           </h2>
-          <p className="text-[12.5px] text-text-muted">Issues your company sent to MYHitch from My Magazine.</p>
+          <p className="text-[12.5px] text-text-muted">Issues your company sent to MYHitch from the Magazine Studio.</p>
         </div>
         <Link href="/company/magazine" className="text-[13px] font-semibold text-primary hover:underline">
-          Open My Magazine
+          Open the Magazine Studio
         </Link>
       </div>
       <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-bg-secondary text-[13px]">

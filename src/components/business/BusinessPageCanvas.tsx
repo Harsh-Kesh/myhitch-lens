@@ -69,6 +69,8 @@ interface CanvasProps {
   /** Shown in the page's footer strip. */
   orgName: string;
   pageNumber?: number;
+  /** The strip at the foot of the page: the shared magazine's by default, other words, or none (null). */
+  footer?: { left: string; right: string } | null;
   editing?: boolean;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
@@ -79,7 +81,7 @@ interface CanvasProps {
   className?: string;
 }
 
-export function BusinessPageCanvas({ design, orgName, pageNumber, editing, selectedId, onSelect, onInlineEdit, onFreeChange, onOverflow, className }: CanvasProps) {
+export function BusinessPageCanvas({ design, orgName, pageNumber, footer, editing, selectedId, onSelect, onInlineEdit, onFreeChange, onOverflow, className }: CanvasProps) {
   const outer = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -231,28 +233,30 @@ export function BusinessPageCanvas({ design, orgName, pageNumber, editing, selec
         {editing && guides.x && <div style={{ position: "absolute", top: 0, bottom: 0, left: PAGE_WIDTH / 2, width: 1, background: "#ff3ea5", pointerEvents: "none" }} />}
         {editing && guides.y && <div style={{ position: "absolute", left: 0, right: 0, top: (PAGE_HEIGHT - FOOTER_H) / 2, height: 1, background: "#ff3ea5", pointerEvents: "none" }} />}
 
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: FOOTER_H,
-            padding: `0 ${pad}px`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            fontSize: 11,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            borderTop: `1px solid ${withAlpha(theme.text, 0.15)}`,
-            color: withAlpha(theme.text, 0.7),
-            background: theme.backgroundImage ? withAlpha(theme.background, 0.6) : "transparent",
-          }}
-        >
-          <span>{orgName}</span>
-          <span>MYHitch Lens Business{pageNumber ? ` · ${pageNumber}` : ""}</span>
-        </div>
+        {footer !== null && (
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: FOOTER_H,
+              padding: `0 ${pad}px`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              fontSize: 11,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              borderTop: `1px solid ${withAlpha(theme.text, 0.15)}`,
+              color: withAlpha(theme.text, 0.7),
+              background: theme.backgroundImage ? withAlpha(theme.background, 0.6) : "transparent",
+            }}
+          >
+            <span>{footer ? footer.left : orgName}</span>
+            <span>{footer ? footer.right : `MYHitch Lens Business${pageNumber ? ` · ${pageNumber}` : ""}`}</span>
+          </div>
+        )}
       </div>
     </div>
   );

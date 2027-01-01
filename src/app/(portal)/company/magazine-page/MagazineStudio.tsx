@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 
 import { BusinessPageCanvas, type InlineField } from "@/components/business/BusinessPageCanvas";
 import { Button } from "@/components/ui/Button";
 import { dashCard, dashHeading } from "@/components/ui/DashboardKit";
 import { formLabel } from "@/components/ui/Form";
 import { ViewHeader } from "@/components/ui/ViewHeader";
+import type { BusinessPageStatus } from "@/generated/prisma/client";
 import type { StudioState } from "@/lib/businessMagazine";
 import {
   BLOCK_GROUPS,
@@ -22,6 +23,7 @@ import {
   newFreeBlock,
   PAGE_WIDTH,
   pagesProblems,
+  TEMPLATES,
   type Block,
   type BlockType,
   type FreePos,
@@ -34,7 +36,50 @@ import { saveMagazinePage, sendMagazinePage, withdrawMagazinePage } from "./acti
 import { StudioAiPanel } from "./StudioAi";
 import { BlockEditor, BoxEditor, Choice, IconBtn, StyleEditor, TemplatePicker, WIDTH_OPTIONS } from "./StudioEditors";
 
-type Status = StudioState["page"]["status"];
+type Status = BusinessPageStatus | "new";
+
+/** What saving or sending answers; `updatedAt` only where the caller keeps track of it. */
+export type StudioAnswer = { error: string } | { ok: true; pages?: PageDesign[]; status?: Status; notice?: string | null };
+
+/**
+ * What the studio is editing. The same studio designs a company's pages in the shared Business magazine
+ * (MagazineStudio below) and the issues of a company's own magazine (company/magazine/[month]/OwnMagazineStudio.tsx).
+ */
+export interface StudioKit {
+  title: string;
+  subtitle: string;
+  orgName: string;
+  maxPages: number;
+  /** Names the copy of unsaved work kept in this browser. */
+  backupKey: string;
+  canEdit: boolean;
+  lockedNote: string;
+  page: { pages: PageDesign[]; status: Status; reviewNote: string | null; updatedAt: string | null };
+  /** Words for a status, where they differ from the shared magazine's. */
+  statusText?: Partial<Record<Status, { label?: string; help?: string }>>;
+  save: (pages: PageDesign[]) => Promise<StudioAnswer>;
+  send: (pages: PageDesign[]) => Promise<StudioAnswer>;
+  withdraw: () => Promise<StudioAnswer>;
+  sentMessage: (count: number) => string;
+  problems: (pages: PageDesign[]) => string[];
+  /** Also say above the studio why it can't be sent yet; with many pages the list under the page is easy to miss. */
+  problemsOnTop?: boolean;
+  /** Something other than the pages has unsaved changes (the issue's title). */
+  extraDirty?: boolean;
+  /** "Cover" for the first page of a magazine; its number when left out. */
+  pageName?: (i: number) => string;
+  footer?: (page: PageDesign, i: number) => { left: string; right: string } | null;
+  templates: (cur: number) => typeof TEMPLATES;
+  last: { pages: PageDesign[]; label: string } | null;
+  /** More buttons beside "Send to MYHitch". */
+  actions?: (s: { status: Status; dirty: boolean; pending: boolean; run: (action: () => Promise<StudioAnswer>, done: string) => void }) => ReactNode;
+  /** Shown above the studio. */
+  top?: ReactNode;
+  /** The "Upload" tab: pages made from a file go in through `place`. */
+  upload?: (s: { cur: number; count: number; place: (pages: PageDesign[], where: "after" | "replace" | "all") => void }) => ReactNode;
+  /** Shown under the page. */
+  below?: ReactNode;
+}
 
 const STATUS: Record<Status, { label: string; tone: string; help: string }> = {
   new: { label: "Not started", tone: "bg-bg-tertiary text-text-muted", help: "Design your page, save it, then send it to MYHitch." },
@@ -123,12 +168,12 @@ const isPage = (d: unknown): d is PageDesign =>
   !!d && typeof d === "object" && Array.isArray((d as PageDesign).blocks) && typeof (d as PageDesign).theme === "object";
 
 /** A backup of unsaved pages; one kept before companies could have several pages is a single design. */
-function parseBackup(raw: string | null): { pages: PageDesign[]; at: number } | null {
+function parseBackup(raw: string | null, max: number): { pages: PageDesign[]; at: number } | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as { pages?: unknown; design?: unknown; at?: number };
     if (typeof v.at !== "number") return null;
-    const pages: unknown[] = Array.isArray(v.pages) ? v.pages.slice(0, MAX_PAGES) : [v.design];
+    const pages: unknown[] = Array.isArray(v.pages) ? v.pages.slice(0, max) : [v.design];
     if (!pages.length || !pages.every(isPage)) return null;
     return { pages: pages as PageDesign[], at: v.at };
   } catch {
@@ -159,37 +204,86 @@ function measureOnPage(id: string, type: BlockType): FreePos | null {
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
+/** A company's own pages in the shared monthly Business magazine. */
 export function MagazineStudio({ state }: { state: StudioState }) {
-  const router = useRouter();
   const { access, page, history, lastPages } = state;
+  return (
+    <PageStudio
+      kit={{
+        title: "Magazine Page Studio",
+        subtitle: `Your own pages in the ${page.label} MYHitch Lens Business magazine: up to ${MAX_PAGES}, designed any way you like. MYHitch approves them before the issue is released.`,
+        orgName: access.orgName,
+        maxPages: MAX_PAGES,
+        backupKey: `lens-business-page:${access.orgId}:${page.month}`,
+        canEdit: access.canEdit,
+        lockedNote: "You can see your company's pages here. They can be changed while your company is on Lens Business.",
+        page,
+        save: saveMagazinePage,
+        send: sendMagazinePage,
+        withdraw: withdrawMagazinePage,
+        sentMessage: (n) => (n === 1 ? "Sent to MYHitch for review." : `Your ${n} pages were sent to MYHitch for review.`),
+        problems: pagesProblems,
+        templates: () => TEMPLATES,
+        last: lastPages ? { pages: lastPages, label: history[0]?.label ?? "your last issue" } : null,
+        below: history.length > 0 && (
+          <div className={cn(dashCard, "mt-2 p-4 max-[480px]:p-4")}>
+            <p className={dashHeading}>Your earlier issues</p>
+            <ul className="flex flex-col gap-1.5">
+              {history.map((h) => (
+                <li key={h.month} className="flex items-center justify-between gap-3">
+                  <span className="text-text-main">{h.label}</span>
+                  {h.released && h.status === "approved" ? (
+                    <Link href={`/issues/business/${h.month}`} className="font-semibold text-primary hover:underline">
+                      Read the issue
+                    </Link>
+                  ) : (
+                    <span className="text-text-muted">{h.released ? "Not in the issue" : STATUS[h.status].label}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ),
+      }}
+    />
+  );
+}
+
+export function PageStudio({ kit }: { kit: StudioKit }) {
+  const router = useRouter();
+  const { page, maxPages, backupKey } = kit;
   const [hist, dispatch] = useReducer(historyReducer, { pages: page.pages, cur: 0, past: [], future: [], key: null, at: 0 });
   const { pages, cur } = hist;
   const design = pages[cur];
   const [saved, setSaved] = useState<string>(() => JSON.stringify(page.pages));
-  const [status, setStatus] = useState<Status>(page.status);
+  // The status this studio's last action gave, until the server's own (a decision by MYHitch, say) replaces it.
+  const stamp = `${page.status}:${page.updatedAt}`;
+  const [acted, setActed] = useState<{ status: Status; stamp: string } | null>(null);
+  const status = acted && acted.stamp === stamp ? acted.status : page.status;
   const [selected, setSelected] = useState<string | null>(page.pages[0]?.blocks[0]?.id ?? null);
-  const [tab, setTab] = useState<"blocks" | "style" | "templates" | "ai">("blocks");
+  const [tab, setTab] = useState<"blocks" | "style" | "templates" | "upload" | "ai">("blocks");
   const [blockTab, setBlockTab] = useState<"content" | "box">("content");
   const [showAdd, setShowAdd] = useState(false);
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState<"fit" | "large">("fit");
   const [overflow, setOverflow] = useState(false);
   const [drag, setDrag] = useState<{ id: string; over: number | null } | null>(null);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // A "done" message goes once the status it speaks of has moved on (MYHitch answered).
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; status?: Status } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const dirty = JSON.stringify(pages) !== saved;
+  const pagesDirty = useMemo(() => JSON.stringify(pages) !== saved, [pages, saved]);
+  const dirty = pagesDirty || !!kit.extraDirty;
   // Pages never saved (the starter design) can be saved as they are.
   const canSave = dirty || status === "new";
-  const problems = useMemo(() => pagesProblems(pages), [pages]);
-  const editable = access.canEdit;
+  const problems = kit.problems(pages);
+  const editable = kit.canEdit;
   const editing = editable && !preview;
 
   // ---- Backup of unsaved work ----
-  const backupKey = `lens-business-page:${access.orgId}:${page.month}`;
   const openedRaw = useSyncExternalStore(noSubscribe, () => readOpenedBackup(backupKey), () => null);
   const [backupHandled, setBackupHandled] = useState(false);
-  const backup = useMemo(() => parseBackup(openedRaw), [openedRaw]);
+  const backup = useMemo(() => parseBackup(openedRaw, maxPages), [openedRaw, maxPages]);
   const offerRestore =
     editable &&
     !backupHandled &&
@@ -202,12 +296,12 @@ export function MagazineStudio({ state }: { state: StudioState }) {
     if (!editable || offerRestore) return;
     const t = window.setTimeout(() => {
       try {
-        if (dirty) window.localStorage.setItem(backupKey, JSON.stringify({ pages, at: Date.now() }));
+        if (pagesDirty) window.localStorage.setItem(backupKey, JSON.stringify({ pages, at: Date.now() }));
         else window.localStorage.removeItem(backupKey);
       } catch {}
     }, 600);
     return () => window.clearTimeout(t);
-  }, [pages, dirty, editable, backupKey, offerRestore]);
+  }, [pages, pagesDirty, editable, backupKey, offerRestore]);
 
   // Don't lose unsaved work by closing the tab.
   useEffect(() => {
@@ -318,7 +412,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
     setTab("blocks");
   }
 
-  // ---- Pages (up to MAX_PAGES in an issue) ----
+  // ---- Pages (up to kit.maxPages) ----
   function goToPage(i: number) {
     dispatch({ t: "go", cur: i });
     setSelected(pages[i]?.blocks[0]?.id ?? null);
@@ -326,7 +420,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
   }
   /** A new, empty page after the open one, in the same colours and fonts. */
   function addPage() {
-    if (pages.length >= MAX_PAGES) return;
+    if (pages.length >= maxPages) return;
     const blank: PageDesign = { ...design, theme: structuredClone(design.theme), blocks: [] };
     dispatch({ t: "pages", fn: (s) => ({ pages: [...s.pages.slice(0, s.cur + 1), blank, ...s.pages.slice(s.cur + 1)], cur: s.cur + 1 }) });
     setSelected(null);
@@ -335,7 +429,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
   }
   /** A page the AI made (written from a brief, or translated), added after the open one. */
   function addMadePage(page: PageDesign) {
-    if (pages.length >= MAX_PAGES) return;
+    if (pages.length >= maxPages) return;
     dispatch({ t: "pages", fn: (s) => ({ pages: [...s.pages.slice(0, s.cur + 1), page, ...s.pages.slice(s.cur + 1)], cur: s.cur + 1 }) });
     setSelected(page.blocks[0]?.id ?? null);
     setMessage(null);
@@ -348,7 +442,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
     return true;
   }
   function duplicatePage() {
-    if (pages.length >= MAX_PAGES) return;
+    if (pages.length >= maxPages) return;
     const copy = copyPage(design);
     dispatch({ t: "pages", fn: (s) => ({ pages: [...s.pages.slice(0, s.cur + 1), copy, ...s.pages.slice(s.cur + 1)], cur: s.cur + 1 }) });
     setSelected(copy.blocks[0]?.id ?? null);
@@ -376,12 +470,27 @@ export function MagazineStudio({ state }: { state: StudioState }) {
   /** Start from every page of the last issue. */
   function copyLastIssue(from: PageDesign[]) {
     if (!window.confirm(`Replace what you have now with a copy of all ${from.length} pages from your last issue? You can undo this.`)) return;
-    dispatch({ t: "pages", fn: () => ({ pages: from.slice(0, MAX_PAGES).map(copyPage), cur: 0 }) });
+    dispatch({ t: "pages", fn: () => ({ pages: from.slice(0, maxPages).map(copyPage), cur: 0 }) });
     setSelected(null);
     setTab("blocks");
   }
 
-  function run(action: () => Promise<{ error: string } | { ok: true; pages?: PageDesign[]; status?: Status }>, done: string) {
+  /** Pages made from an uploaded file: after the open page, in its place, or instead of everything. */
+  function placePages(made: PageDesign[], where: "after" | "replace" | "all") {
+    if (!made.length) return;
+    dispatch({
+      t: "pages",
+      fn: (s) => {
+        if (where === "all") return { pages: made.slice(0, maxPages), cur: 0 };
+        const at = where === "after" ? s.cur + 1 : s.cur;
+        const next = [...s.pages.slice(0, at), ...made, ...s.pages.slice(s.cur + 1)].slice(0, maxPages);
+        return { pages: next, cur: at };
+      },
+    });
+    setSelected(null);
+  }
+
+  function run(action: () => Promise<StudioAnswer>, done: string) {
     setMessage(null);
     startTransition(async () => {
       const res = await action();
@@ -390,12 +499,12 @@ export function MagazineStudio({ state }: { state: StudioState }) {
         dispatch({ t: "load", pages: res.pages });
         setSaved(JSON.stringify(res.pages));
       }
-      if (res.status) setStatus(res.status);
-      setMessage({ kind: "ok", text: done });
+      if (res.status) setActed({ status: res.status, stamp });
+      setMessage({ kind: "ok", text: res.notice ? `${done} ${res.notice}` : done, status: res.status });
       router.refresh();
     });
   }
-  const save = () => run(() => saveMagazinePage(pages), "Saved.");
+  const save = () => run(() => kit.save(pages), "Saved.");
 
   // ---- Keyboard shortcuts ----
   useEffect(() => {
@@ -437,23 +546,25 @@ export function MagazineStudio({ state }: { state: StudioState }) {
   });
 
   const selectedBlock = design.blocks.find((b) => b.id === selected) ?? null;
+  const statusInfo = { ...STATUS[status], ...kit.statusText?.[status] };
+  const nameOf = kit.pageName ?? ((i: number) => `page ${i + 1}`);
   const selectedIndex = selectedBlock ? design.blocks.indexOf(selectedBlock) : -1;
 
   return (
     <>
       <ViewHeader
-        title="Magazine Page Studio"
-        subtitle={`Your own pages in the ${page.label} MYHitch Lens Business magazine: up to ${MAX_PAGES}, designed any way you like. MYHitch approves them before the issue is released.`}
+        title={kit.title}
+        subtitle={kit.subtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", STATUS[status].tone)}>{STATUS[status].label}</span>
+            <span className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", statusInfo.tone)}>{statusInfo.label}</span>
             {editable && (
               <>
                 <Button variant="secondary" size="sm" disabled={isPending || !canSave} onClick={save} title="Ctrl+S">
                   {canSave ? "Save draft" : "Saved"}
                 </Button>
                 {status === "submitted" && !dirty ? (
-                  <Button variant="secondary" size="sm" disabled={isPending} onClick={() => run(() => withdrawMagazinePage(), "Taken back to draft.")}>
+                  <Button variant="secondary" size="sm" disabled={isPending} onClick={() => run(kit.withdraw, "Taken back to draft.")}>
                     Take back to draft
                   </Button>
                 ) : (
@@ -461,11 +572,12 @@ export function MagazineStudio({ state }: { state: StudioState }) {
                     size="sm"
                     disabled={isPending || problems.length > 0 || (status === "approved" && !dirty)}
                     title={problems.join(" ")}
-                    onClick={() => run(() => sendMagazinePage(pages), pages.length === 1 ? "Sent to MYHitch for review." : `Your ${pages.length} pages were sent to MYHitch for review.`)}
+                    onClick={() => run(() => kit.send(pages), kit.sentMessage(pages.length))}
                   >
                     {isPending ? "Please wait…" : "Send to MYHitch"}
                   </Button>
                 )}
+                {kit.actions?.({ status, dirty, pending: isPending, run })}
               </>
             )}
           </div>
@@ -504,7 +616,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
       )}
       {!editable && (
         <div className="mb-4 rounded-lg border border-line bg-bg-secondary px-4 py-3 text-[13px] text-text-muted">
-          You can see your company&apos;s pages here. They can be changed while your company is on Lens Business.
+          {kit.lockedNote}
         </div>
       )}
       {status === "changes_requested" && page.reviewNote && (
@@ -512,7 +624,14 @@ export function MagazineStudio({ state }: { state: StudioState }) {
           <span className="font-semibold">MYHitch asked for changes:</span> {page.reviewNote}
         </div>
       )}
-      {message && <div className={cn("mb-4 rounded-lg px-4 py-3 text-[13px]", message.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800")}>{message.text}</div>}
+      {message && (!message.status || message.status === status) && <div className={cn("mb-4 rounded-lg px-4 py-3 text-[13px]", message.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800")}>{message.text}</div>}
+      {kit.problemsOnTop && editable && problems.length > 0 && (
+        <p className="mb-4 rounded-lg border border-line bg-bg-secondary px-4 py-3 text-[13px] text-text-muted">
+          <span className="font-semibold text-text-main">Before you can send it:</span> {problems[0]}
+          {problems.length > 1 && ` (and ${problems.length - 1} more, listed under the page)`}
+        </p>
+      )}
+      {kit.top}
 
       <div className={cn("grid gap-6", editable ? "grid-cols-[minmax(0,400px)_minmax(0,1fr)] max-[1100px]:grid-cols-1" : "grid-cols-1")}>
         {editable && (
@@ -523,6 +642,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
                   ["blocks", "Blocks"],
                   ["style", "Page style"],
                   ["templates", "Templates"],
+                  ...(kit.upload ? [["upload", "Upload"] as const] : []),
                   ["ai", "✨ AI"],
                 ] as const
               ).map(([key, label]) => (
@@ -530,7 +650,7 @@ export function MagazineStudio({ state }: { state: StudioState }) {
                   key={key}
                   type="button"
                   onClick={() => setTab(key)}
-                  className={cn("flex-1 cursor-pointer rounded-md px-3 py-1.5", tab === key ? "bg-bg-secondary text-text-main shadow-sm" : "text-text-muted hover:text-text-main")}
+                  className={cn("flex-1 cursor-pointer rounded-md py-1.5", kit.upload ? "px-1.5" : "px-3", tab === key ? "bg-bg-secondary text-text-main shadow-sm" : "text-text-muted hover:text-text-main")}
                 >
                   {label}
                 </button>
@@ -690,21 +810,25 @@ export function MagazineStudio({ state }: { state: StudioState }) {
             {tab === "style" && <StyleEditor theme={design.theme} onChange={(patch) => update((d) => ({ ...d, theme: { ...d.theme, ...patch } }), `theme:${Object.keys(patch).join(",")}`)} />}
 
             <div className={cn(tab !== "ai" && "hidden")}>
-              <StudioAiPanel pages={pages} cur={cur} onReplacePage={replaceDesign} onAddPage={addMadePage} onFix={fixWriting} />
+              <StudioAiPanel pages={pages} cur={cur} maxPages={maxPages} onReplacePage={replaceDesign} onAddPage={addMadePage} onFix={fixWriting} />
             </div>
+
+            {kit.upload && <div className={cn(tab !== "upload" && "hidden")}>{kit.upload({ cur, count: pages.length, place: placePages })}</div>}
 
             {tab === "templates" && (
               <>
-                {pages.length > 1 && <p className="text-[12px] text-text-muted">A template replaces page {cur + 1} only. Your other pages stay as they are.</p>}
+                {pages.length > 1 && <p className="text-[12px] text-text-muted">A template replaces {kit.pageName && cur === 0 ? "the cover" : nameOf(cur).toLowerCase()} only. Your other pages stay as they are.</p>}
                 <TemplatePicker
-                  orgName={access.orgName}
-                  lastDesign={lastPages ? lastPages[Math.min(cur, lastPages.length - 1)] : null}
-                  lastLabel={history[0]?.label ?? null}
+                  key={`${cur === 0}`}
+                  templates={kit.templates(cur)}
+                  orgName={kit.orgName}
+                  lastDesign={kit.last ? kit.last.pages[Math.min(cur, kit.last.pages.length - 1)] : null}
+                  lastLabel={kit.last?.label ?? null}
                   onPick={replaceDesign}
                 />
-                {lastPages && lastPages.length > 1 && (
-                  <Button variant="secondary" size="sm" onClick={() => copyLastIssue(lastPages)}>
-                    Copy all {lastPages.length} pages from {history[0]?.label ?? "your last issue"}
+                {kit.last && kit.last.pages.length > 1 && (
+                  <Button variant="secondary" size="sm" onClick={() => copyLastIssue(kit.last!.pages)}>
+                    Copy all {kit.last.pages.length} pages from {kit.last.label}
                   </Button>
                 )}
               </>
@@ -717,6 +841,8 @@ export function MagazineStudio({ state }: { state: StudioState }) {
             <PageTabs
               pages={pages}
               cur={cur}
+              maxPages={maxPages}
+              pageName={kit.pageName}
               editing={editing}
               wide={zoom !== "fit"}
               onGo={goToPage}
@@ -802,7 +928,8 @@ export function MagazineStudio({ state }: { state: StudioState }) {
               <BusinessPageCanvas
                 key={cur}
                 design={design}
-                orgName={access.orgName}
+                orgName={kit.orgName}
+                footer={kit.footer?.(design, cur)}
                 editing={editing}
                 selectedId={editing ? selected : null}
                 onSelect={(id) => {
@@ -828,31 +955,13 @@ export function MagazineStudio({ state }: { state: StudioState }) {
                 ))}
               </ul>
             )}
-            <p className="text-text-muted">{STATUS[status].help}</p>
+            <p className="text-text-muted">{statusInfo.help}</p>
             {editing && (
               <p className="text-[11.5px] text-text-muted">
                 Click a block to select it, then type on the page to change its words. Drag free blocks (✥) anywhere; pull the corner to resize. Shortcuts: Ctrl+Z undo · Ctrl+Shift+Z redo · Ctrl+S save · Ctrl+D duplicate · arrows nudge a free block (Shift: 10px) · Alt+↑/↓ move in the list · Delete remove.
               </p>
             )}
-            {history.length > 0 && (
-              <div className={cn(dashCard, "mt-2 p-4 max-[480px]:p-4")}>
-                <p className={dashHeading}>Your earlier issues</p>
-                <ul className="flex flex-col gap-1.5">
-                  {history.map((h) => (
-                    <li key={h.month} className="flex items-center justify-between gap-3">
-                      <span className="text-text-main">{h.label}</span>
-                      {h.released && h.status === "approved" ? (
-                        <Link href={`/issues/business/${h.month}`} className="font-semibold text-primary hover:underline">
-                          Read the issue
-                        </Link>
-                      ) : (
-                        <span className="text-text-muted">{h.released ? "Not in the issue" : STATUS[h.status].label}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {kit.below}
           </div>
         </div>
       </div>
@@ -864,6 +973,8 @@ export function MagazineStudio({ state }: { state: StudioState }) {
 function PageTabs({
   pages,
   cur,
+  maxPages,
+  pageName,
   editing,
   wide,
   onGo,
@@ -874,6 +985,8 @@ function PageTabs({
 }: {
   pages: PageDesign[];
   cur: number;
+  maxPages: number;
+  pageName?: (i: number) => string;
   editing: boolean;
   wide: boolean;
   onGo: (i: number) => void;
@@ -882,11 +995,11 @@ function PageTabs({
   onMove: (by: -1 | 1) => void;
   onDelete: () => void;
 }) {
-  const full = pages.length >= MAX_PAGES;
+  const full = pages.length >= maxPages;
   return (
     <div className={cn("mx-auto flex w-full flex-wrap items-center gap-2 rounded-lg border border-line bg-bg-secondary px-3 py-2", wide ? "max-w-[880px]" : "max-w-[620px]")}>
       <span className="text-[11px] font-bold tracking-wider text-text-muted uppercase">Pages</span>
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Your pages in this issue">
+      <div className="flex max-h-[152px] flex-wrap gap-1 overflow-y-auto" role="tablist" aria-label="Your pages in this issue">
         {pages.map((p, i) => (
           <button
             key={i}
@@ -898,9 +1011,9 @@ function PageTabs({
               "min-w-9 cursor-pointer rounded-md border px-3 py-1 text-[12.5px] font-semibold transition-colors",
               i === cur ? "border-primary bg-primary text-text-inverse" : "border-line bg-bg-primary text-text-main hover:border-primary",
             )}
-            title={`Page ${i + 1}: ${p.blocks.length} block${p.blocks.length === 1 ? "" : "s"}`}
+            title={`${pageName?.(i) ?? `Page ${i + 1}`}: ${p.blocks.length} block${p.blocks.length === 1 ? "" : "s"}`}
           >
-            {i + 1}
+            {pageName && i === 0 ? pageName(0) : i + 1}
           </button>
         ))}
         {editing && (
@@ -909,7 +1022,7 @@ function PageTabs({
             onClick={onAdd}
             disabled={full}
             className="cursor-pointer rounded-md border border-dashed border-primary px-3 py-1 text-[12.5px] font-semibold text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            title={full ? `Up to ${MAX_PAGES} pages in an issue` : "Add a page after this one"}
+            title={full ? `Up to ${maxPages} pages in an issue` : "Add a page after this one"}
           >
             + Add page
           </button>
@@ -923,7 +1036,7 @@ function PageTabs({
           <IconBtn label="Move this page later" disabled={cur === pages.length - 1} onClick={() => onMove(1)}>
             →
           </IconBtn>
-          <IconBtn label={full ? `Up to ${MAX_PAGES} pages in an issue` : "Duplicate this page"} disabled={full} onClick={onDuplicate}>
+          <IconBtn label={full ? `Up to ${maxPages} pages in an issue` : "Duplicate this page"} disabled={full} onClick={onDuplicate}>
             ⧉
           </IconBtn>
           <IconBtn label={pages.length <= 1 ? "Your only page can't be deleted" : "Delete this page"} disabled={pages.length <= 1} onClick={onDelete}>
@@ -932,7 +1045,7 @@ function PageTabs({
         </div>
       )}
       <span className={cn("text-[11.5px] text-text-muted", !editing && "ml-auto")}>
-        {pages.length} of {MAX_PAGES}
+        {pageName ? `${pages.length} page${pages.length === 1 ? "" : "s"}` : `${pages.length} of ${maxPages}`}
       </span>
     </div>
   );

@@ -14,6 +14,10 @@ export default async function IssuesPage() {
       <Link href="/issues/business" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
         MYHitch Lens Business magazine: pages designed by the companies on Lens Business →
       </Link>
+      <br />
+      <Link href="/issues/companies" className="mt-1 inline-block text-sm font-semibold text-primary hover:underline">
+        Company magazines: monthly magazines made by the companies themselves →
+      </Link>
       {!issues.length ? (
         <p className="mt-10 rounded-xl border border-dashed p-10 text-center text-sm opacity-70">The first designed issue is on its way.</p>
       ) : (

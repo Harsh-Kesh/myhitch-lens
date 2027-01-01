@@ -4,7 +4,7 @@ import { useState, useTransition, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { formControlSm } from "@/components/ui/Form";
-import { MAX_PAGES, type PageDesign } from "@/lib/businessPageDesign";
+import { type PageDesign } from "@/lib/businessPageDesign";
 import { pageFromCopy, type PageCopy } from "@/lib/businessPageDraft";
 import { applyTextChanges, pagePlainText, pageTextFields } from "@/lib/businessPageText";
 import { cn } from "@/lib/cn";
@@ -41,12 +41,14 @@ const CONCERN_LABELS: Record<string, string> = {
 export function StudioAiPanel({
   pages,
   cur,
+  maxPages,
   onReplacePage,
   onAddPage,
   onFix,
 }: {
   pages: PageDesign[];
   cur: number;
+  maxPages: number;
   /** Put [page] in place of the open page. */
   onReplacePage: (page: PageDesign) => void;
   /** Add [page] after the open page (only offered while there's room). */
@@ -55,7 +57,7 @@ export function StudioAiPanel({
   onFix: (original: string, suggestion: string) => boolean;
 }) {
   const [open, setOpen] = useState<Tool | null>("write");
-  const room = pages.length < MAX_PAGES;
+  const room = pages.length < maxPages;
   const design = pages[cur];
 
   return (
@@ -121,7 +123,7 @@ function PlaceButtons({ page, cur, room, onReplacePage, onAddPage, onDone }: { p
         size="sm"
         variant="secondary"
         disabled={!room}
-        title={room ? undefined : `Up to ${MAX_PAGES} pages in an issue`}
+        title={room ? undefined : "This issue has as many pages as it can hold"}
         onClick={() => {
           onAddPage(page);
           onDone();

@@ -1020,7 +1020,7 @@ export function StyleEditor({ theme, onChange }: { theme: PageTheme; onChange: (
 // Templates
 // ---------------------------------------------------------------------------
 
-export function TemplatePicker({ orgName, lastDesign, lastLabel, onPick }: { orgName: string; lastDesign: PageDesign | null; lastLabel: string | null; onPick: (d: PageDesign) => void }) {
+export function TemplatePicker({ templates = TEMPLATES, orgName, lastDesign, lastLabel, onPick }: { templates?: typeof TEMPLATES; orgName: string; lastDesign: PageDesign | null; lastLabel: string | null; onPick: (d: PageDesign) => void }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const choose = (key: string, build: () => PageDesign) => {
     if (confirming !== key) return setConfirming(key);
@@ -1029,7 +1029,7 @@ export function TemplatePicker({ orgName, lastDesign, lastLabel, onPick }: { org
   };
   const options = [
     ...(lastDesign && lastLabel ? [{ key: "last", label: `Copy my ${lastLabel} page`, description: "Start from the page you made for the last issue.", build: () => structuredClone(lastDesign) }] : []),
-    ...TEMPLATES.map((t) => ({ key: t.key, label: t.label, description: t.description, build: () => t.build(orgName) })),
+    ...templates.map((t) => ({ key: t.key, label: t.label, description: t.description, build: () => t.build(orgName) })),
   ];
   return (
     <div className="flex flex-col gap-2">

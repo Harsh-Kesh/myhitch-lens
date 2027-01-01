@@ -35,6 +35,7 @@ export type StaffAction =
   | "nexboard.invoice_create"
   | "nexboard.exchange_review"
   | "nexboard.business_page_review"
+  | "company_magazine.takedown"
   | "nexboard.legal_decision";
 
 export type StaffTarget = "article" | "user" | "ticket" | "comment" | "institution" | "academic_request" | "invoice" | "exchange_opportunity" | "business_magazine_page" | "ad_booking";

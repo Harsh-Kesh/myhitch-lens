@@ -449,6 +449,82 @@ export const TEMPLATES: { key: string; label: string; description: string; build
   },
 ];
 
+/** Covers for a company's own magazine (lib/companyMagazine.ts). `name` is the magazine's name. */
+export const COVER_TEMPLATES: typeof TEMPLATES = [
+  {
+    key: "cover-photo",
+    label: "Photo cover",
+    description: "A full-page photo with your magazine's name across the top.",
+    build: (name) => ({
+      version: DESIGN_VERSION,
+      theme: { ...DEFAULT_THEME, background: "#101820", text: "#ffffff", accent: "#ffb020" },
+      blocks: [
+        with_("image", { alt: "Cover photo", rounded: false, style: { ...DEFAULT_STYLE, radius: "none", free: { x: 0, y: 0, w: PAGE_WIDTH, h: PAGE_HEIGHT, rotate: 0 } } }),
+        with_("heading", { text: name, size: "2xl", align: "center", uppercase: true, color: "#ffffff", style: { ...DEFAULT_STYLE, free: { x: 47, y: 60, w: 700, h: null, rotate: 0 } } }),
+        with_("heading", { text: "Your cover story", size: "lg", align: "left", color: "#ffffff", style: { ...DEFAULT_STYLE, free: { x: 56, y: 820, w: 560, h: null, rotate: 0 } } }),
+        with_("text", { text: "One line that makes people open the magazine.", size: "lg", style: { ...DEFAULT_STYLE, textColor: "#ffffff", free: { x: 56, y: 940, w: 560, h: null, rotate: 0 } } }),
+      ],
+    }),
+  },
+  {
+    key: "cover-classic",
+    label: "Classic cover",
+    description: "Name at the top, one framed photo, and what's inside.",
+    build: (name) => ({
+      version: DESIGN_VERSION,
+      theme: { ...DEFAULT_THEME, background: "#faf7f2", text: "#2a2420", accent: "#b5462f", padding: "roomy" },
+      blocks: [
+        with_("heading", { text: name, size: "2xl", align: "center" }),
+        newBlock("divider"),
+        with_("image", { alt: "Cover photo", height: "xl", rounded: false }),
+        with_("heading", { text: "Your cover story", size: "lg", align: "center", italic: true }),
+        with_("text", { text: "One line that makes people open the magazine.", align: "center", size: "lg" }),
+      ],
+    }),
+  },
+  {
+    key: "cover-bold",
+    label: "Colour cover",
+    description: "No photo needed: strong colours and big words.",
+    build: (name) => ({
+      version: DESIGN_VERSION,
+      theme: { ...DEFAULT_THEME, background: "#0f1b3d", backgroundStyle: "gradient", background2: "#1fa2d6", text: "#ffffff", accent: "#ffb020", headingFont: "montserrat", padding: "roomy" },
+      blocks: [
+        with_("heading", { text: name, size: "2xl", uppercase: true }),
+        newBlock("divider"),
+        with_("spacer", { size: "lg" }),
+        with_("spacer", { size: "lg" }),
+        with_("heading", { text: "Your cover story", size: "xl" }),
+        with_("text", { text: "One line that makes people open the magazine.", size: "lg" }),
+        with_("list", { items: ["Inside: your first story", "Inside: your second story", "Inside: your third story"], look: "bullet" }),
+      ],
+    }),
+  },
+  {
+    key: "cover-blank",
+    label: "Blank cover",
+    description: "An empty cover: add the blocks you want.",
+    build: () => ({ version: DESIGN_VERSION, theme: { ...DEFAULT_THEME }, blocks: [] }),
+  },
+];
+
+/** A page that is one picture from edge to edge: a design made outside Lens and uploaded. */
+export function uploadedPage(url: string, alt: string): PageDesign {
+  return {
+    version: DESIGN_VERSION,
+    theme: { ...DEFAULT_THEME },
+    blocks: [with_("image", { url, alt, fit: "contain", rounded: false, style: { ...DEFAULT_STYLE, radius: "none", free: { x: 0, y: 0, w: PAGE_WIDTH, h: PAGE_HEIGHT, rotate: 0 } } })],
+  };
+}
+
+/** True when a picture covers the whole page, so Lens's footer strip would sit on top of it. */
+export function isFullPagePicture(page: PageDesign): boolean {
+  return page.blocks.some((b) => {
+    const f = b.style.free;
+    return b.type === "image" && !b.hidden && !!b.url && !!f && f.x <= 4 && f.y <= 4 && f.x + f.w >= PAGE_WIDTH - 4 && f.h !== null && f.y + f.h >= PAGE_HEIGHT - 4;
+  });
+}
+
 /** The design a company starts from when it has none yet. */
 export function starterDesign(companyName: string): PageDesign {
   return TEMPLATES[0].build(companyName);
@@ -774,12 +850,13 @@ export const MAX_PAGES = 4;
 
 /**
  * A company's pages in one issue. Stored as { pages: [...] }; a page saved before companies could have several is a
- * single design, and the studio sends a plain list. Always at least one page and at most MAX_PAGES.
+ * single design, and the studio sends a plain list. Always at least one page and at most [max] (a company's own
+ * magazine allows more, lib/companyMagazineRules.ts).
  */
-export function parsePages(raw: unknown, isOwnImage: ImageCheck): PageDesign[] {
+export function parsePages(raw: unknown, isOwnImage: ImageCheck, max = MAX_PAGES): PageDesign[] {
   const list = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.pages) ? raw.pages : null;
   if (!list) return [parseDesign(raw, isOwnImage)];
-  const pages = list.slice(0, MAX_PAGES).map((p) => parseDesign(p, isOwnImage));
+  const pages = list.slice(0, max).map((p) => parseDesign(p, isOwnImage));
   return pages.length ? pages : [parseDesign({}, isOwnImage)];
 }
 

@@ -63,6 +63,21 @@ async function loadOwnImage(src: string): Promise<Buffer> {
   return buf;
 }
 
+/** An uploaded image we host, as a JPEG small enough to send to the AI. Throws a message that is safe to show. */
+export async function loadOwnImageAsJpeg(src: string): Promise<Buffer> {
+  try {
+    return await sharp(await loadOwnImage(src))
+      .rotate() // honour EXIF orientation
+      .resize(MAX_EDGE_PX, MAX_EDGE_PX, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" }) // transparent PNG/GIF/WebP -> white
+      .jpeg({ quality: 80 })
+      .toBuffer();
+  } catch (err) {
+    if (err instanceof Error && /uploaded|too large|loaded|can't be read/.test(err.message)) throw err;
+    throw new Error("The image couldn't be read.");
+  }
+}
+
 /** Cut at a word boundary. Alt text gets a clean stop; captions get an ellipsis. */
 function clip(text: string, max: number, ellipsis: boolean): string {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -74,18 +89,7 @@ function clip(text: string, max: number, ellipsis: boolean): string {
 export async function suggestImageText(src: string, articleTitle: string): Promise<ImageTextResult> {
   const client = getAiClient();
 
-  let jpeg: Buffer;
-  try {
-    jpeg = await sharp(await loadOwnImage(src))
-      .rotate() // honour EXIF orientation
-      .resize(MAX_EDGE_PX, MAX_EDGE_PX, { fit: "inside", withoutEnlargement: true })
-      .flatten({ background: "#ffffff" }) // transparent PNG/GIF/WebP -> white
-      .jpeg({ quality: 80 })
-      .toBuffer();
-  } catch (err) {
-    if (err instanceof Error && /uploaded|too large|loaded|can't be read/.test(err.message)) throw err;
-    throw new Error("The image couldn't be read.");
-  }
+  const jpeg = await loadOwnImageAsJpeg(src);
 
   const response = await client.messages.create({
     model: AI_MODEL,

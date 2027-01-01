@@ -33,6 +33,9 @@ export function BusinessMagazineCard({ card }: { card: NonNullable<AuthorMagazin
             <Link href="/company" className={buttonClasses("secondary", "sm")}>
               Team &amp; company
             </Link>
+            <Link href="/company/magazine" className={buttonClasses("secondary", "sm")}>
+              My own magazine
+            </Link>
             <Link href="/company/magazine-page" className={buttonClasses("primary", "sm")}>
               {card.canEdit ? "Open the Edit Studio" : "View the page"}
             </Link>

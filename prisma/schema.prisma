@@ -328,6 +328,8 @@ model Organization {
   articles      Article[]
   /// Its pages in the MYHitch Lens Business magazine, one per issue (Lens Business only).
   magazinePages BusinessMagazinePage[]
+  /// Its own monthly magazine (Lens Business only).
+  ownMagazine   CompanyMagazine?
 }
 
 model OrgMembership {
@@ -2138,6 +2140,73 @@ model BusinessMagazinePage {
   @@index([issueId, status])
 }
 
+// ---------------------------------------------------------------------------
+// A company's own magazine (lib/companyMagazine.ts)
+// ---------------------------------------------------------------------------
+
+/// A Lens Business company's own magazine: it designs and publishes one issue a month, each approved by MYHitch first.
+model CompanyMagazine {
+  id        String                 @id @default(cuid())
+  orgId     String                 @unique
+  org       Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// The name now. Readers see the name MYHitch approved with each issue (CompanyMagazineIssue.published).
+  name      String
+  /// Its address: /issues/companies/<slug>. Never changes.
+  slug      String                 @unique
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  issues    CompanyMagazineIssue[]
+}
+
+/// One month's issue of a company's own magazine. `design` is what the company is working on; `published` is the last
+/// version MYHitch approved and the company published, which readers keep seeing while a new version is made.
+model CompanyMagazineIssue {
+  id           String             @id @default(cuid())
+  magazineId   String
+  magazine     CompanyMagazine    @relation(fields: [magazineId], references: [id], onDelete: Cascade)
+  /// "YYYY-MM" (UTC): one issue a month.
+  month        String
+  /// { title, name?, pages: [cover, page, ...] } (lib/businessPageDesign.ts); name is set when it is sent for review.
+  design       Json
+  status       BusinessPageStatus @default(draft)
+  /// What MYHitch asked to change (status changes_requested).
+  reviewNote   String?
+  updatedById  String?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedById String?
+  /// The version readers see, or null when the issue was never published.
+  published    Json?
+  /// When the issue first came out, and when the version readers see now went live.
+  publishedAt  DateTime?
+  liveAt       DateTime?
+  /// MYHitch took the published issue down: readers can't open it until a new approved version is published.
+  takenDownAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([magazineId, month])
+  @@index([status])
+  @@index([publishedAt])
+}
+
+/// A page-sized image in a company's magazine (an uploaded design) and the words read from it, so MYHitch's checks
+/// see what is written inside the picture.
+model MagazineImageScan {
+  id         String    @id @default(cuid())
+  orgId      String
+  url        String    @unique
+  /// Who uploaded it as a magazine page; null for an ordinary image that was read because it fills a page.
+  uploaderId String?
+  /// The words in the image; null until it has been read.
+  text       String?
+  /// Why the image can't be used (explicit, hateful, ...), or null.
+  problem    String?
+  scannedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([orgId, createdAt])
+}
 
 // ---------------------------------------------------------------------------
 // Pay per publication and one-time advertising (developer specification v1.0)

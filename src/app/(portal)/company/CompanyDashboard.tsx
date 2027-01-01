@@ -144,12 +144,19 @@ function MagazinePanel({ magazine }: { magazine: MagazineSummary }) {
           )}
         </p>
       </div>
-      <Link
-        href={magazine.onBusiness ? "/company/magazine-page" : "/business"}
-        className={buttonClasses(magazine.onBusiness ? "primary" : "secondary", "sm", "shrink-0")}
-      >
-        {!magazine.onBusiness ? "See Lens Business" : magazine.canEdit ? "Open Edit Studio" : "View the page"}
-      </Link>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {magazine.onBusiness && (
+          <Link href="/company/magazine" className={buttonClasses("secondary", "sm")}>
+            My own magazine
+          </Link>
+        )}
+        <Link
+          href={magazine.onBusiness ? "/company/magazine-page" : "/business"}
+          className={buttonClasses(magazine.onBusiness ? "primary" : "secondary", "sm", "shrink-0")}
+        >
+          {!magazine.onBusiness ? "See Lens Business" : magazine.canEdit ? "Open Edit Studio" : "View the page"}
+        </Link>
+      </div>
     </div>
   );
 }

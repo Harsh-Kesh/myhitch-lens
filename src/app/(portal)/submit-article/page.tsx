@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { EmptyState } from "@/components/ui/DashboardKit";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { listSentMagazinePages } from "@/lib/businessMagazine";
+import { listMySentIssues } from "@/lib/companyMagazine";
 import { formatAud } from "@/lib/plans";
 import { prisma } from "@/lib/prisma";
 import { settleOpenPortalOrders } from "@/lib/publicationOrders";
@@ -11,6 +12,7 @@ import { settleOpenPortalOrders } from "@/lib/publicationOrders";
 import { isReviewStale } from "@/lib/reviewScoring";
 
 import { BusinessSubmissions } from "./BusinessSubmissions";
+import { OwnMagazineSubmissions } from "./OwnMagazineSubmissions";
 import { SubmittedArticlesTable, type ArticleReviewView, type SubmittedArticle } from "./SubmittedArticlesTable";
 
 type ReviewRow = Omit<ArticleReviewView, "state"> & { state: ArticleReviewView["state"]; createdAt: Date };
@@ -66,8 +68,9 @@ export default async function SubmitArticlePage() {
   const isAuthor = session!.user.role === "author";
   // A payment taken through the Portal whose buyer never came back to Lens is caught up (and published) here. That asks
   // the Portal, so the page reads its lists meanwhile and reads them again only when something was published.
-  const [businessPages, caughtUp, first] = await Promise.all([
+  const [businessPages, ownIssues, caughtUp, first] = await Promise.all([
     listSentMagazinePages(session!.user.id).catch(() => []),
+    listMySentIssues(session!.user.id).catch(() => []),
     settleOpenPortalOrders(session!.user.id),
     sentInBy(session!.user.id),
   ]);
@@ -99,8 +102,13 @@ export default async function SubmitArticlePage() {
           <BusinessSubmissions pages={businessPages} />
         </div>
       )}
+      {ownIssues.length > 0 && (
+        <div className="mb-8">
+          <OwnMagazineSubmissions issues={ownIssues} />
+        </div>
+      )}
       {!isAuthor ? (
-        businessPages.length === 0 && <EmptyState text="Nothing has been sent to MYHitch yet. Pages you send from the Magazine Page Studio show up here." />
+        businessPages.length + ownIssues.length === 0 && <EmptyState text="Nothing has been sent to MYHitch yet. Pages you send from the Magazine Page Studio show up here." />
       ) : articles.length === 0 ? (
         <EmptyState
           text="You haven't submitted any articles yet."

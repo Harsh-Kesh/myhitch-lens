@@ -5,8 +5,10 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { BusinessPageStatus } from "@/generated/prisma/client";
 
 import { monthLabel, readPages, reviewPage } from "@/lib/businessMagazine";
-import { BLOCK_LABELS, newBlock, TEMPLATES, DESIGN_VERSION, DEFAULT_THEME, type BlockType, type PageDesign } from "@/lib/businessPageDesign";
+import { BLOCK_LABELS, COVER_TEMPLATES, newBlock, TEMPLATES, DESIGN_VERSION, DEFAULT_THEME, type BlockType, type PageDesign } from "@/lib/businessPageDesign";
 import { pagePlainText, pageTextFields } from "@/lib/businessPageText";
+import { findIssue, listSentIssues, readIssue, reviewIssue, reviewUnits } from "@/lib/companyMagazine";
+import { starterIssue } from "@/lib/companyMagazineRules";
 import { getOrgSeatCapacity } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 
@@ -14,6 +16,9 @@ import { prisma } from "@/lib/prisma";
  * MYHitch NexBoard's approval of Lens Business magazine pages (NexBoard plan 13zz71). With NEXBOARD_BUSINESS_GATE on,
  * Lens's editors no longer approve the pages a company sends: each sent page waits ("submitted") until NexBoard's
  * decision reaches it through POST /api/nexboard/business-pages/{id}/review. Releasing the issue stays on Lens.
+ *
+ * Issues of a company's own magazine (lib/companyMagazine.ts) are listed and decided through the same two addresses,
+ * marked `kind: "own_magazine"`; there the company publishes the issue itself once it is approved.
  */
 export function businessGateOn(): boolean {
   return process.env.NEXBOARD_BUSINESS_GATE === "on";
@@ -28,9 +33,13 @@ export const designFingerprint = (design: unknown) => createHash("sha256").updat
 function sampleTexts(orgName: string): Set<string> {
   const pages: PageDesign[] = [
     ...TEMPLATES.map((t) => t.build(orgName)),
+    ...COVER_TEMPLATES.map((t) => t.build(orgName)),
+    ...starterIssue(orgName),
     { version: DESIGN_VERSION, theme: { ...DEFAULT_THEME }, blocks: (Object.keys(BLOCK_LABELS) as BlockType[]).map((t) => newBlock(t)) } as PageDesign,
   ];
-  return new Set(pages.flatMap((p) => pageTextFields(p).map((f) => f.text.trim())).filter((t) => t.length >= 12));
+  const samples = new Set(pages.flatMap((p) => pageTextFields(p).map((f) => f.text.trim())).filter((t) => t.length >= 12));
+  samples.delete(orgName.trim()); // the name on its own is a real headline, not sample text
+  return samples;
 }
 
 const LINK_RE = /https?:\/\/[^\s"'<>)\]]+/g;
@@ -57,11 +66,12 @@ export async function businessPagesForNexboard(status: BusinessPageStatus | null
   const plans = new Map<string, boolean>();
   for (const id of new Set(rows.map((r) => r.orgId))) plans.set(id, (await getOrgSeatCapacity(id)).onBusiness);
 
-  return rows.map((r) => {
+  const shared = rows.map((r) => {
     const pages = readPages(r.design);
     const samples = sampleTexts(r.org.name);
     return {
       id: r.id,
+      kind: "shared_magazine" as const,
       status: r.status,
       fingerprint: designFingerprint(r.design),
       submittedAt: r.submittedAt?.toISOString() ?? null,
@@ -70,21 +80,49 @@ export async function businessPagesForNexboard(status: BusinessPageStatus | null
       reviewNote: r.reviewNote,
       company: { id: r.orgId, name: r.org.name, onBusiness: plans.get(r.orgId) ?? false },
       issue: { month: r.issue.month, label: monthLabel(r.issue.month), released: !!r.issue.releasedAt },
-      pages: pages.map((p, i) => {
-        const text = pagePlainText([p]);
-        const json = JSON.stringify(p.blocks.filter((b) => !b.hidden));
-        return {
-          number: i + 1,
-          blocks: p.blocks.filter((b) => !b.hidden).length,
-          words: text.split(/\s+/).filter(Boolean).length,
-          text: text.slice(0, 6000),
-          images: p.blocks.filter((b) => !b.hidden && ["image", "logo", "hero", "imageText"].includes(b.type)).length,
-          links: [...new Set(json.match(LINK_RE) ?? [])].slice(0, 40),
-          sampleTextLeft: pageTextFields(p).filter((f) => samples.has(f.text.trim())).map((f) => f.label),
-        };
-      }),
+      pages: pages.map((p, i) => pageForNexboard(i + 1, [p], pagePlainText([p]), samples)),
     };
   });
+
+  const issues = await listSentIssues(status);
+  for (const id of new Set(issues.map((i) => i.magazine.orgId))) if (!plans.has(id)) plans.set(id, (await getOrgSeatCapacity(id)).onBusiness);
+  const own = await Promise.all(
+    issues.map(async (r) => {
+      const d = readIssue(r.design);
+      const name = d.name ?? r.magazine.name;
+      const samples = sampleTexts(name);
+      return {
+        id: r.id,
+        kind: "own_magazine" as const,
+        status: r.status,
+        fingerprint: designFingerprint(r.design),
+        submittedAt: r.submittedAt?.toISOString() ?? null,
+        reviewedAt: r.reviewedAt?.toISOString() ?? null,
+        updatedAt: r.updatedAt.toISOString(),
+        reviewNote: r.reviewNote,
+        company: { id: r.magazine.orgId, name: r.magazine.org.name, onBusiness: plans.get(r.magazine.orgId) ?? false },
+        // The label names the magazine, so a reviewer can tell it from the company's pages in the shared magazine. An
+        // issue of the company's own can change after it is out (readers keep the approved version), so it stays open.
+        issue: { month: r.month, label: `own magazine “${name}”, ${monthLabel(r.month)}`, released: false },
+        pages: (await reviewUnits(d)).map((u) => pageForNexboard(u.number, u.pages, u.text, samples)),
+      };
+    }),
+  );
+  return [...shared, ...own].sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""));
+}
+
+/** One page as NexBoard reads it (the cover of a company's own magazine is read with the page after it). */
+function pageForNexboard(number: number, pages: PageDesign[], text: string, samples: Set<string>) {
+  const blocks = pages.flatMap((p) => p.blocks.filter((b) => !b.hidden));
+  return {
+    number,
+    blocks: blocks.length,
+    words: text.split(/\s+/).filter(Boolean).length,
+    text: text.slice(0, 6000),
+    images: blocks.filter((b) => ["image", "logo", "hero", "imageText"].includes(b.type)).length,
+    links: [...new Set(JSON.stringify(blocks).match(LINK_RE) ?? [])].slice(0, 40),
+    sampleTextLeft: pages.flatMap(pageTextFields).filter((f) => samples.has(f.text.trim())).map((f) => f.label),
+  };
 }
 
 export type BusinessDecision = { status: number; body: Record<string, unknown> };
@@ -96,8 +134,8 @@ export type BusinessDecision = { status: number; body: Record<string, unknown> }
  */
 export async function decideBusinessPageForNexboard(id: string, decision: "approved" | "rejected", reasons: string[], fingerprint: string | null): Promise<BusinessDecision> {
   const page = await prisma.businessMagazinePage.findUnique({ where: { id }, select: { status: true, design: true, reviewNote: true, issue: { select: { releasedAt: true } } } });
-  if (!page) return { status: 404, body: { error: "Page not found." } };
   const note = reasons.join(" ").slice(0, 1000);
+  if (!page) return decideOwnIssue(id, decision, note, fingerprint);
   const want: BusinessPageStatus = decision === "approved" ? "approved" : "changes_requested";
   if (page.status === want && (want === "approved" || page.reviewNote === note)) return { status: 200, body: { ok: true, id, status: want, notified: false } };
   if (page.issue.releasedAt) return { status: 409, body: { error: "The issue has been released; its pages can't change." } };
@@ -105,6 +143,19 @@ export async function decideBusinessPageForNexboard(id: string, decision: "appro
   if (fingerprint && fingerprint !== designFingerprint(page.design)) return { status: 409, body: { error: "The pages changed after NexBoard checked them." } };
 
   const result = await reviewPage("nexboard", id, decision === "approved" ? "approve" : "changes", note);
+  if ("error" in result) return { status: 409, body: { error: result.error } };
+  return { status: 200, body: { ok: true, id, status: want, notified: true } };
+}
+
+/** The same for an issue of a company's own magazine. Published or not: readers only ever see an approved version. */
+async function decideOwnIssue(id: string, decision: "approved" | "rejected", note: string, fingerprint: string | null): Promise<BusinessDecision> {
+  const issue = await findIssue(id);
+  if (!issue) return { status: 404, body: { error: "Page not found." } };
+  const want: BusinessPageStatus = decision === "approved" ? "approved" : "changes_requested";
+  if (issue.status === want && (want === "approved" || issue.reviewNote === note)) return { status: 200, body: { ok: true, id, status: want, notified: false } };
+  if (issue.status === "draft") return { status: 409, body: { error: "The company took the issue back to edit it." } };
+  if (fingerprint && fingerprint !== designFingerprint(issue.design)) return { status: 409, body: { error: "The issue changed after NexBoard checked it." } };
+  const result = await reviewIssue("nexboard", id, decision === "approved" ? "approve" : "changes", note, issue.updatedAt);
   if ("error" in result) return { status: 409, body: { error: result.error } };
   return { status: 200, body: { ok: true, id, status: want, notified: true } };
 }
@@ -126,8 +177,13 @@ export function previewAllowed(id: string, exp: string | undefined, sig: string 
 }
 
 /** The company's pages for the preview, or null. */
-export async function previewPages(id: string): Promise<{ orgName: string; label: string; status: BusinessPageStatus; pages: PageDesign[] } | null> {
+export async function previewPages(id: string): Promise<{ orgName: string; label: string; status: BusinessPageStatus; pages: PageDesign[]; magazine: { name: string; title: string } | null } | null> {
   const row = await prisma.businessMagazinePage.findUnique({ where: { id }, select: { status: true, design: true, org: { select: { name: true } }, issue: { select: { month: true } } } });
-  if (!row) return null;
-  return { orgName: row.org.name, label: monthLabel(row.issue.month), status: row.status, pages: readPages(row.design) };
+  if (!row) {
+    const own = await findIssue(id);
+    if (!own) return null;
+    const d = readIssue(own.design);
+    return { orgName: own.magazine.org.name, label: monthLabel(own.month), status: own.status, pages: d.pages, magazine: { name: d.name ?? own.magazine.name, title: d.title } };
+  }
+  return { orgName: row.org.name, label: monthLabel(row.issue.month), status: row.status, pages: readPages(row.design), magazine: null };
 }

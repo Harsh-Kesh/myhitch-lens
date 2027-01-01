@@ -224,6 +224,14 @@ export function MagazineStudio({ state }: { state: StudioState }) {
         sentMessage: (n) => (n === 1 ? "Sent to MYHitch for review." : `Your ${n} pages were sent to MYHitch for review.`),
         problems: pagesProblems,
         templates: () => TEMPLATES,
+        top: access.onBusiness && (
+          <p className="mb-4 rounded-lg border border-line bg-bg-secondary px-4 py-3 text-[13px] text-text-muted">
+            These pages go in the magazine all companies share, so each company has up to {MAX_PAGES}. Want more?{" "}
+            <Link href="/company/magazine" className="font-semibold text-primary hover:underline">
+              Make your own magazine, with no page limit →
+            </Link>
+          </p>
+        ),
         last: lastPages ? { pages: lastPages, label: history[0]?.label ?? "your last issue" } : null,
         below: history.length > 0 && (
           <div className={cn(dashCard, "mt-2 p-4 max-[480px]:p-4")}>
